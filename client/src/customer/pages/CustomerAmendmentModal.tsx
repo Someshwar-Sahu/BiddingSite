@@ -15,7 +15,7 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
   const [newDuration, setNewDuration] = useState(auction.duration_minutes || 60);
   const [facilitySelect, setFacilitySelect] = useState('current');
   const [customLocation, setCustomLocation] = useState('');
-  const [specialInstructions, setSpecialInstructions] = useState('');
+  const [specialInstructions, setSpecialInstructions] = useState(auction.special_instructions || '');
   const [lotUpdates, setLotUpdates] = useState<{ [id: string]: { quantity?: number; reserve_price?: number } }>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +52,7 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
     if (includeQuantity) {
       const lotsPayload: any[] = [];
       (auction.lots || []).forEach((lot) => {
+        if (!lot.id) return;
         const u = lotUpdates[lot.id];
         if (u && (u.quantity != null || u.reserve_price != null)) {
           lotsPayload.push({
@@ -65,14 +66,12 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
     }
 
     if (includeDelivery) {
-      if (facilitySelect === 'custom' && customLocation.trim()) {
+      if (facilitySelect === 'custom') {
         details.delivery_location = customLocation.trim();
       } else if (facilitySelect && facilitySelect !== 'current') {
         details.delivery_location = facilitySelect;
       }
-      if (specialInstructions.trim()) {
-        details.special_instructions = specialInstructions.trim();
-      }
+      details.special_instructions = specialInstructions.trim();
     }
 
     setSubmitting(true);
@@ -194,15 +193,15 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(auction.lots || []).map((l) => (
-                      <tr key={l.id}>
+                    {(auction.lots || []).map((l, idx) => (
+                      <tr key={l.id || idx}>
                         <td className="p-2 font-medium">{l.product_name}</td>
                         <td className="p-2 text-slate-500">{l.quantity} {l.uom}</td>
                         <td className="p-2">
                           <input
                             type="number"
                             placeholder={String(l.quantity)}
-                            onChange={(e) => handleLotChange(l.id, 'quantity', Number(e.target.value))}
+                            onChange={(e) => l.id && handleLotChange(l.id, 'quantity', Number(e.target.value))}
                             className="w-20 border border-slate-300 p-1 rounded font-mono"
                           />
                         </td>
@@ -211,7 +210,7 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
                           <input
                             type="number"
                             placeholder={String(l.reserve_price)}
-                            onChange={(e) => handleLotChange(l.id, 'reserve_price', Number(e.target.value))}
+                            onChange={(e) => l.id && handleLotChange(l.id, 'reserve_price', Number(e.target.value))}
                             className="w-24 border border-slate-300 p-1 rounded font-mono font-bold"
                           />
                         </td>

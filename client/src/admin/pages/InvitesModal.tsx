@@ -8,6 +8,8 @@ interface Invite {
   phone?: string;
   accessUrl: string;
   waUrl?: string;
+  expires_at?: string;
+  is_revoked?: number | boolean;
 }
 
 interface Props {
@@ -102,6 +104,7 @@ export const InvitesModal: React.FC<Props> = ({ auctionId, auctionTitle, invites
           ) : (
             filteredInvites.map((inv, idx) => {
               const isCopied = copiedUrl === inv.accessUrl;
+              const inactive = Boolean(inv.is_revoked) || Boolean(inv.expires_at && new Date(inv.expires_at).getTime() <= Date.now());
               return (
                 <div key={idx} className="p-3 bg-slate-50 hover:bg-slate-100/70 border border-slate-200 rounded-xl space-y-2 transition-colors">
                   <div className="flex items-center justify-between">
@@ -121,21 +124,22 @@ export const InvitesModal: React.FC<Props> = ({ auctionId, auctionTitle, invites
                     <input
                       type="text"
                       readOnly
-                      value={inv.accessUrl}
+                      value={inactive ? 'Expired or revoked — issue a fresh invitation' : inv.accessUrl}
                       className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-600 select-all"
                     />
                     <button
                       type="button"
-                      onClick={() => handleCopy(inv.accessUrl)}
+                      onClick={() => !inactive && handleCopy(inv.accessUrl)}
+                      disabled={inactive}
                       className={`font-bold px-3 py-1.5 rounded-lg text-[11px] transition-colors whitespace-nowrap cursor-pointer shadow-2xs ${
                         isCopied
                           ? 'bg-emerald-600 text-white'
                           : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
                       }`}
                     >
-                      {isCopied ? '✓ Copied' : 'Copy'}
+                      {inactive ? (inv.is_revoked ? 'Revoked' : 'Expired') : isCopied ? '✓ Copied' : 'Copy'}
                     </button>
-                    {inv.waUrl && (
+                    {inv.waUrl && !inactive && (
                       <a
                         href={inv.waUrl}
                         target="_blank"

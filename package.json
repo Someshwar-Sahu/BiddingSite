@@ -9,16 +9,20 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "dev:client": "vite",
-    "build": "tsc",
-    "build:client": "vite build",
-    "build:all": "tsc && vite build",
+    "build": "node scripts/build-backend.mjs",
+    "build:client": "node scripts/ensure-client-build.mjs --force",
+    "build:all": "npm run build && npm run build:client",
     "seed:live": "tsx scripts/seed-live-auction.ts",
     "seed:waiting": "tsx scripts/seed-waiting-room.ts",
     "seed:sniping": "tsx scripts/seed-sniping.ts",
     "seed:clean": "tsx scripts/clean-test-auctions.ts",
     "start": "node dist/index.js",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "vitest run --root .",
+    "test:watch": "vitest --root .",
+    "prestart": "node scripts/check-runtime.mjs && node scripts/build-backend.mjs --verify && node scripts/ensure-client-build.mjs",
+    "test:smoke": "node tests/end-to-end.smoke.mjs",
+    "test:release": "node scripts/release-check.mjs",
+    "qa:all": "node scripts/qa-all.mjs"
   },
   "repository": {
     "type": "git",
@@ -41,14 +45,16 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "playwright": "1.63.0",
     "socket.io-client": "^4.8.4",
+    "tailwindcss": "3.4.17",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
   },
   "dependencies": {
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "13.0.3",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "pdfkit": "^0.20.2",
@@ -56,5 +62,14 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",
     "socket.io": "^4.8.4"
+  },
+  "overrides": {
+    "ws": "8.23.1",
+    "engine.io": "6.6.13"
+  },
+  "packageManager": "npm@11.21.3",
+  "allowScripts": {
+    "better-sqlite3@13.0.3": false,
+    "esbuild@0.28.2": true
   }
 }

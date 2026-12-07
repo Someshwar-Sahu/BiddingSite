@@ -18,6 +18,42 @@ export interface LotRow {
   status: string;
 }
 
+export function parseUtcTimestamp(ts?: string | null): Date {
+  if (!ts) return new Date(0);
+  const trimmed = ts.trim();
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed;
+  return new Date(normalized);
+}
+
+/**
+ * Atomically transitions an expired/ended auction to 'ended' and closes all of its lots.
+ */
+export function closeExpiredAuction(db: Database.Database, auctionId: string): boolean {
+  const closeTx = db.transaction(() => {
+    const res = db
+      .prepare("UPDATE auctions SET status = 'ended' WHERE id = ? AND status IN ('scheduled','live','extended')")
+      .run(auctionId);
+    db.prepare("UPDATE lots SET status = 'closed' WHERE auction_id = ? AND status != 'closed' AND EXISTS (SELECT 1 FROM auctions WHERE id = ? AND status IN ('ended','cancelled'))").run(auctionId, auctionId);
+    return res.changes > 0;
+  });
+  return closeTx();
+}
+
+/**
+ * Strips confidential buyer reserve ceiling (`reserve_price`) and competitor identity before sending lot state to bidders.
+ */
+export function sanitizeLotsForVendor(lots: LotRow[], viewerVendorId?: string): Omit<LotRow, 'reserve_price'>[] {
+  return lots.map(({ reserve_price: _hiddenReserve, ...rest }) => ({
+    ...rest,
+    current_l1_vendor_id:
+      viewerVendorId && rest.current_l1_vendor_id === viewerVendorId ? rest.current_l1_vendor_id : null,
+    current_l1_vendor_name:
+      viewerVendorId && rest.current_l1_vendor_id === viewerVendorId ? rest.current_l1_vendor_name : null,
+  }));
+}
+
 export class AuctionRepository {
   constructor(private db: Database.Database) {}
 
@@ -39,6 +75,14 @@ export class AuctionRepository {
 
       if (!lot) throw new Error('Procurement lot not found.');
 
+      // Strict Enterprise Guard 0: Submitting supplier must exist and be KYC-approved
+      const vendor = this.db.prepare('SELECT status FROM vendors WHERE id = ?').get(vendorId) as
+        | { status: string }
+        | undefined;
+      if (!vendor || vendor.status !== 'approved') {
+        throw new Error('Only KYC-approved suppliers may place bids.');
+      }
+
       // Strict Enterprise Guard 1: Auction must be actively in live or extended state
       if (lot.auction_status !== 'live' && lot.auction_status !== 'extended') {
         throw new Error(`Bidding is strictly closed. Auction is currently in "${lot.auction_status}" status.`);
@@ -46,7 +90,7 @@ export class AuctionRepository {
 
       // Strict Enterprise Guard 2: Auction clock must not have expired
       const now = new Date();
-      if (now > new Date(lot.current_end)) {
+      if (now >= parseUtcTimestamp(lot.current_end)) {
         throw new Error('Bidding window has expired. No further bids are accepted.');
       }
 

@@ -1,16 +1,28 @@
+import { resolveOnboardingType } from '../vendor-onboarding.js';
 import path from 'path';
 import fs from 'fs';
 import { Router, Request, Response } from 'express';
 import Database from 'better-sqlite3';
-import { AuctionRepository } from '../auction-repository.js';
+import { AuctionRepository, sanitizeLotsForVendor, parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
+import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
 import {
   requireAdminAuth,
   requireCustomerAuth,
   requireVendorAuth,
+  getAdminCount,
   parseCookies,
   validateSession,
-  createSession,
+  sessionCookie,
 } from '../auth.js';
+
+function escapeHtml(val: any): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 export function createPublicRouter(repo: AuctionRepository, db: Database.Database): Router {
   const router = Router();
@@ -47,7 +59,17 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     res.redirect('/admin/auctions');
   };
 
+  router.get('/admin/setup', (req, res) => {
+    if (getAdminCount(db) > 0) {
+      return res.redirect('/admin/login');
+    }
+    return sendAdminBundle(req, res);
+  });
+
   router.get('/admin/login', (req, res) => {
+    if (getAdminCount(db) === 0) {
+      return res.redirect('/admin/setup');
+    }
     const cookies = parseCookies(req.headers.cookie);
     const token = cookies['nta_admin_session'];
     if (token && validateSession(db, token, 'admin')) {
@@ -76,22 +98,25 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     }
     return sendCustomerBundle(req, res);
   });
+  router.get('/customer/setup-password', sendCustomerBundle);
 
   const customerAuth = requireCustomerAuth(db);
 
   router.get('/customer', customerAuth, (_req, res) => res.redirect('/customer/dashboard'));
   router.get('/customer/dashboard', customerAuth, sendCustomerBundle);
   router.get('/customer/request-tender', customerAuth, sendCustomerBundle);
-  router.get('/customer/auctions/:id', customerAuth, (_req, res) => {
-    res.sendFile(path.resolve('private/customer/auction-detail.html'));
-  });
+  router.get('/customer/auctions/:id', customerAuth, sendCustomerBundle);
   router.get('/customer-request', (_req, res) => res.redirect('/customer/request-tender'));
 
   const sendObserverBundle = (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
-    res.sendFile(path.resolve('dist/client/observer.html'));
+    const viteDistTop = path.resolve('dist/client/observer.html');
+    const viteDistNested = path.resolve('dist/client/client/observer.html');
+    if (fs.existsSync(viteDistTop)) return res.sendFile(viteDistTop);
+    if (fs.existsSync(viteDistNested)) return res.sendFile(viteDistNested);
+    res.status(500).send('Observer React bundle not found. Please run: npm run build:client');
   };
 
   // Executive Read-Only Spectator / Observer Room
@@ -120,7 +145,9 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
         const invite = db
           .prepare('SELECT role, is_revoked, expires_at FROM auction_invites WHERE token = ? AND auction_id = ?')
           .get(token, req.params.id) as any;
-        if (invite && (invite.role === 'customer_observer' || invite.role === 'spectator') && !invite.is_revoked) {
+        const expiresAt = invite?.expires_at ? parseUtcTimestamp(invite.expires_at).getTime() : NaN;
+        const isExpired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
+        if (invite && (invite.role === 'customer_observer' || invite.role === 'spectator') && !invite.is_revoked && !isExpired) {
           return sendObserverBundle(req, res);
         }
       } catch (e) {
@@ -132,7 +159,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     res.status(403).send(`
       <!DOCTYPE html>
       <html lang="en">
-      <head><meta charset="UTF-8"><title>Observer Access Denied - NexTrade</title><script src="https://cdn.tailwindcss.com"></script></head>
+      <head><meta charset="UTF-8"><title>Observer Access Denied - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
       <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
         <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4">
           <div class="text-red-400 text-4xl">🔒</div>
@@ -161,6 +188,11 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
   // Vendor Portal Public Views (Login, Onboarding KYC, PIN Setup)
   router.get('/vendor/login', (req, res) => {
+    const next = String(req.query.next || '');
+    if (next && /^\/(live-auction|auction)\/[^/\?]+\?key=[A-Za-z0-9_-]+$/.test(next)) {
+      res.setHeader('Set-Cookie', sessionCookie('nta_vendor_next', encodeURIComponent(next), 10 / 1440));
+      return sendVendorBundle(req, res);
+    }
     const cookies = parseCookies(req.headers.cookie);
     const token = cookies['nta_vendor_session'];
     if (token && validateSession(db, token, 'vendor')) {
@@ -187,7 +219,8 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
       if (vendorSession && vendorSession.organizationId) {
         const invite = db
-          .prepare('SELECT token FROM auction_invites WHERE auction_id = ? AND vendor_id = ? AND is_revoked = 0')
+          .prepare(`SELECT token FROM auction_invites WHERE auction_id = ? AND vendor_id = ? AND is_revoked = 0
+            AND datetime(expires_at) > datetime('now') ORDER BY datetime(expires_at) DESC LIMIT 1`)
           .get(req.params.id, vendorSession.organizationId) as any;
         if (invite) {
           token = invite.token;
@@ -198,13 +231,13 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       return res.status(403).send(`
         <!DOCTYPE html>
         <html lang="en">
-        <head><meta charset="UTF-8"><title>Invitation Required - NexTrade</title><script src="https://cdn.tailwindcss.com"></script></head>
+        <head><meta charset="UTF-8"><title>Invitation Required - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
         <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
           <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
             <div class="text-amber-400 text-4xl">⚠️</div>
             <h1 class="text-xl font-bold">Vendor Magic Link Required</h1>
             <p class="text-xs text-slate-400">NexTrade live bidding rooms require an authorized invitation key. Please click the full invitation link received in your email or WhatsApp notification.</p>
-            <div class="p-3 bg-slate-900 rounded-xl text-[11px] text-slate-400 font-mono">Example: /live-auction/${req.params.id}?key=token_...</div>
+            <div class="p-3 bg-slate-900 rounded-xl text-[11px] text-slate-400 font-mono">Example: /live-auction/${escapeHtml(req.params.id)}?key=token_...</div>
             <div class="pt-2">
               <a href="/vendor/login" class="inline-block bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-lg text-xs">Supplier Portal Login</a>
             </div>
@@ -215,20 +248,35 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     }
 
     try {
+      const cookies = parseCookies(req.headers.cookie);
+      const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
+      if (vendorSession?.organizationId) {
+        const old = db.prepare("SELECT vendor_id FROM auction_invites WHERE token = ? AND auction_id = ? AND role = 'vendor'")
+          .get(token, req.params.id) as any;
+        if (old?.vendor_id === vendorSession.organizationId) {
+          const fresh = db.prepare(`SELECT token FROM auction_invites WHERE auction_id = ? AND vendor_id = ?
+            AND role = 'vendor' AND is_revoked = 0 AND datetime(expires_at) > datetime('now')
+            ORDER BY datetime(expires_at) DESC LIMIT 1`).get(req.params.id, vendorSession.organizationId) as any;
+          if (fresh && fresh.token !== token) return res.redirect(`/live-auction/${encodeURIComponent(String(req.params.id))}?key=${encodeURIComponent(fresh.token)}`);
+        }
+      }
       const invite = db
         .prepare('SELECT role, is_revoked, expires_at, vendor_id FROM auction_invites WHERE token = ? AND auction_id = ?')
         .get(token, req.params.id) as any;
 
-      if (!invite || invite.is_revoked) {
+      const expiresAt = invite?.expires_at ? parseUtcTimestamp(invite.expires_at).getTime() : NaN;
+        const isExpired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
+
+      if (!invite || invite.is_revoked || isExpired) {
         return res.status(403).send(`
           <!DOCTYPE html>
           <html lang="en">
-          <head><meta charset="UTF-8"><title>Invalid Invitation - NexTrade</title><script src="https://cdn.tailwindcss.com"></script></head>
+          <head><meta charset="UTF-8"><title>Invalid Invitation - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
           <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
             <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
               <div class="text-red-400 text-4xl">🚫</div>
               <h1 class="text-xl font-bold">Invalid or Revoked Invitation</h1>
-              <p class="text-xs text-slate-400">The access token provided does not match any authorized supplier for auction <strong>${req.params.id}</strong>.</p>
+              <p class="text-xs text-slate-400">The access token provided is invalid, expired, or revoked for auction <strong>${escapeHtml(req.params.id)}</strong>.</p>
             </div>
           </body>
           </html>
@@ -239,27 +287,66 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
         return res.redirect(`/observer/${req.params.id}?key=${encodeURIComponent(token)}`);
       }
 
-      // Valid supplier token -> Auto-establish persistent vendor session cookie (Tier 1 Gateway)
+      // Valid supplier token -> Enforce supplier verification status before granting access or session cookie
       if (invite.vendor_id) {
         const uId = `usr_${invite.vendor_id}`;
         const vnd = db.prepare('SELECT * FROM vendors WHERE id = ?').get(invite.vendor_id) as any;
-        if (vnd) {
-          db.prepare(`
-            INSERT OR IGNORE INTO platform_users (id, email, password_hash, role, organization_id, full_name)
-            VALUES (?, ?, ?, 'vendor', NULL, ?)
-          `).run(uId, vnd.email.toLowerCase().trim(), vnd.password_hash || '', vnd.company_name);
+
+        if (!vnd || vnd.status === 'blacklisted' || vnd.approval_revoked) {
+          return res.status(403).send(`
+            <!DOCTYPE html>
+            <html lang="en">
+            <head><meta charset="UTF-8"><title>Account Suspended - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
+            <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
+              <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
+                <div class="text-red-400 text-4xl">⛔</div>
+                <h1 class="text-xl font-bold">Supplier Account Restricted</h1>
+                <p class="text-xs text-slate-400">Your supplier account is suspended or unrecognized. Please contact the NexTrade compliance desk.</p>
+              </div>
+            </body>
+            </html>
+          `);
         }
-        const sessionId = createSession(db, uId, 'vendor', invite.vendor_id, 30);
-        res.setHeader(
-          'Set-Cookie',
-          `nta_vendor_session=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 3600}`
-        );
+
+        if (vnd.status === 'pending_approval') {
+          return res.status(403).send(`
+            <!DOCTYPE html>
+            <html lang="en">
+            <head><meta charset="UTF-8"><title>KYC Under Review - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
+            <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
+              <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
+                <div class="text-amber-400 text-4xl">⏳</div>
+                <h1 class="text-xl font-bold">KYC Verification In Progress</h1>
+                <p class="text-xs text-slate-400">Your compliance profile for <strong>${escapeHtml(vnd.company_name)}</strong> is currently under review by NexTrade Operations Desk.</p>
+              </div>
+            </body>
+            </html>
+          `);
+        }
+
+        if (vnd.status === 'unregistered') {
+          return res.redirect(`/vendor/onboard?token=${encodeURIComponent(token)}`);
+        }
+
+        if (vnd.status === 'approved' && !vnd.password_hash) {
+          const type = resolveOnboardingType(vnd);
+          return res.redirect(`/vendor/${type === 'full' ? 'onboard' : 'setup-pin'}?token=${encodeURIComponent(token)}`);
+        }
+
+        // The invitation establishes auction eligibility, not employee identity.
+        // Preserve the link and PIN login workflow; never mint a vendor session from a URL alone.
+        const cookies = parseCookies(req.headers.cookie);
+        const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
+        if (!vendorSession || vendorSession.organizationId !== invite.vendor_id) {
+          const next = `/live-auction/${encodeURIComponent(String(req.params.id))}?key=${encodeURIComponent(token)}`;
+          return res.redirect(`/vendor/login?next=${encodeURIComponent(next)}`);
+        }
       }
 
       // Valid supplier token -> serve compiled React vendor bundle
       return sendVendorBundle(req, res);
     } catch (e) {
-      return sendVendorBundle(req, res);
+      return res.status(500).send('Unable to verify auction invitation.');
     }
   };
 
@@ -281,7 +368,70 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     return sendLandingBundle(req, res);
   });
 
-  // Live bidding room state & audit log
+  const resolveRoomViewer = (
+    req: Request,
+    auction: any
+  ): { viewerRole: 'admin' | 'observer' | 'vendor' | null; viewerVendorId?: string } => {
+    const cookies = parseCookies(req.headers.cookie);
+    const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
+    const customerSession = validateSession(db, cookies['nta_customer_session'], 'customer');
+    const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
+    const keyToken = String(req.query.key || '').trim();
+
+    if (adminSession?.role === 'admin') {
+      return { viewerRole: 'admin' };
+    }
+    if (customerSession?.role === 'customer' && customerSession.organizationId === auction.customer_org_id) {
+      return { viewerRole: 'observer' };
+    }
+    if (vendorSession?.role === 'vendor' && vendorSession.organizationId) {
+      const supplied = keyToken ? db.prepare("SELECT vendor_id FROM auction_invites WHERE token = ? AND auction_id = ? AND role = 'vendor'")
+        .get(keyToken, req.params.id) as any : null;
+      if (!keyToken || supplied?.vendor_id === vendorSession.organizationId) {
+        const active = db.prepare(`SELECT id FROM auction_invites WHERE auction_id = ? AND vendor_id = ?
+          AND role = 'vendor' AND is_revoked = 0 AND datetime(expires_at) > datetime('now') LIMIT 1`)
+          .get(req.params.id, vendorSession.organizationId);
+        const approved = db.prepare('SELECT status, password_hash FROM vendors WHERE id = ?')
+          .get(vendorSession.organizationId) as any;
+        if (active && approved?.status === 'approved' && approved.password_hash)
+          return { viewerRole: 'vendor', viewerVendorId: vendorSession.organizationId };
+      }
+    }
+    if (keyToken) {
+      const invite = db
+        .prepare('SELECT role, is_revoked, expires_at, vendor_id FROM auction_invites WHERE token = ? AND auction_id = ?')
+        .get(keyToken, req.params.id) as any;
+      const expiresAt = invite?.expires_at ? parseUtcTimestamp(invite.expires_at).getTime() : NaN;
+        const isExpired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
+      if (invite && !invite.is_revoked && !isExpired) {
+        if (invite.role === 'customer_observer' || invite.role === 'spectator') {
+          return { viewerRole: 'observer' };
+        }
+        if (invite.role === 'vendor' && invite.vendor_id &&
+            vendorSession?.organizationId === invite.vendor_id) {
+          const vnd = db.prepare('SELECT status, password_hash FROM vendors WHERE id = ?').get(invite.vendor_id) as any;
+          if (vnd?.status === 'approved' && vnd.password_hash) {
+            return { viewerRole: 'vendor', viewerVendorId: invite.vendor_id };
+          }
+        }
+      }
+      return { viewerRole: null };
+    }
+    if (vendorSession?.role === 'vendor' && vendorSession.organizationId) {
+      const invite = db
+        .prepare('SELECT is_revoked, expires_at FROM auction_invites WHERE auction_id = ? AND vendor_id = ? AND is_revoked = 0')
+        .get(req.params.id, vendorSession.organizationId) as any;
+      const expiresAt = invite?.expires_at ? parseUtcTimestamp(invite.expires_at).getTime() : NaN;
+        const isExpired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
+      const vnd = db.prepare('SELECT status FROM vendors WHERE id = ?').get(vendorSession.organizationId) as any;
+      if (invite && !isExpired && vnd?.status === 'approved') {
+        return { viewerRole: 'vendor', viewerVendorId: vendorSession.organizationId };
+      }
+    }
+    return { viewerRole: null };
+  };
+
+  // Live bidding room state & audit log (Strict Role-Scoped Confidentiality)
   router.get('/api/auctions/:id/room-state', (req, res) => {
     const auction = db
       .prepare(`
@@ -294,17 +444,42 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
     if (!auction) return res.status(404).json({ error: 'Auction not found' });
 
-    // Dynamic timer check: Auto-sync 'ended' status in DB if duration elapsed
+    const { viewerRole, viewerVendorId } = resolveRoomViewer(req, auction);
+
+    if (!viewerRole) {
+      return res.status(401).json({
+        error: 'Unauthorized: Valid session or active invitation key required to access auction room state.',
+      });
+    }
+
+    // Dynamic timer check: Atomically close auction & all lots if duration elapsed
     if (auction.status === 'live' || auction.status === 'extended') {
       const now = new Date();
-      const endTime = new Date(auction.current_end);
+      const endTime = parseUtcTimestamp(auction.current_end);
       if (now >= endTime) {
-        db.prepare("UPDATE auctions SET status = 'ended' WHERE id = ?").run(auction.id);
+        closeExpiredAuction(db, auction.id);
         auction.status = 'ended';
       }
     }
 
-    const lots = repo.getLotsForAuction(req.params.id);
+    const rawLots = repo.getLotsForAuction(req.params.id);
+
+    if (viewerRole === 'vendor') {
+      const lots = sanitizeLotsForVendor(rawLots, viewerVendorId);
+      const selfBids = db
+        .prepare(`
+          SELECT b.id, b.lot_id, b.vendor_id, b.amount, b.created_at, l.product_name, l.uom
+          FROM bids b
+          JOIN lots l ON b.lot_id = l.id
+          WHERE l.auction_id = ? AND b.vendor_id = ?
+          ORDER BY b.created_at DESC
+          LIMIT 50
+        `)
+        .all(req.params.id, viewerVendorId);
+
+      return res.json({ auction, lots, bids: selfBids });
+    }
+
     const bids = db
       .prepare(`
         SELECT b.*, v.company_name as vendor_name, l.product_name, l.uom, l.reserve_price
@@ -317,7 +492,55 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       `)
       .all(req.params.id);
 
-    res.json({ auction, lots, bids });
+    res.json({ auction, lots: rawLots, bids });
+  });
+
+  // Authorized Settlement Audit PDF Download for Admin & Observer Rooms
+  router.get('/api/auctions/:id/settlement-pdf', async (req, res) => {
+    try {
+      const auction = db
+        .prepare(`
+          SELECT a.*, o.name as company_name, o.gstin
+          FROM auctions a
+          LEFT JOIN organizations o ON a.customer_org_id = o.id
+          WHERE a.id = ?
+        `)
+        .get(req.params.id) as any;
+
+      if (!auction) return res.status(404).json({ error: 'Auction not found.' });
+
+      const { viewerRole } = resolveRoomViewer(req, auction);
+      if (!viewerRole) {
+        return res.status(401).json({
+          error: 'Unauthorized: Valid session or observer invitation key required.',
+        });
+      }
+      if (viewerRole === 'vendor') {
+        return res.status(403).json({
+          error: 'Forbidden: Suppliers cannot download internal buyer settlement reports.',
+        });
+      }
+
+      if (auction.status === 'live' || auction.status === 'extended') {
+        const now = new Date();
+        const endTime = parseUtcTimestamp(auction.current_end);
+        if (now >= endTime) {
+          closeExpiredAuction(db, auction.id);
+          auction.status = 'ended';
+        }
+      }
+
+      if (auction.status !== 'ended') {
+        return res.status(400).json({
+          error: 'Settlement PDF report is only available after the auction has concluded.',
+        });
+      }
+
+      const pdfPath = await generateAuctionSettlementPdfFromDb(db, auction);
+      return res.download(pdfPath, `Settlement-Report-${auction.id}.pdf`);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Unable to generate settlement report.' });
+    }
   });
 
   return router;

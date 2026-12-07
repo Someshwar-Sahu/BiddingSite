@@ -6,6 +6,7 @@ import { VendorsManager } from './pages/VendorsManager';
 import { AuctionBuilder } from './pages/AuctionBuilder';
 import { NotificationBell } from '../components/NotificationBell';
 import { AdminLogin } from './AdminLogin';
+import { AdminSetup } from './AdminSetup';
 
 const AdminLayout: React.FC = () => {
   const navigate = useNavigate();
@@ -108,8 +109,11 @@ const AdminLayout: React.FC = () => {
 };
 
 export const AdminApp: React.FC = () => {
-  const isLoginPage = window.location.pathname === '/admin/login';
-  if (isLoginPage) {
+  const pathname = window.location.pathname;
+  if (pathname === '/admin/setup') {
+    return <AdminSetup />;
+  }
+  if (pathname === '/admin/login') {
     return <AdminLogin />;
   }
 

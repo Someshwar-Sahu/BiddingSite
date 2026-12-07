@@ -12,8 +12,8 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
   const [request, setRequest] = useState<TenderRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [hasEdited, setHasEdited] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [showOverrideModal, setShowOverrideModal] = useState(false);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
   const [declineReason, setDeclineReason] = useState('Declined by NexTrade Operations Desk');
 
@@ -25,8 +25,12 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
   const [terms, setTerms] = useState('');
 
   useEffect(() => {
-    fetch(`/api/customer/tender-requests/${requestId}`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetch(`/api/admin/tender-requests/${encodeURIComponent(requestId)}`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to load tender request details.');
+        return data;
+      })
       .then((data) => {
         if (data?.request) {
           const r: TenderRequest = data.request;
@@ -37,22 +41,27 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
           setDuration(r.duration_minutes || 60);
           setTerms(r.special_terms || '');
           setLots(r.lots || []);
+          setHasEdited(false);
         }
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch((err) => {
+        setErrorMessage(err.message || 'Unable to fetch tender request.');
+        setLoading(false);
+      });
   }, [requestId]);
 
   // Keyboard Esc listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showOverrideModal) onClose();
+      if (e.key === 'Escape' && !showDeclineModal && !saving) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, showOverrideModal]);
+  }, [onClose, showDeclineModal, saving]);
 
   const handleLotChange = (index: number, field: keyof Lot, value: any) => {
+    setHasEdited(true);
     setLots((prev) => {
       const next = [...prev];
       next[index] = { ...next[index], [field]: value };
@@ -61,6 +70,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
   };
 
   const handleAddLot = () => {
+    setHasEdited(true);
     setLots((prev) => [
       ...prev,
       {
@@ -74,6 +84,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
   };
 
   const handleRemoveLot = (idx: number) => {
+    setHasEdited(true);
     setLots((prev) => prev.filter((_, i) => i !== idx));
   };
 
@@ -85,7 +96,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
     setSaving(true);
     setErrorMessage(null);
     try {
-      const res = await fetch(`/api/admin/tender-requests/${requestId}`, {
+      const res = await fetch(`/api/admin/tender-requests/${encodeURIComponent(requestId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -97,7 +108,9 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
           lots,
         }),
       });
-      if (!res.ok) throw new Error('Failed to save specifications');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to save specifications');
+      setHasEdited(false);
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -107,45 +120,22 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
     }
   };
 
-  const handleLaunchClick = () => {
-    if (request && request.customer_approved !== 1) {
-      setShowOverrideModal(true);
+  const handleLaunchClick = async () => {
+    if (request?.customer_approved !== 1 || hasEdited) {
+      setErrorMessage('Save any edits and obtain corporate buyer approval before launching.');
       return;
     }
-    executeLaunch();
-  };
-
-  const executeLaunch = async () => {
+    if (!lots.length) { setErrorMessage('Please define at least one procurement lot.'); return; }
     setSaving(true);
     setErrorMessage(null);
     try {
-      // 1. Save latest edits first
-      await fetch(`/api/admin/tender-requests/${requestId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title,
-          category,
-          duration_minutes: duration,
-          delivery_location: deliveryLocation,
-          special_terms: terms,
-          lots,
-        }),
-      });
-
-      // 2. Convert to auction
-      const res = await fetch(`/api/admin/tender-requests/${requestId}/convert`, { method: 'POST' });
-      const data = await res.json();
+      const res = await fetch(`/api/admin/tender-requests/${encodeURIComponent(requestId)}/convert`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to convert to live auction');
-      setShowOverrideModal(false);
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setErrorMessage(err.message);
-      setShowOverrideModal(false);
-    } finally {
-      setSaving(false);
-    }
+    } catch (err: any) { setErrorMessage(err.message); }
+    finally { setSaving(false); }
   };
 
   const executeDecline = async () => {
@@ -241,7 +231,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                     <input
                       type="text"
                       value={title}
-                      onChange={(e) => setTitle(e.target.value)}
+                      onChange={(e) => { setHasEdited(true); setTitle(e.target.value); }}
                       className="w-full border border-slate-300 p-2 rounded-lg font-semibold text-slate-800"
                     />
                   </div>
@@ -250,7 +240,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                     <input
                       type="text"
                       value={category}
-                      onChange={(e) => setCategory(e.target.value)}
+                      onChange={(e) => { setHasEdited(true); setCategory(e.target.value); }}
                       className="w-full border border-slate-300 p-2 rounded-lg"
                     />
                   </div>
@@ -262,7 +252,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                     <input
                       type="number"
                       value={duration}
-                      onChange={(e) => setDuration(Number(e.target.value))}
+                      onChange={(e) => { setHasEdited(true); setDuration(Number(e.target.value)); }}
                       className="w-full border border-slate-300 p-2 rounded-lg font-mono"
                     />
                   </div>
@@ -271,7 +261,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                     <input
                       type="text"
                       value={deliveryLocation}
-                      onChange={(e) => setDeliveryLocation(e.target.value)}
+                      onChange={(e) => { setHasEdited(true); setDeliveryLocation(e.target.value); }}
                       className="w-full border border-slate-300 p-2 rounded-lg"
                     />
                   </div>
@@ -282,7 +272,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                   <input
                     type="text"
                     value={terms}
-                    onChange={(e) => setTerms(e.target.value)}
+                    onChange={(e) => { setHasEdited(true); setTerms(e.target.value); }}
                     className="w-full border border-slate-300 p-2 rounded-lg"
                   />
                 </div>
@@ -411,11 +401,12 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
               </button>
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || hasEdited || request?.customer_approved !== 1}
+                title={hasEdited ? 'Save changes and obtain fresh buyer approval' : request?.customer_approved !== 1 ? 'Awaiting buyer approval' : 'Launch approved auction'}
                 onClick={handleLaunchClick}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-xs cursor-pointer disabled:opacity-50 transition-colors"
               >
-                ⚡ Launch Live Auction
+                {hasEdited ? 'Save & Obtain Approval First' : request?.customer_approved !== 1 ? 'Awaiting Buyer Approval' : '⚡ Launch Live Auction'}
               </button>
             </div>
           </div>
@@ -435,18 +426,6 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
         onCancel={() => setShowDeclineModal(false)}
       />
 
-      {/* Override Confirmation Modal */}
-      <ConfirmModal
-        isOpen={showOverrideModal}
-        variant="warning"
-        title="Override Corporate Buyer Approval?"
-        message="⚠️ Corporate Buyer has not yet signed off on these specifications.&#10;&#10;Override and launch this reverse auction room now anyway?"
-        confirmText="Launch Reverse Auction Now"
-        cancelText="Keep in Review"
-        isLoading={saving}
-        onConfirm={executeLaunch}
-        onCancel={() => setShowOverrideModal(false)}
-      />
     </>
   );
 };

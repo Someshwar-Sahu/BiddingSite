@@ -76,3 +76,12 @@ To ensure deep understanding and hands-on mastery of the codebase:
      - **Negative Tests**: Verifying intentional rejections and boundaries (e.g., bid > max allowed, bid from unapproved vendor, bid after hard stop, invalid decrements, concurrent duplicate bids).
 
 
+
+
+## Windows installation
+
+The portable candidate includes compiled assets, source and a lockfile. On the verified Windows x64 configuration use Node 24.12.0 with npm 11.21.3. Install development and optional dependencies for QA, or production dependencies to run the packaged build. [Windows installation and verification](docs/WINDOWS_INSTALL.md)
+
+## Optional tunnel
+
+Set APP_BASE_URL to the origin you own before issuing invitations. The portable candidate supplies an environment template. The original Windows package's fixed-domain ngrok instructions remain in RUN_ON_WINDOWS_AND_NGROK.md. No public tunnel is used by the verification suite.

@@ -19,10 +19,36 @@ export const AuctionsManager: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
   const [activeInvitesAuction, setActiveInvitesAuction] = useState<{ id: string; title: string } | null>(null);
 
+  const [auctionControl, setAuctionControl] = useState<{id:string; action:'end'|'extend'|'cancel'; reason:string; minutes:number}|null>(null);
+  const [auctionControlError, setAuctionControlError] = useState('');
+  const [auctionControlBusy, setAuctionControlBusy] = useState(false);
+  const submitAuctionControl = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!auctionControl) return;
+    setAuctionControlBusy(true); setAuctionControlError('');
+    try {
+      const r = await fetch(`/api/admin/auctions/${encodeURIComponent(auctionControl.id)}/control`, {
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(auctionControl)
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Action could not be applied');
+      setAuctionControl(null); await loadData();
+    } catch (error:any) {setAuctionControlError(error.message || 'Operation failed');}
+    finally {setAuctionControlBusy(false);}
+  };
+
   // Decline/Remove Request Confirmation Modal
   const [declineTargetRequest, setDeclineTargetRequest] = useState<TenderRequest | null>(null);
   const [isDecliningRequest, setIsDecliningRequest] = useState(false);
   const [deletePermanently, setDeletePermanently] = useState(false);
+
+  // Amendment Decision Modal (Replaces native window.prompt)
+  const [amendmentDecision, setAmendmentDecision] = useState<{
+    id: string;
+    action: 'approve' | 'reject';
+    note: string;
+  } | null>(null);
+  const [isSubmittingAmendmentDecision, setIsSubmittingAmendmentDecision] = useState(false);
+  const [amendmentDecisionError, setAmendmentDecisionError] = useState<string | null>(null);
 
   // URL Deep Links
   const reviewReqId = searchParams.get('reviewRequest');
@@ -59,7 +85,7 @@ export const AuctionsManager: React.FC = () => {
     loadData();
 
     // Connect WebSocket for IMMEDIATE live reactive updates
-    const socket: Socket = socketIo();
+    const socket: Socket = socketIo({auth: {realm: 'admin'}, query: {realm: 'admin'}});
 
     socket.on('auction_status_changed', () => loadData());
     socket.on('auctions_updated', () => loadData());
@@ -89,30 +115,51 @@ export const AuctionsManager: React.FC = () => {
     setSearchParams(searchParams);
   };
 
-  const handleApproveAmendment = async (id: string) => {
-    const note = prompt('Optional approval remark for the corporate buyer:', 'Approved and auto-applied to reverse auction schedule.');
-    if (note === null) return;
-    try {
-      const res = await fetch(`/api/admin/amendments/${id}/approve`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ admin_notes: note }),
-      });
-      if (res.ok) loadData();
-    } catch (_) {}
+  const handleApproveAmendment = (id: string) => {
+    setAmendmentDecisionError(null);
+    setAmendmentDecision({
+      id,
+      action: 'approve',
+      note: 'Approved and auto-applied to reverse auction schedule.',
+    });
   };
 
-  const handleRejectAmendment = async (id: string) => {
-    const note = prompt('Reason for declining this amendment request:', 'Tender schedule cannot be modified within current window.');
-    if (note === null) return;
+  const handleRejectAmendment = (id: string) => {
+    setAmendmentDecisionError(null);
+    setAmendmentDecision({
+      id,
+      action: 'reject',
+      note: 'Tender schedule cannot be modified within current window.',
+    });
+  };
+
+  const handleSubmitAmendmentDecision = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amendmentDecision) return;
+    setIsSubmittingAmendmentDecision(true);
+    setAmendmentDecisionError(null);
     try {
-      const res = await fetch(`/api/admin/amendments/${id}/reject`, {
+      const endpoint =
+        amendmentDecision.action === 'approve'
+          ? `/api/admin/amendments/${amendmentDecision.id}/approve`
+          : `/api/admin/amendments/${amendmentDecision.id}/reject`;
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ admin_notes: note }),
+        body: JSON.stringify({ admin_notes: amendmentDecision.note }),
       });
-      if (res.ok) loadData();
-    } catch (_) {}
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAmendmentDecisionError(data.error || 'Failed to record amendment decision.');
+        return;
+      }
+      setAmendmentDecision(null);
+      loadData();
+    } catch (err: any) {
+      setAmendmentDecisionError(err.message || 'Network error while updating amendment.');
+    } finally {
+      setIsSubmittingAmendmentDecision(false);
+    }
   };
 
   const handleConfirmDeclineRequest = async () => {
@@ -143,7 +190,7 @@ export const AuctionsManager: React.FC = () => {
   // Groupings & Counters
   const liveAuctions = auctions.filter((a) => a.status === 'live' || a.status === 'extended');
   const scheduledAuctions = auctions.filter((a) => a.status === 'scheduled');
-  const endedAuctions = auctions.filter((a) => a.status === 'ended');
+  const endedAuctions = auctions.filter((a) => a.status === 'ended' || a.status === 'cancelled');
   const pendingRequests = requests.filter((r) => r.status === 'pending_review');
   const rejectedRequests = requests.filter((r) => r.status === 'rejected');
 
@@ -158,7 +205,7 @@ export const AuctionsManager: React.FC = () => {
 
     if (activeTab === 'live') return a.status === 'live' || a.status === 'extended';
     if (activeTab === 'scheduled') return a.status === 'scheduled';
-    if (activeTab === 'ended') return a.status === 'ended';
+    if (activeTab === 'ended') return a.status === 'ended' || a.status === 'cancelled';
     if (activeTab === 'all') return true;
     return false;
   });
@@ -545,6 +592,16 @@ export const AuctionsManager: React.FC = () => {
                         <span>🔑</span> Magic Links
                       </button>
 
+                      {isLive && <>
+                        <button type="button" onClick={() => setAuctionControl({id:auc.id,action:'extend',reason:'',minutes:10})}
+                          className="px-3 py-2 rounded-lg border border-blue-300 text-blue-700 bg-blue-50 font-semibold">⏱ Extend</button>
+                        <button type="button" onClick={() => setAuctionControl({id:auc.id,action:'end',reason:'',minutes:0})}
+                          className="px-3 py-2 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 font-semibold">■ End Now</button>
+                      </>}
+                      {(isLive || isScheduled) && <button type="button"
+                        onClick={() => setAuctionControl({id:auc.id,action:'cancel',reason:'',minutes:0})}
+                        className="px-3 py-2 rounded-lg border border-red-300 text-red-700 bg-red-50 font-semibold">Cancel Auction</button>}
+
                       {/* Official Settlement Audit PDF: ONLY available once auction is ended */}
                       {isEnded && (
                         <a
@@ -604,6 +661,26 @@ export const AuctionsManager: React.FC = () => {
         </div>
       )}
 
+      {auctionControl && <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+        <form onSubmit={submitAuctionControl} className="bg-white rounded-xl p-6 max-w-md w-full space-y-4 text-sm">
+          <h2 className="font-bold text-lg">{auctionControl.action === 'end' ? 'End auction immediately?' : auctionControl.action === 'extend' ? 'Extend live auction' : 'Cancel auction'} — {auctionControl.id}</h2>
+          <p className="text-xs text-slate-500">The action and reason will be stored in the audit log. Ending or cancelling stops further bidding; ending does not automatically award a contract.</p>
+          {auctionControl.action === 'extend' && <label className="block text-xs font-semibold">Additional minutes (1–120)
+            <input type="number" min={1} max={120} required value={auctionControl.minutes}
+              onChange={e => setAuctionControl(c => c ? {...c,minutes:Number(e.target.value)} : c)}
+              className="block w-full border border-slate-300 rounded-lg p-2 mt-1" /></label>}
+          <label className="block text-xs font-semibold">Reason (required, minimum 8 characters)
+            <textarea rows={3} required minLength={8} maxLength={1000} value={auctionControl.reason}
+              onChange={e => setAuctionControl(c => c ? {...c,reason:e.target.value} : c)}
+              className="block w-full border border-slate-300 rounded-lg p-2 mt-1" /></label>
+          {auctionControlError && <p className="text-red-600 text-xs">{auctionControlError}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setAuctionControl(null)} disabled={auctionControlBusy} className="px-3 py-2 rounded-lg bg-slate-100">Go Back</button>
+            <button type="submit" disabled={auctionControlBusy} className="px-3 py-2 rounded-lg bg-blue-700 text-white font-semibold">{auctionControlBusy?'Saving...':'Confirm Action'}</button>
+          </div>
+        </form>
+      </div>}
+
       {/* URL-Synchronized Review Modal */}
       {reviewReqId && (
         <ReviewRequestModal
@@ -621,6 +698,74 @@ export const AuctionsManager: React.FC = () => {
           invites={invites}
           onClose={() => setActiveInvitesAuction(null)}
         />
+      )}
+
+      {/* AMENDMENT DECISION MODAL */}
+      {amendmentDecision && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitAmendmentDecision}
+            className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 text-xs"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-sm font-bold text-slate-900">
+                {amendmentDecision.action === 'approve' ? 'Approve & Apply Tender Amendment' : 'Decline Tender Amendment'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAmendmentDecision(null)}
+                className="text-slate-400 hover:text-slate-700 font-bold text-base cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            {amendmentDecisionError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 font-semibold">
+                {amendmentDecisionError}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <label className="font-bold text-slate-700 block">
+                {amendmentDecision.action === 'approve'
+                  ? 'Optional approval remark for corporate buyer'
+                  : 'Reason for declining this amendment request'}
+              </label>
+              <textarea
+                rows={3}
+                value={amendmentDecision.note}
+                onChange={(e) =>
+                  setAmendmentDecision((prev) => (prev ? { ...prev, note: e.target.value } : null))
+                }
+                className="w-full border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:ring-2 focus:ring-blue-100"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isSubmittingAmendmentDecision}
+                onClick={() => setAmendmentDecision(null)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingAmendmentDecision}
+                className={`px-4 py-2 text-white font-bold rounded-xl cursor-pointer shadow-xs disabled:opacity-50 ${
+                  amendmentDecision.action === 'approve'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-red-600 hover:bg-red-700'
+                }`}
+              >
+                {isSubmittingAmendmentDecision
+                  ? 'Saving...'
+                  : amendmentDecision.action === 'approve'
+                  ? 'Confirm & Apply'
+                  : 'Decline Request'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* DECLINE / REMOVE REQUEST MODAL */}

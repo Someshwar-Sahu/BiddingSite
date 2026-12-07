@@ -11,6 +11,7 @@ interface VendorData {
   address: string;
   status: string;
   hasPassword?: boolean;
+  requiresEmailVerification?: boolean;
 }
 
 export const VendorOnboarding: React.FC = () => {
@@ -28,6 +29,11 @@ export const VendorOnboarding: React.FC = () => {
 
   // Form Fields
   const [companyName, setCompanyName] = useState('');
+  const [email, setEmail] = useState('');
+  const [emailVerificationCode, setEmailVerificationCode] = useState('');
+  const [isSendingVerification, setIsSendingVerification] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState('');
+
   const [contactPerson, setContactPerson] = useState('');
   const [phone, setPhone] = useState('');
   const [gstin, setGstin] = useState('');
@@ -65,6 +71,7 @@ export const VendorOnboarding: React.FC = () => {
         setVendor(data.vendor);
         if (data.vendor) {
           setCompanyName(data.vendor.companyName || '');
+          setEmail(data.vendor.requiresEmailVerification ? '' : data.vendor.email || '');
           setContactPerson(data.vendor.contactPerson || '');
           setPhone(data.vendor.phone || '');
           setGstin(data.vendor.gstin || '');
@@ -79,6 +86,30 @@ export const VendorOnboarding: React.FC = () => {
         setIsLoading(false);
       });
   }, []);
+
+  const sendVerificationCode = async () => {
+    setVerificationMessage('');
+    setFormError(null);
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setFormError('Enter your actual email address first.');
+      return;
+    }
+    setIsSendingVerification(true);
+    try {
+      const res = await fetch('/api/vendor/send-email-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, email: email.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to send email verification code.');
+      setVerificationMessage(data.message || 'Verification code sent.');
+    } catch (err: any) {
+      setFormError(err.message || 'Unable to send verification code.');
+    } finally {
+      setIsSendingVerification(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +131,16 @@ export const VendorOnboarding: React.FC = () => {
     }
 
     if (onboardingType === 'full') {
+      if (vendor?.requiresEmailVerification) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+          setFormError('Enter your real email address.');
+          return;
+        }
+        if (!/^\d{6}$/.test(emailVerificationCode.trim())) {
+          setFormError('Enter the 6-digit code sent to your email.');
+          return;
+        }
+      }
       if (!companyName.trim()) {
         setFormError('Legal Company Name is required.');
         return;
@@ -132,6 +173,8 @@ export const VendorOnboarding: React.FC = () => {
         body: JSON.stringify({
           token,
           company_name: companyName.trim(),
+          email: email.trim(),
+          email_verification_code: emailVerificationCode.trim(),
           contact_person: contactPerson.trim(),
           phone: phone.trim(),
           gstin: gstin.trim().toUpperCase(),
@@ -296,12 +339,53 @@ export const VendorOnboarding: React.FC = () => {
                     <label className="block text-xs font-bold text-slate-300 mb-1 uppercase tracking-wider">
                       Official Registered Email
                     </label>
-                    <input
-                      type="email"
-                      value={vendor?.email || ''}
-                      disabled
-                      className="w-full bg-[#0a0c18] border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-400 font-mono cursor-not-allowed"
-                    />
+                    {vendor?.requiresEmailVerification ? (
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-amber-300">The admin did not provide an email for this invitation. Enter your real email and verify it to receive future auction updates.</p>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="email"
+                            value={email}
+                            onChange={(e) => {
+                              setEmail(e.target.value);
+                              setEmailVerificationCode('');
+                              setVerificationMessage('');
+                            }}
+                            placeholder="you@company.com"
+                            maxLength={254}
+                            required
+                            className="flex-1 min-w-0 bg-[#0d1021] border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={sendVerificationCode}
+                            disabled={isSendingVerification || !email.trim()}
+                            className="bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-semibold rounded-xl px-3.5 py-2"
+                          >
+                            {isSendingVerification ? 'Sending...' : 'Email Verification Code'}
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]{6}"
+                          maxLength={6}
+                          value={emailVerificationCode}
+                          onChange={(e) => setEmailVerificationCode(e.target.value.replace(/\D/g, ''))}
+                          placeholder="Enter 6-digit email code"
+                          required
+                          className="w-full bg-[#0d1021] border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white"
+                        />
+                        {verificationMessage && <p className="text-[11px] text-emerald-400">{verificationMessage}</p>}
+                      </div>
+                    ) : (
+                      <input
+                        type="email"
+                        value={vendor?.email || ''}
+                        disabled
+                        className="w-full bg-[#0a0c18] border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-400 font-mono cursor-not-allowed"
+                      />
+                    )}
                   </div>
 
                   <div>

@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { NotificationItem } from '../types/procurement';
 
+export const customerAuctionsUpdated = 'nextrade:customer-auctions-updated';
+
 export function useNotifications(realm: 'admin' | 'customer') {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -19,7 +21,12 @@ export function useNotifications(realm: 'admin' | 'customer') {
 
     // 2. Connect WebSocket with declared realm auth
     const socket: Socket = io({ auth: { realm }, query: { realm } });
-    socket.emit('authenticate_notifications', { realm });
+    const refreshAuctions = () => window.dispatchEvent(new Event(customerAuctionsUpdated));
+    socket.on('connect', () => {
+      socket.emit('authenticate_notifications', { realm });
+      if (realm === 'customer') refreshAuctions();
+    });
+    if (realm === 'customer') socket.on('auctions_updated', refreshAuctions);
 
     socket.on('new_notification', (notif: NotificationItem) => {
       // Client-side guard

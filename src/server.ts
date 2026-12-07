@@ -15,7 +15,7 @@ import {
   requireAdminAuth,
   requireCustomerAuth,
   requireVendorAuth,
-  seedDefaultUsers,
+  getAdminCount,
   parseCookies,
   validateSession,
 } from './auth.js';
@@ -30,15 +30,27 @@ export interface ServerInstance {
 }
 
 export function createAuctionServer(db: Database.Database): ServerInstance {
-  // Ensure default demo credentials exist in database
-  seedDefaultUsers(db);
-
   const app = express();
-  app.use(cors());
-  app.use(express.json());
+  const allowedOrigins = new Set(['http://localhost:3000', 'http://127.0.0.1:3000',
+    'http://localhost:5173', 'http://127.0.0.1:5173']);
+  if (process.env.APP_BASE_URL) {
+    try { allowedOrigins.add(new URL(process.env.APP_BASE_URL).origin); } catch { /* config validated elsewhere */ }
+  }
+  const allowedOrigin = (origin: string | undefined): boolean => !origin || allowedOrigins.has(origin);
+  app.use(cors({ origin(origin, cb) { cb(null, allowedOrigin(origin)); }, credentials: true }));
+  // Cross-origin form submissions must not use a browser's session cookies to write data.
+  app.use((req, res, next) => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && req.headers.origin &&
+        !allowedOrigin(req.headers.origin)) return res.status(403).json({error: 'Untrusted browser origin.'});
+    next();
+  });
+  app.use(express.json({limit: '1mb'}));
 
   // Global Anti-Cache Middleware (Forces fresh auth validation on browser Back/Forward)
   app.use((_req, res, next) => {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
@@ -47,7 +59,16 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
 
   // Realm 1 Firewall: Intercept and guard all /admin paths before static assets
   app.use('/admin', (req, res, next) => {
+    if (req.path === '/setup') {
+      if (getAdminCount(db) > 0) {
+        return res.redirect('/admin/login');
+      }
+      return next();
+    }
     if (req.path === '/login') {
+      if (getAdminCount(db) === 0) {
+        return res.redirect('/admin/setup');
+      }
       const cookies = parseCookies(req.headers.cookie);
       const token = cookies['nta_admin_session'];
       if (token && validateSession(db, token, 'admin')) {
@@ -60,6 +81,9 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
 
   // Realm 2 Firewall: Intercept and guard all /customer paths before static assets
   app.use('/customer', (req, res, next) => {
+    if (req.path === '/setup-password') {
+      return next();
+    }
     if (req.path === '/login') {
       const cookies = parseCookies(req.headers.cookie);
       const token = cookies['nta_customer_session'];
@@ -76,7 +100,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
     const publicVendorPaths = ['/login', '/register', '/onboard', '/setup-pin'];
     if (publicVendorPaths.includes(req.path)) {
       // If visiting /login without any setup action and session exists, redirect to dashboard
-      if (req.path === '/login' && !req.query.token && !req.query.key) {
+      if (req.path === '/login' && !req.query.token && !req.query.key && !req.query.next) {
         const cookies = parseCookies(req.headers.cookie);
         const token = cookies['nta_vendor_session'];
         if (token && validateSession(db, token, 'vendor')) {
@@ -88,25 +112,36 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
     requireVendorAuth(db)(req, res, next);
   });
 
-  // Serve Vite React build output and public assets without directory index hijacking
+  // Serve Vite React build output without directory index hijacking
   app.use(express.static('dist/client', { index: false }));
-  app.use(express.static('public', { index: false }));
 
   const httpServer = http.createServer(app);
   const io = new SocketIOServer(httpServer, {
-    cors: { origin: '*' },
+    cors: { origin: Array.from(allowedOrigins), credentials: true },
+    allowRequest: (req, callback) => callback(null, allowedOrigin(req.headers.origin)),
   });
 
   const repo = new AuctionRepository(db);
 
   // Mount modular route groups
-  app.use('/api', createAuthRouter(db));
+  app.use('/api', createAuthRouter(db, io));
   app.use('/api', createNotificationsRouter(db, io));
   app.use('/', createPublicRouter(repo, db));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createAdminAuctionsRouter(db, repo, io));
   app.use('/api/vendor', createVendorPortalRouter(db, isVendorPresentInAuction));
   app.use('/api', createCustomerRequestsRouter(db, io));
+
+  // Explicit error responses keep malformed input from leaking stack traces or
+  // submitted request bodies through Express's default development error page.
+  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError && 'body' in err)
+      return res.status(400).json({error:'Invalid JSON request body.'});
+    if (err?.type === 'entity.too.large')
+      return res.status(413).json({error:'Request exceeds the allowed size.'});
+    console.error('Unhandled request error:', err instanceof Error ? err.message : 'Unknown error');
+    return res.status(500).json({error:'Internal server error.'});
+  });
 
   // Mount real-time WebSockets
   registerAuctionSockets(io, db, repo);

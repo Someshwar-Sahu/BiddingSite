@@ -8,6 +8,7 @@ export interface Lot {
   start_price?: number;
   reserve_price: number;
   bid_decrement: number;
+  specifications?: string;
   current_lowest_bid?: number | null;
   current_l1_vendor_id?: string | null;
 }
@@ -28,6 +29,7 @@ export interface TenderRequest {
   lots: Lot[];
   suggested_vendors: any[];
   status: 'pending_review' | 'approved' | 'rejected';
+  rejection_reason?: string;
   admin_revised?: number;
   admin_revised_at?: string;
   customer_approved?: number;
@@ -51,6 +53,7 @@ export interface Auction {
   category?: string;
   delivery_location?: string;
   special_instructions?: string;
+  lot_count?: number;
   lots?: Lot[];
   totalReserve?: number;
   observerUrl?: string;
@@ -93,6 +96,7 @@ export interface Amendment {
 export interface Organization {
   id: string;
   name: string;
+  contact_person?: string;
   gstin?: string;
   email: string;
   phone?: string;

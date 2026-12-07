@@ -12,6 +12,10 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
+  useEffect(() => {
+    fetch('/api/customer/categories').then(r => r.ok ? r.json() : null).then(d => setAvailableCategories(d?.categories || [])).catch(() => {});
+  }, []);
   const [targetDate, setTargetDate] = useState('');
   const [duration, setDuration] = useState(45);
   const [deliveryLocation, setDeliveryLocation] = useState('');
@@ -155,12 +159,7 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full border border-slate-300 p-2 rounded-lg bg-white"
                   >
-                    <option value="Packaging & Pallets">Packaging & Pallets</option>
-                    <option value="Petrochemicals & Solvents">Petrochemicals & Solvents</option>
-                    <option value="Raw Materials & Minerals">Raw Materials & Minerals</option>
-                    <option value="Metals & Disposal Scrap">Metals & Disposal Scrap</option>
-                    <option value="Freight & Logistics">Freight & Logistics</option>
-                    <option value="General Enterprise Procurement">General Enterprise Procurement</option>
+                    {[...new Set([category, ...availableCategories])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
               </div>

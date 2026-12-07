@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
 import { CustomerDashboard } from './pages/CustomerDashboard';
 import { TenderCreationWizard } from './pages/TenderCreationWizard';
+import { CustomerAuctionDetail } from './pages/CustomerAuctionDetail';
 import { NotificationBell } from '../components/NotificationBell';
 import { Organization } from '../types/procurement';
 import { CustomerLogin } from './CustomerLogin';
+import { CustomerSetupPassword } from './pages/CustomerSetupPassword';
 
 const CustomerLayout: React.FC = () => {
   const [org, setOrg] = useState<Organization | null>(null);
@@ -71,6 +73,7 @@ const CustomerLayout: React.FC = () => {
         <Routes>
           <Route path="/customer/dashboard" element={<CustomerDashboard />} />
           <Route path="/customer/request-tender" element={<TenderCreationWizard />} />
+          <Route path="/customer/auctions/:id" element={<CustomerAuctionDetail />} />
           <Route path="/customer/*" element={<Navigate to="/customer/dashboard" replace />} />
         </Routes>
       </main>
@@ -79,9 +82,12 @@ const CustomerLayout: React.FC = () => {
 };
 
 export const CustomerApp: React.FC = () => {
-  const isLoginPage = window.location.pathname === '/customer/login';
-  if (isLoginPage) {
+  const pathname = window.location.pathname;
+  if (pathname === '/customer/login') {
     return <CustomerLogin />;
+  }
+  if (pathname === '/customer/setup-password') {
+    return <CustomerSetupPassword />;
   }
 
   return (

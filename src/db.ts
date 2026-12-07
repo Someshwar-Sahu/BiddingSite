@@ -7,6 +7,8 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 
+  try {
+    db.exec('BEGIN IMMEDIATE');
   // Execute DDL schema
   db.exec(`
     CREATE TABLE IF NOT EXISTS organizations (
@@ -45,6 +47,19 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    -- Pending email confirmation for suppliers provisioned without a real email.
+    CREATE TABLE IF NOT EXISTS vendor_email_verifications (
+      vendor_id TEXT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      salt TEXT NOT NULL,
+      expires_at DATETIME NOT NULL,
+      created_at DATETIME NOT NULL,
+      window_started_at DATETIME NOT NULL,
+      send_count INTEGER NOT NULL DEFAULT 1,
+      attempts_remaining INTEGER NOT NULL DEFAULT 5
+    );
+
     CREATE TABLE IF NOT EXISTS auctions (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -77,6 +92,7 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
       start_price REAL NOT NULL,
       reserve_price REAL NOT NULL,
       bid_decrement REAL NOT NULL,
+      specifications TEXT,
       current_lowest_bid REAL,
       current_l1_vendor_id TEXT REFERENCES vendors(id),
       status TEXT CHECK(status IN ('open', 'extended', 'closed')) DEFAULT 'open',
@@ -123,6 +139,10 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
       duration_minutes INTEGER NOT NULL DEFAULT 45,
       delivery_location TEXT,
       special_terms TEXT,
+      payment_terms TEXT,
+      delivery_timeline TEXT,
+      compliance_requirements TEXT,
+      special_instructions TEXT,
       lots_json TEXT NOT NULL,
       suggested_vendors_json TEXT,
       status TEXT CHECK(status IN ('pending_review', 'approved', 'rejected')) DEFAULT 'pending_review',
@@ -181,8 +201,55 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     );
   `);
 
+  // Additive master-data and administrative audit tables; existing records stay untouched.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS organization_categories (
+      id TEXT PRIMARY KEY,
+      org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      name TEXT NOT NULL COLLATE NOCASE,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(org_id, name)
+    );
+    CREATE TABLE IF NOT EXISTS notification_user_states (
+      notification_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      is_dismissed INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(notification_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS supplier_deletion_audit (
+      id INTEGER PRIMARY KEY,
+      vendor_id TEXT NOT NULL,
+      admin_user_id TEXT NOT NULL,
+      removed_bid_count INTEGER NOT NULL,
+      affected_lots_json TEXT NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS auction_admin_actions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      auction_id TEXT NOT NULL REFERENCES auctions(id) ON DELETE CASCADE,
+      admin_user_id TEXT NOT NULL,
+      action TEXT NOT NULL CHECK(action IN ('end', 'extend', 'cancel')),
+      reason TEXT NOT NULL,
+      previous_status TEXT NOT NULL,
+      new_status TEXT NOT NULL,
+      minutes INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+  for (const [table, name, type] of [
+    ['lots', 'specifications', 'TEXT'],
+    ['tender_requests', 'payment_terms', 'TEXT'],
+    ['tender_requests', 'delivery_timeline', 'TEXT'],
+    ['tender_requests', 'compliance_requirements', 'TEXT'],
+    ['tender_requests', 'special_instructions', 'TEXT'],
+    ['tender_requests', 'instructions_explicit', 'INTEGER NOT NULL DEFAULT 0'],
+  ]) {
+    const existing = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as any[]).map((col) => col.name));
+    if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+
   // Defensive migrations for existing SQLite databases
-  try {
     // 0. Migrate notifications table defensively
     db.exec(`
       CREATE TABLE IF NOT EXISTS notifications (
@@ -244,8 +311,14 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     // 3. Migrate vendors (Add password_hash, address, onboarding columns)
     const vndInfo = db.prepare("PRAGMA table_info('vendors')").all() as any[];
     const vndCols = new Set(vndInfo.map((c) => c.name));
+    if (!vndCols.has('approval_revoked')) {
+      db.exec('ALTER TABLE vendors ADD COLUMN approval_revoked INTEGER NOT NULL DEFAULT 0;');
+    }
     if (!vndCols.has('password_hash')) {
       db.exec('ALTER TABLE vendors ADD COLUMN password_hash TEXT;');
+    }
+    if (!vndCols.has('approval_revoked')) {
+      db.exec("UPDATE vendors SET approval_revoked = 1 WHERE status = 'unregistered' AND password_hash IS NOT NULL");
     }
     if (!vndCols.has('address')) {
       db.exec('ALTER TABLE vendors ADD COLUMN address TEXT;');
@@ -275,6 +348,12 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     if (!usrCols.has('status')) {
       db.exec("ALTER TABLE platform_users ADD COLUMN status TEXT DEFAULT 'active';");
     }
+    if (!usrCols.has('activation_token')) {
+      db.exec('ALTER TABLE platform_users ADD COLUMN activation_token TEXT;');
+    }
+    if (!usrCols.has('activation_token_expires_at')) {
+      db.exec('ALTER TABLE platform_users ADD COLUMN activation_token_expires_at DATETIME;');
+    }
 
     // 5. Vendor Team Members Table
     db.exec(`
@@ -289,8 +368,21 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    // 6. Migrate organizations (setup_token, setup_token_expires_at)
+    const orgInfo = db.prepare("PRAGMA table_info('organizations')").all() as any[];
+    const orgCols = new Set(orgInfo.map((c) => c.name));
+    if (!orgCols.has('setup_token')) {
+      db.exec('ALTER TABLE organizations ADD COLUMN setup_token TEXT;');
+    }
+    if (!orgCols.has('setup_token_expires_at')) {
+      db.exec('ALTER TABLE organizations ADD COLUMN setup_token_expires_at DATETIME;');
+    }
+    db.exec('COMMIT');
   } catch (migErr) {
-    console.warn('Defensive schema migration notice:', migErr);
+    if (db.inTransaction) db.exec('ROLLBACK');
+    db.close();
+    throw new Error('NexTrade database schema migration failed; startup stopped to protect data.', {cause:migErr});
   }
 
   return db;

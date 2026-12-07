@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Auction, TenderRequest, Facility, Vendor, Amendment, Organization } from '../../types/procurement';
+import { customerAuctionsUpdated } from '../../hooks/useNotifications';
 import { SearchBar } from '../../components/SearchBar';
 import { InspectRequestModal } from './InspectRequestModal';
 import { CustomerEditRequestModal } from './CustomerEditRequestModal';
@@ -37,7 +38,9 @@ export const CustomerDashboard: React.FC = () => {
   const inspectReqId = searchParams.get('inspectRequest');
   const targetAuctionId = searchParams.get('auctionId');
 
+  const requestVersion = useRef(0);
   const loadDashboard = async () => {
+    const version = ++requestVersion.current;
     try {
       const res = await fetch('/api/customer/dashboard');
       if (res.status === 401) {
@@ -46,6 +49,7 @@ export const CustomerDashboard: React.FC = () => {
       }
       if (!res.ok) return;
       const d = await res.json();
+      if (version !== requestVersion.current) return;
       setOrg(d.organization);
       setKpis(d.kpis || {});
       setActiveAuctions(d.activeAuctions || []);
@@ -58,11 +62,16 @@ export const CustomerDashboard: React.FC = () => {
   };
 
   useEffect(() => {
+    window.addEventListener(customerAuctionsUpdated, loadDashboard);
     loadDashboard();
     const tabParam = searchParams.get('tab') as any;
     if (['auctions', 'facilities', 'suppliers', 'amendments'].includes(tabParam)) {
       setActiveTab(tabParam);
     }
+    return () => {
+      requestVersion.current++;
+      window.removeEventListener(customerAuctionsUpdated, loadDashboard);
+    };
   }, []);
 
   const handleTabChange = (t: 'auctions' | 'facilities' | 'suppliers' | 'amendments') => {
@@ -99,7 +108,7 @@ export const CustomerDashboard: React.FC = () => {
   const filteredAuctions = allAuctions.filter((a) => {
     if (statusFilter === 'live' && a.status !== 'live' && a.status !== 'extended') return false;
     if (statusFilter === 'scheduled' && a.status !== 'scheduled') return false;
-    if (statusFilter === 'ended' && a.status !== 'ended') return false;
+    if (statusFilter === 'ended' && a.status !== 'ended' && a.status !== 'cancelled') return false;
     if (auctionSearch.trim()) {
       const q = auctionSearch.toLowerCase();
       const matchId = a.id.toLowerCase().includes(q);
@@ -170,7 +179,7 @@ export const CustomerDashboard: React.FC = () => {
           <span className="text-xl font-black text-blue-600 mt-1 block">{kpis.activeCount || 0}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Settled Contracts</span>
+          <span className="text-[10px] uppercase font-bold text-slate-400 block">Closed Tenders</span>
           <span className="text-xl font-black text-slate-700 mt-1 block">{kpis.concludedCount || 0}</span>
         </div>
       </div>
@@ -329,7 +338,7 @@ export const CustomerDashboard: React.FC = () => {
                               : 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {isLive ? '● LIVE BIDDING' : isScheduled ? 'SCHEDULED' : 'CONCLUDED'}
+                          {isLive ? '● LIVE BIDDING' : isScheduled ? 'SCHEDULED' : auc.status === 'cancelled' ? 'CANCELLED' : 'CONCLUDED'}
                         </span>
                       </div>
                       <a href={`/customer/auctions/${auc.id}`} className="text-sm font-bold text-slate-900 hover:text-blue-600 mt-0.5 block">
@@ -372,7 +381,7 @@ export const CustomerDashboard: React.FC = () => {
                       )}
                       {isEnded && (
                         <a
-                          href={`/api/admin/auctions/${auc.id}/pdf`}
+                          href={`/api/customer/auctions/${auc.id}/pdf`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 btn-slate"
@@ -497,6 +506,8 @@ export const CustomerDashboard: React.FC = () => {
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                             : v.status === 'pending_approval'
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : v.status === 'blacklisted'
+                            ? 'bg-red-50 text-red-700 border border-red-200'
                             : 'bg-sky-50 text-sky-800 border-sky-200'
                         }`}
                       >
@@ -504,6 +515,8 @@ export const CustomerDashboard: React.FC = () => {
                           ? 'Approved'
                           : v.status === 'pending_approval'
                           ? 'Pending Review'
+                          : v.status === 'blacklisted'
+                          ? 'Blacklisted'
                           : 'Invited (Awaiting KYC)'}
                       </span>
                       <button

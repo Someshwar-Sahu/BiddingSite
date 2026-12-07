@@ -25,7 +25,7 @@ interface AuctionData {
   title: string;
   customer_name?: string;
   customer_gstin?: string;
-  status: 'scheduled' | 'live' | 'extended' | 'ended';
+  status: 'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled';
   scheduled_start: string;
   current_end: string;
   duration_minutes: number;
@@ -49,7 +49,7 @@ export const ObserverApp: React.FC = () => {
   // Extract auctionId from URL pathname: /observer/:id
   const auctionId = useMemo(() => {
     const parts = window.location.pathname.split('/').filter(Boolean);
-    return parts[parts.length - 1] || 'NTA-EPACKPetro-07';
+    return parts.length >= 2 && parts[0] === 'observer' ? parts[1] : '';
   }, []);
 
   // Extract key token if provided via query param
@@ -62,7 +62,7 @@ export const ObserverApp: React.FC = () => {
   const [lots, setLots] = useState<Lot[]>([]);
   const [auditFeed, setAuditFeed] = useState<AuditItem[]>([]);
   const [totalBidsCount, setTotalBidsCount] = useState<number>(0);
-  const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended'>('scheduled');
+  const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled'>('scheduled');
   const [clockDisplay, setClockDisplay] = useState<string>('00h 00m 00s');
   const [extensionNotice, setExtensionNotice] = useState<string | null>(null);
   const [flashingLotId, setFlashingLotId] = useState<string | null>(null);
@@ -77,11 +77,19 @@ export const ObserverApp: React.FC = () => {
 
   // 1. Fetch Initial Room State via REST
   useEffect(() => {
+    if (!auctionId) {
+      setErrorMessage('Invalid or missing auction ID in URL.');
+      setIsLoading(false);
+      return;
+    }
     let isMounted = true;
     const fetchRoomState = async () => {
       try {
         setIsLoading(true);
-        const res = await fetch(`/api/auctions/${auctionId}/room-state`);
+        const roomStateUrl = token
+          ? `/api/auctions/${auctionId}/room-state?key=${encodeURIComponent(token)}`
+          : `/api/auctions/${auctionId}/room-state`;
+        const res = await fetch(roomStateUrl);
         if (!res.ok) {
           throw new Error(`Failed to load auction room (HTTP ${res.status})`);
         }
@@ -115,10 +123,11 @@ export const ObserverApp: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [auctionId]);
+  }, [auctionId, token]);
 
   // 2. Establish WebSocket Real-Time Connection
   useEffect(() => {
+    if (!auctionId) return;
     const socket = io();
     socketRef.current = socket;
 
@@ -134,7 +143,9 @@ export const ObserverApp: React.FC = () => {
     });
 
     socket.on('clock_tick', (data: { formattedTime: string; remainingSeconds: number; status: string }) => {
-      if (data.status !== 'ended') {
+      if (data.status === 'cancelled') {
+        setClockDisplay('Cancelled');
+      } else if (data.status !== 'ended') {
         setClockDisplay(data.formattedTime);
       } else {
         setClockDisplay('Concluded');
@@ -196,6 +207,12 @@ export const ObserverApp: React.FC = () => {
       setTimeout(() => setExtensionNotice(null), 8000);
     });
 
+    socket.on('auction_cancelled', () => { setCurrentStatus('cancelled'); setClockDisplay('Cancelled'); });
+    socket.on('auction_status_changed', (data: { auctionId: string; status: 'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled' }) => {
+      if (data.auctionId !== auctionId) return;
+      setCurrentStatus(data.status);
+      if (data.status === 'cancelled' || data.status === 'ended') setClockDisplay(data.status === 'cancelled' ? 'Cancelled' : 'Concluded');
+    });
     socket.on('auction_ended', () => {
       setCurrentStatus('ended');
       setClockDisplay('Concluded');
@@ -222,7 +239,7 @@ export const ObserverApp: React.FC = () => {
       const baseline = (lot.reserve_price || 0) * (lot.quantity || 0);
       totalReserveBudget += baseline;
 
-      if (lot.current_lowest_bid && lot.current_lowest_bid > 0) {
+      if (currentStatus !== 'cancelled' && lot.current_lowest_bid && lot.current_lowest_bid > 0 && lot.current_lowest_bid <= lot.reserve_price) {
         const spend = lot.current_lowest_bid * (lot.quantity || 0);
         totalCommittedSpend += spend;
         awardedBaseline += baseline;
@@ -244,7 +261,7 @@ export const ObserverApp: React.FC = () => {
       totalSavings,
       savingsPct,
     };
-  }, [lots]);
+  }, [lots, currentStatus]);
 
   // Filter lots by search query
   const displayedLots = useMemo(() => {
@@ -343,7 +360,7 @@ export const ObserverApp: React.FC = () => {
                   : 'bg-blue-950 text-blue-300 border-blue-700'
               }`}
             >
-              {isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : currentStatus}
+              {currentStatus === 'cancelled' ? '● CANCELLED' : isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : currentStatus}
             </span>
 
             {/* Synchronized NTP Countdown Clock */}
@@ -452,11 +469,11 @@ export const ObserverApp: React.FC = () => {
                 </strong>
               </div>
               <p className="text-xs text-emerald-800">
-                Final competitive settlements have closed and L1 prices are locked. The verified 6-page official settlement audit report is ready for export.
+                Final competitive settlements have closed and L1 prices are locked. The official settlement summary (up to 8 pages) is ready for export.
               </p>
             </div>
             <a
-              href={`/api/admin/auctions/${auctionId}/pdf`}
+              href={token ? `/api/auctions/${auctionId}/settlement-pdf?key=${encodeURIComponent(token)}` : `/api/auctions/${auctionId}/settlement-pdf`}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors flex items-center gap-2 whitespace-nowrap btn-white flex-shrink-0"

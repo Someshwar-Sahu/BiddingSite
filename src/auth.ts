@@ -2,7 +2,8 @@ import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 import Database from 'better-sqlite3';
 
-const SALT = 'nta_enterprise_auth_salt_2026';
+const LEGACY_SALT = 'nta_enterprise_auth_salt_2026';
+const PASSWORD_FORMAT = 'scrypt-v2';
 
 export interface AuthenticatedUser {
   id: string;
@@ -21,28 +22,53 @@ export interface UserSession {
   fullName: string;
 }
 
-/**
- * Deterministic password hashing using native scrypt
- */
+/** Create independently salted scrypt hashes, while accepting legacy hashes for safe migration. */
 export function hashPassword(password: string): string {
-  return crypto.scryptSync(password, SALT, 64).toString('hex');
+  const salt = crypto.randomBytes(24).toString('hex');
+  const digest = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${PASSWORD_FORMAT}$${salt}$${digest}`;
+}
+
+export function isLegacyPasswordHash(hash: string): boolean {
+  return /^[0-9a-f]{128}$/i.test(hash || '');
 }
 
 export function verifyPassword(password: string, hash: string): boolean {
-  const current = hashPassword(password);
-  return crypto.timingSafeEqual(Buffer.from(current, 'hex'), Buffer.from(hash, 'hex'));
+  try {
+    if (!password || !hash || typeof hash !== 'string') return false;
+    let expected: Buffer;
+    let actual: Buffer;
+    if (isLegacyPasswordHash(hash)) {
+      expected = Buffer.from(hash, 'hex');
+      actual = crypto.scryptSync(password, LEGACY_SALT, 64);
+    } else {
+      const parts = hash.split('$');
+      if (parts.length !== 3 || parts[0] !== PASSWORD_FORMAT ||
+          !/^[0-9a-f]{48}$/i.test(parts[1]) || !/^[0-9a-f]{128}$/i.test(parts[2])) return false;
+      expected = Buffer.from(parts[2], 'hex');
+      actual = crypto.scryptSync(password, parts[1], 64);
+    }
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  } catch { return false; }
+}
+
+export function sessionCookie(name: string, value: string, days: number, sameSite: 'Lax' | 'Strict' = 'Lax'): string {
+  const secure = (process.env.APP_BASE_URL || '').startsWith('https://') || process.env.NODE_ENV === 'production';
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${Math.max(0, Math.floor(days * 86400))}${secure ? '; Secure' : ''}`;
 }
 
 /**
  * Lightweight native cookie parser (No external npm dependencies)
  */
 export function parseCookies(header?: string): Record<string, string> {
-  const list: Record<string, string> = {};
+  const list: Record<string, string> = Object.create(null);
   if (!header) return list;
   header.split(';').forEach((cookie) => {
     const parts = cookie.split('=');
     if (parts.length >= 2) {
-      list[parts[0].trim()] = decodeURIComponent(parts.slice(1).join('=').trim());
+      const name = parts[0].trim();
+      if (!name || Object.prototype.hasOwnProperty.call(list, name)) return;
+      try { list[name] = decodeURIComponent(parts.slice(1).join('=').trim()); } catch { /* Ignore malformed cookie, not the entire request. */ }
     }
   });
   return list;
@@ -82,12 +108,21 @@ export function validateSession(db: Database.Database, sessionId?: string, expec
                u.email, u.full_name
         FROM user_sessions s
         JOIN platform_users u ON s.user_id = u.id
-        WHERE s.session_id = ? AND s.expires_at > datetime('now')
+        WHERE s.session_id = ? AND datetime(s.expires_at) > datetime('now') AND u.role = s.role
+          AND COALESCE(u.status, 'active') = 'active'
       `)
       .get(sessionId) as any;
 
     if (!row) return null;
     if (expectedRole && row.role !== expectedRole) return null;
+    // A supplier's PIN session must not remain an authorization credential
+    // after operations revoke their KYC approval or deactivate the company.
+    if (row.role === 'vendor') {
+      const eligible = row.organization_id && db.prepare(`SELECT 1 FROM vendors
+        WHERE id = ? AND status = 'approved' AND approval_revoked = 0 AND password_hash IS NOT NULL AND password_hash != ''`)
+        .get(row.organization_id);
+      if (!eligible) return null;
+    }
 
     return {
       sessionId: row.session_id,
@@ -103,45 +138,95 @@ export function validateSession(db: Database.Database, sessionId?: string, expec
 }
 
 /**
- * Seed master demo accounts for Admin, Corporate Buyer, and Vetted Suppliers
+ * Returns the number of configured administrator accounts in platform_users.
  */
-export function seedDefaultUsers(db: Database.Database): void {
-  try {
-    // 1. Superadmin / Ops Lead
-    const adminHash = hashPassword('NTA_Admin_2026!');
-    db.prepare(`
-      INSERT OR IGNORE INTO platform_users (id, email, password_hash, role, organization_id, full_name)
-      VALUES ('usr_admin_01', 'admin@nextradeauctions.com', ?, 'admin', NULL, 'NexTrade Operations Desk')
-    `).run(adminHash);
+export function getAdminCount(db: Database.Database): number {
+  const row = db
+    .prepare("SELECT COUNT(*) AS count FROM platform_users WHERE role = 'admin'")
+    .get() as { count: number } | undefined;
+  return Number(row?.count ?? 0);
+}
 
-    // 2. Corporate Buyer Lead (Epack Petrochem Solutions)
-    const customerHash = hashPassword('Epack_Buyer_2026!');
-    db.prepare(`
-      INSERT OR IGNORE INTO platform_users (id, email, password_hash, role, organization_id, full_name)
-      VALUES ('usr_epack_01', 'procurement@epack.in', ?, 'customer', 'org_epack', 'Saurabh Verma (Procurement Head)')
-    `).run(customerHash);
+/**
+ * Atomically creates the very first administrator account when none exist yet.
+ * Throws if an administrator already exists so restarts/races cannot add another.
+ */
+export function createInitialAdmin(
+  db: Database.Database,
+  input: { email: string; password: string; fullName?: string }
+): { id: string; email: string; fullName: string } {
+  const cleanEmail = String(input.email || '').trim().toLowerCase();
+  const rawPassword = String(input.password || '');
+  const cleanFullName = String(input.fullName || '').trim() || 'Superadmin';
 
-    // 3. Master Vetted Suppliers (Default PIN: 123456)
-    const vendorPinHash = hashPassword('123456');
-
-    // Update vendors table directly
-    try {
-      db.prepare("UPDATE vendors SET password_hash = ? WHERE id IN ('vnd_gold', 'vnd_bridge')").run(vendorPinHash);
-    } catch {}
-
-    // Register in platform_users (organization_id is NULL because vendors are not in organizations table)
-    db.prepare(`
-      INSERT OR IGNORE INTO platform_users (id, email, password_hash, role, organization_id, full_name)
-      VALUES 
-        ('usr_vnd_gold', 'goldglobalfuels@gmail.com', ?, 'vendor', NULL, 'Gold Global Fuels'),
-        ('usr_vnd_bridge', 'rsbridgeconsultancy@gmail.com', ?, 'vendor', NULL, 'RS Bridge Consultancy')
-    `).run(vendorPinHash, vendorPinHash);
-
-    // Ensure existing user has correct password hash
-    db.prepare("UPDATE platform_users SET password_hash = ? WHERE id IN ('usr_vnd_gold', 'usr_vnd_bridge')").run(vendorPinHash);
-  } catch (e) {
-    console.warn('Notice seeding default users:', e);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('A valid administrator email address is required.');
   }
+  if (rawPassword.length < 8) {
+    throw new Error('Administrator password must be at least 8 characters long.');
+  }
+
+  const tx = db.transaction(() => {
+    if (getAdminCount(db) > 0) {
+      const err: any = new Error('Initial administrator account is already configured.');
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const existingEmail = db
+      .prepare('SELECT id FROM platform_users WHERE LOWER(email) = LOWER(?)')
+      .get(cleanEmail) as { id: string } | undefined;
+    if (existingEmail) {
+      const err: any = new Error(`A user account with email ${cleanEmail} already exists.`);
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const id = `usr_admin_${crypto.randomBytes(6).toString('hex')}`;
+    const passwordHash = hashPassword(rawPassword);
+
+    db.prepare(`
+      INSERT INTO platform_users (id, email, password_hash, role, organization_id, full_name, status)
+      VALUES (?, ?, ?, 'admin', NULL, ?, 'active')
+    `).run(id, cleanEmail, passwordHash, cleanFullName);
+
+    return { id, email: cleanEmail, fullName: cleanFullName };
+  });
+
+  return tx();
+}
+
+/**
+ * First-boot administrator bootstrap.
+ * Only inspects empty-admin state (`COUNT(*) WHERE role = 'admin' === 0`):
+ *  - If any admin already exists, this is a no-op across all subsequent restarts.
+ *  - If 0 admins exist and ADMIN_INITIAL_EMAIL + ADMIN_INITIAL_PASSWORD are set in env,
+ *    creates that single admin once.
+ *  - Otherwise leaves setup open for the one-time /admin/setup browser wizard.
+ */
+export function bootstrapInitialAdmin(db: Database.Database): {
+  created: boolean;
+  needsSetup: boolean;
+  email?: string;
+} {
+  if (getAdminCount(db) > 0) {
+    return { created: false, needsSetup: false };
+  }
+
+  const envEmail = process.env.ADMIN_INITIAL_EMAIL?.trim();
+  const envPassword = process.env.ADMIN_INITIAL_PASSWORD;
+  const envFullName = process.env.ADMIN_INITIAL_NAME?.trim();
+
+  if (envEmail && envPassword) {
+    const created = createInitialAdmin(db, {
+      email: envEmail,
+      password: envPassword,
+      fullName: envFullName,
+    });
+    return { created: true, needsSetup: false, email: created.email };
+  }
+
+  return { created: false, needsSetup: true };
 }
 
 /**
@@ -149,10 +234,6 @@ export function seedDefaultUsers(db: Database.Database): void {
  */
 export function requireAdminAuth(db: Database.Database) {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (process.env.NODE_ENV === 'test' && (req.headers['x-bypass-auth'] || !req.headers.cookie)) {
-      (req as any).adminUser = { id: 'usr_admin_01', role: 'admin', full_name: 'Test Admin' };
-      return next();
-    }
 
     const cookies = parseCookies(req.headers.cookie);
     const authHeader = req.headers.authorization;
@@ -189,17 +270,6 @@ export function requireAdminAuth(db: Database.Database) {
  */
 export function requireCustomerAuth(db: Database.Database) {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (process.env.NODE_ENV === 'test') {
-      const orgQuery = (req.query.orgId as string) || (req.query.org as string) || (req.body?.customer_org_id as string) || 'org_epack';
-      (req as any).customerOrgId = orgQuery;
-      (req as any).customerUser = {
-        id: 'usr_epack_01',
-        email: 'procurement@epack.in',
-        organization_id: orgQuery,
-        full_name: 'Test Buyer',
-      };
-      return next();
-    }
 
     const cookies = parseCookies(req.headers.cookie);
     const authHeader = req.headers.authorization;

@@ -1,4 +1,5 @@
 import tls from 'tls';
+import { isIP } from 'node:net';
 
 /**
  * Enterprise Transactional Email Dispatcher for NexTrade Auctions
@@ -51,7 +52,7 @@ function sendViaNativeSmtp(
       {
         host: config.host,
         port: config.port,
-        servername: config.host,
+        servername: isIP(config.host) ? undefined : config.host,
         timeout: 20000,
       },
       () => {
@@ -245,7 +246,7 @@ async function trySendWithNodemailer(
 export async function sendEmail({ to, subject, html }: EmailOptions): Promise<EmailResult> {
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
-  const rawFrom = process.env.EMAIL_FROM || (smtpUser ? `NexTrade Auctions <${smtpUser.trim()}>` : 'NexTrade Auctions <onboarding@resend.dev>');
+  const rawFrom = process.env.EMAIL_FROM || (smtpUser ? `NexTrade Auctions <${smtpUser.trim()}>` : 'NexTrade Auctions <no-reply@localhost>');
   const fromEmail = rawFrom.replace(/^["']|["']$/g, '').trim();
 
   // 1. Primary: Official Gmail SMTP (Direct from Google, 0% Spam)
@@ -537,6 +538,71 @@ export async function sendAuctionUpdateNotificationEmail(
 
         <div style="margin-top: 28px; border-top: 1px solid #334155; padding-top: 16px; font-size: 11px; color: #64748b; text-align: center;">
           NexTrade Auctions • Official Procurement Gateway
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return await sendEmail({ to, subject, html });
+}
+
+/**
+ * 5. Corporate Buyer Account / Team Activation Email
+ */
+export async function sendCustomerActivationEmail(
+  to: string,
+  companyName: string,
+  recipientName: string,
+  setupUrl: string,
+  isTeamMember: boolean = false
+): Promise<EmailResult> {
+  const subject = isTeamMember
+    ? `Action Required: Activate Your Corporate Buyer Team Account — ${companyName}`
+    : `Action Required: Activate Your Corporate Buyer Workspace — ${companyName}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #0f172a; color: #f8fafc; padding: 32px 16px;">
+      <div style="max-width: 560px; margin: 0 auto; background-color: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 32px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
+        
+        <div style="margin-bottom: 24px; text-align: center;">
+          <span style="background-color: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); color: #38bdf8; font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 9999px; text-transform: uppercase; letter-spacing: 1px;">
+            NexTrade Corporate Buyer Portal
+          </span>
+          <h1 style="color: #ffffff; font-size: 22px; font-weight: 800; margin-top: 12px; margin-bottom: 4px;">
+            ${isTeamMember ? 'Activate Your Buyer Team Access' : 'Activate Your Corporate Workspace'}
+          </h1>
+          <p style="color: #94a3b8; font-size: 13px; margin: 0;">
+            ${companyName}
+          </p>
+        </div>
+
+        <div style="color: #cbd5e1; font-size: 14px; line-height: 1.6; margin-bottom: 28px;">
+          Hello <strong>${recipientName}</strong>,<br/><br/>
+          ${
+            isTeamMember
+              ? `Your procurement team has added your corporate email to <strong>${companyName}</strong> on NexTrade Auctions. Please set your private workspace password to activate your account.`
+              : `Your corporate buyer organization (<strong>${companyName}</strong>) has been provisioned on the NexTrade Reverse E-Procurement platform. Please set your confidential password using the secure link below to access your dashboard, launch tender intakes, and monitor live auctions.`
+          }
+        </div>
+
+        <div style="text-align: center; margin-bottom: 28px;">
+          <a href="${setupUrl}" style="background-color: #2563eb; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 14px 28px; border-radius: 10px; display: inline-block; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);">
+            🔐 Set Password &amp; Activate Account
+          </a>
+        </div>
+
+        <div style="background-color: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 14px; font-size: 11px; color: #64748b; word-break: break-all;">
+          <strong>Direct activation link (valid for 14 days):</strong><br/>
+          <a href="${setupUrl}" style="color: #38bdf8;">${setupUrl}</a>
+        </div>
+
+        <div style="margin-top: 28px; border-top: 1px solid #334155; padding-top: 16px; font-size: 11px; color: #64748b; text-align: center;">
+          NexTrade Auctions • Enterprise Reverse E-Procurement<br/>
+          This is an automated single-use invitation. Do not share this link.
         </div>
       </div>
     </body>

@@ -55,8 +55,12 @@ export function createNotification(
       created_at: now,
     };
 
-    // Emit live push event if Socket.IO is initialized
+    // A cached Socket.IO room is not permanent authorization: re-check every
+    // recipient's current login before sending any private notification.
     if (io) {
+      for (const peer of io.sockets.sockets.values()) {
+        if (typeof peer.data.revalidateRealtimeAccess === 'function') peer.data.revalidateRealtimeAccess();
+      }
       if (payload.recipient_role === 'admin' || payload.recipient_role === 'all') {
         io.to('role:admin').emit('new_notification', record);
       }
@@ -79,6 +83,11 @@ export function createNotification(
 export function createNotificationsRouter(db: Database.Database, io?: SocketIOServer): Router {
   const router = Router();
 
+  type NotifCaller =
+    | { realm: 'admin'; userId: string }
+    | { realm: 'customer'; organizationId: string; userId: string }
+    | null;
+
   function resolveRealm(req: any): 'admin' | 'customer' | 'vendor' | null {
     const requested = (req.query.realm as string) || (req.body?.realm as string) || (req.headers['x-nta-realm'] as string);
     if (requested === 'admin' || requested === 'customer' || requested === 'vendor') {
@@ -90,94 +99,90 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
     return null;
   }
 
+  function authenticateCaller(req: any): NotifCaller {
+    const cookies = parseCookies(req.headers.cookie);
+    const realm = resolveRealm(req);
+
+    if (realm === 'admin') {
+      const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
+      return adminSession ? { realm: 'admin', userId: adminSession.userId } : null;
+    }
+
+    if (realm === 'customer') {
+      const custSession = validateSession(db, cookies['nta_customer_session'], 'customer');
+      return custSession && custSession.organizationId
+        ? { realm: 'customer', organizationId: custSession.organizationId, userId: custSession.userId }
+        : null;
+    }
+
+    if (realm === 'vendor') {
+      return null;
+    }
+
+    // No explicit realm header/query/referer: authenticate strictly via session cookie
+    const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
+    if (adminSession) return { realm: 'admin', userId: adminSession.userId };
+
+    const custSession = validateSession(db, cookies['nta_customer_session'], 'customer');
+    if (custSession && custSession.organizationId) {
+      return { realm: 'customer', organizationId: custSession.organizationId, userId: custSession.userId };
+    }
+
+    return null;
+  }
+
+  function canAccessNotification(caller: Exclude<NotifCaller, null>, notif: any): boolean {
+    if (caller.realm === 'admin') {
+      return notif.recipient_role === 'admin' || notif.recipient_role === 'all';
+    }
+    const roleMatches = notif.recipient_role === 'customer' || notif.recipient_role === 'all';
+    const orgMatches = !notif.recipient_org_id || notif.recipient_org_id === caller.organizationId;
+    return roleMatches && orgMatches;
+  }
+
   // 1. Get notifications strictly scoped to the authenticated realm
   router.get('/notifications', (req, res) => {
     try {
-      const cookies = parseCookies(req.headers.cookie);
-      const realm = resolveRealm(req);
-
-      if (realm === 'admin') {
-        const adminToken = cookies['nta_admin_session'];
-        const adminSession = adminToken ? validateSession(db, adminToken, 'admin') : null;
-        if (!adminSession) {
-          return res.status(401).json({ error: 'Valid admin session required.' });
-        }
-
-        const notifications = db
-          .prepare(`
-            SELECT * FROM notifications 
-            WHERE recipient_role IN ('admin', 'all')
-            ORDER BY created_at DESC 
-            LIMIT 40
-          `)
-          .all();
-
-        const countRow = db
-          .prepare(`
-            SELECT COUNT(*) as count FROM notifications 
-            WHERE recipient_role IN ('admin', 'all') AND is_read = 0
-          `)
-          .get() as any;
-
-        return res.json({ notifications, unreadCount: countRow?.count || 0 });
+      const caller = authenticateCaller(req);
+      if (!caller) {
+        return res.status(401).json({ error: 'Authentication required for notifications realm.' });
       }
 
-      if (realm === 'customer') {
-        const custToken = cookies['nta_customer_session'];
-        const custSession = custToken ? validateSession(db, custToken, 'customer') : null;
-        if (!custSession || !custSession.organizationId) {
-          return res.status(401).json({ error: 'Valid corporate buyer session required.' });
-        }
-
-        const notifications = db
-          .prepare(`
-            SELECT * FROM notifications 
-            WHERE (recipient_role IN ('customer', 'all')) 
-              AND (recipient_org_id = ? OR recipient_org_id IS NULL)
-            ORDER BY created_at DESC 
-            LIMIT 40
-          `)
-          .all(custSession.organizationId);
-
-        const countRow = db
-          .prepare(`
-            SELECT COUNT(*) as count FROM notifications 
-            WHERE (recipient_role IN ('customer', 'all')) 
-              AND (recipient_org_id = ? OR recipient_org_id IS NULL)
-              AND is_read = 0
-          `)
-          .get(custSession.organizationId) as any;
-
-        return res.json({ notifications, unreadCount: countRow?.count || 0 });
-      }
-
-      // If realm is unrecognized or unauthenticated
-      return res.status(401).json({ error: 'Authentication required for notifications realm.' });
+      const filter = caller.realm === 'admin'
+        ? "n.recipient_role IN ('admin', 'all')"
+        : "n.recipient_role IN ('customer', 'all') AND (n.recipient_org_id = ? OR n.recipient_org_id IS NULL)";
+      const params = caller.realm === 'admin' ? [caller.userId] : [caller.userId, caller.organizationId];
+      const notifications = db.prepare(`
+        SELECT n.*, COALESCE(s.is_read, 0) AS is_read
+        FROM notifications n
+        LEFT JOIN notification_user_states s ON s.notification_id = n.id AND s.user_id = ?
+        WHERE ${filter} AND COALESCE(s.is_dismissed, 0) = 0
+        ORDER BY n.created_at DESC LIMIT 40
+      `).all(...params) as any[];
+      return res.json({ notifications, unreadCount: notifications.filter(n => !n.is_read).length });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
   });
 
-  // 2. Mark single notification as read with ownership validation
+  // 2. Mark single notification as read with strict realm & ownership validation
   router.post('/notifications/:id/read', (req, res) => {
     try {
-      const cookies = parseCookies(req.headers.cookie);
-      const realm = resolveRealm(req);
+      const caller = authenticateCaller(req);
+      if (!caller) {
+        return res.status(401).json({ error: 'Authentication required to update notifications.' });
+      }
+
       const notif = db.prepare('SELECT * FROM notifications WHERE id = ?').get(req.params.id) as any;
       if (!notif) return res.status(404).json({ error: 'Notification not found' });
 
-      if (realm === 'admin' || notif.recipient_role === 'admin') {
-        const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
-        if (!adminSession) return res.status(401).json({ error: 'Admin session required' });
-      } else if (realm === 'customer' || notif.recipient_role === 'customer') {
-        const custSession = validateSession(db, cookies['nta_customer_session'], 'customer');
-        if (!custSession) return res.status(401).json({ error: 'Customer session required' });
-        if (notif.recipient_org_id && notif.recipient_org_id !== custSession.organizationId) {
-          return res.status(403).json({ error: 'Unauthorized to modify notification for another organization' });
-        }
+      if (!canAccessNotification(caller, notif)) {
+        return res.status(403).json({ error: 'Unauthorized to modify this notification.' });
       }
 
-      db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ?').run(req.params.id);
+      db.prepare(`INSERT INTO notification_user_states (notification_id, user_id, is_read)
+        VALUES (?, ?, 1) ON CONFLICT(notification_id, user_id) DO UPDATE SET is_read = 1`)
+        .run(req.params.id, caller.userId);
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -187,52 +192,46 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
   // 3. Mark all notifications as read strictly for current realm
   router.post('/notifications/mark-all-read', (req, res) => {
     try {
-      const cookies = parseCookies(req.headers.cookie);
-      const realm = resolveRealm(req);
-
-      if (realm === 'admin') {
-        const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
-        if (!adminSession) return res.status(401).json({ error: 'Admin session required' });
-        db.prepare("UPDATE notifications SET is_read = 1 WHERE recipient_role IN ('admin', 'all')").run();
-        return res.json({ success: true });
+      const caller = authenticateCaller(req);
+      if (!caller) {
+        return res.status(401).json({ error: 'Authentication required for notifications realm' });
       }
 
-      if (realm === 'customer') {
-        const custSession = validateSession(db, cookies['nta_customer_session'], 'customer');
-        if (!custSession || !custSession.organizationId) {
-          return res.status(401).json({ error: 'Customer session required' });
-        }
-        db.prepare(
-          "UPDATE notifications SET is_read = 1 WHERE (recipient_role IN ('customer', 'all')) AND (recipient_org_id = ? OR recipient_org_id IS NULL)"
-        ).run(custSession.organizationId);
-        return res.json({ success: true });
-      }
-
-      return res.status(401).json({ error: 'Authentication required for notifications realm' });
+      const filter = caller.realm === 'admin'
+        ? "recipient_role IN ('admin', 'all')"
+        : "recipient_role IN ('customer', 'all') AND (recipient_org_id = ? OR recipient_org_id IS NULL)";
+      const params = caller.realm === 'admin' ? [caller.userId] : [caller.userId, caller.organizationId];
+      db.prepare(`INSERT INTO notification_user_states (notification_id, user_id, is_read)
+        SELECT id, ?, 1 FROM notifications WHERE ${filter}
+        ON CONFLICT(notification_id, user_id) DO UPDATE SET is_read = 1`).run(...params);
+      return res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
   });
 
-  // 4. Delete / dismiss a notification with ownership validation
+  // 4. Delete / dismiss a notification with strict realm & ownership validation
   router.delete('/notifications/:id', (req, res) => {
     try {
-      const cookies = parseCookies(req.headers.cookie);
-      const realm = resolveRealm(req);
+      const caller = authenticateCaller(req);
+      if (!caller) {
+        return res.status(401).json({ error: 'Authentication required to delete notifications.' });
+      }
+
       const notif = db.prepare('SELECT * FROM notifications WHERE id = ?').get(req.params.id) as any;
       if (!notif) return res.status(404).json({ error: 'Notification not found' });
 
-      if (realm === 'admin' || notif.recipient_role === 'admin') {
-        const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
-        if (!adminSession) return res.status(401).json({ error: 'Admin session required' });
-      } else if (realm === 'customer' || notif.recipient_role === 'customer') {
-        const custSession = validateSession(db, cookies['nta_customer_session'], 'customer');
-        if (!custSession || (notif.recipient_org_id && notif.recipient_org_id !== custSession.organizationId)) {
-          return res.status(403).json({ error: 'Unauthorized to delete this notification' });
-        }
+      if (!canAccessNotification(caller, notif)) {
+        return res.status(403).json({ error: 'Unauthorized to delete this notification.' });
       }
 
-      db.prepare('DELETE FROM notifications WHERE id = ?').run(req.params.id);
+      if (caller.realm === 'customer' && !notif.recipient_org_id) {
+        return res.status(403).json({ error: 'Unauthorized to delete system-wide broadcast notifications.' });
+      }
+
+      db.prepare(`INSERT INTO notification_user_states (notification_id, user_id, is_dismissed)
+        VALUES (?, ?, 1) ON CONFLICT(notification_id, user_id) DO UPDATE SET is_dismissed = 1`)
+        .run(req.params.id, caller.userId);
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });

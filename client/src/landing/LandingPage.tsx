@@ -85,27 +85,37 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Right Column: Hero Graphic / Live Auction Screen Simulation */}
+            {/* Right Column: Architecture & Protocol Overview Panel */}
             <div className="lg:col-span-5 relative">
-              <div className="relative rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl shadow-blue-900/20 bg-slate-900 group">
-                <img
-                  src="https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=1000&q=80"
-                  alt="NexTrade Trading Floor & Live Decremental Bidding"
-                  className="w-full h-80 sm:h-96 object-cover object-center opacity-85 group-hover:scale-105 transition-transform duration-700"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
-                
-                {/* Floating Glass Pill */}
-                <div className="absolute bottom-4 left-4 right-4 bg-slate-900/90 backdrop-blur-md p-4 rounded-xl border border-slate-700/80 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono font-bold text-blue-400">NTA-EPACKPetro-07</span>
-                    <span className="bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded text-[10px] border border-emerald-500/30">
-                      LIVE DECREMENTAL BIDDING
-                    </span>
+              <div className="relative rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl shadow-blue-900/20 bg-gradient-to-br from-slate-900 via-[#0e1529] to-slate-950 p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <span className="font-mono text-xs font-bold text-blue-400 tracking-wider">REVERSE AUCTION ENGINE</span>
+                  <span className="bg-emerald-500/15 text-emerald-300 font-bold px-2.5 py-0.5 rounded text-[10px] border border-emerald-500/30 font-mono">
+                    SEALED RESERVE MODE
+                  </span>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-mono uppercase text-slate-500 block">Step 1 · Intake</span>
+                      <strong className="text-slate-200">Buyer Lot & Ceiling Spec</strong>
+                    </div>
+                    <span className="text-blue-400 font-mono text-[11px] font-bold">Confidential</span>
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-300">
-                    <span>Industrial HDPE Drums (200L)</span>
-                    <strong className="text-emerald-400 font-mono font-bold">₹1,180 / Unit (L1)</strong>
+                  <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-mono uppercase text-slate-500 block">Step 2 · Execution</span>
+                      <strong className="text-slate-200">Decremental Live Bidding</strong>
+                    </div>
+                    <span className="text-emerald-400 font-mono text-[11px] font-bold">Anti-Sniping</span>
+                  </div>
+                  <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-mono uppercase text-slate-500 block">Step 3 · Settlement</span>
+                      <strong className="text-slate-200">L1 / L2 Audit Report PDF</strong>
+                    </div>
+                    <span className="text-sky-400 font-mono text-[11px] font-bold">4-Page Audit</span>
                   </div>
                 </div>
               </div>

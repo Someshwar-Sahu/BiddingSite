@@ -1,19 +1,94 @@
 import { Router } from 'express';
 import Database from 'better-sqlite3';
+import type { Server as SocketIOServer } from 'socket.io';
 import {
   verifyPassword,
   createSession,
   validateSession,
   parseCookies,
   hashPassword,
+  isLegacyPasswordHash,
+  sessionCookie,
+  getAdminCount,
+  createInitialAdmin,
 } from '../auth.js';
 
-export function createAuthRouter(db: Database.Database): Router {
+export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Router {
+  const terminateSessionSockets = (cookieName: string, sessionId: string) => {
+    if (!io || !sessionId) return;
+    for (const socket of io.sockets.sockets.values()) {
+      if (parseCookies(socket.handshake.headers.cookie)[cookieName] === sessionId) {
+        socket.disconnect(true);
+      }
+    }
+  };
   const router = Router();
 
+  // Per-identity throttling: important for short supplier PINs. Avoid blanket per-IP
+  // blocking behind ngrok, where many customers may appear to share one proxy IP.
+  const attempts = new Map<string, { count: number; reset: number }>();
+  const windowMs = 15 * 60_000;
+  const maxFailures = 10;
+  function blocked(realm: string, email: string): boolean {
+    const k = `${realm}:${email}`;
+    const v = attempts.get(k);
+    if (!v || Date.now() >= v.reset) { attempts.delete(k); return false; }
+    return v.count >= maxFailures;
+  }
+  function failed(realm: string, email: string) {
+    const k = `${realm}:${email}`;
+    const v = attempts.get(k);
+    if (!v || Date.now() >= v.reset) attempts.set(k, {count: 1, reset: Date.now() + windowMs});
+    else v.count++;
+  }
+  function succeeded(realm: string, email: string) { attempts.delete(`${realm}:${email}`); }
+
   // ==========================================
-  // REALM 1: ADMIN AUTHENTICATION
+  // REALM 1: ADMIN AUTHENTICATION & FIRST-BOOT SETUP
   // ==========================================
+
+  // Check whether first-run superadmin setup is still required
+  router.get('/admin/setup-status', (_req, res) => {
+    try {
+      const needsSetup = getAdminCount(db) === 0;
+      res.json({ needsSetup });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // One-time initial administrator creation (permanently locked once 1 admin exists)
+  router.post('/admin/setup', (req, res) => {
+    try {
+      const { email, password, confirmPassword, fullName } = req.body || {};
+
+      if (confirmPassword !== undefined && password !== confirmPassword) {
+        return res.status(400).json({ error: 'Password and confirmation do not match.' });
+      }
+
+      const admin = createInitialAdmin(db, {
+        email: String(email || ''),
+        password: String(password || ''),
+        fullName: String(fullName || ''),
+      });
+
+      const sessionId = createSession(db, admin.id, 'admin', undefined, 7);
+      res.setHeader(
+        'Set-Cookie',
+        sessionCookie('nta_admin_session', sessionId, 7, 'Strict')
+      );
+
+      res.json({
+        success: true,
+        message: 'Initial administrator account created.',
+        user: { id: admin.id, email: admin.email, full_name: admin.fullName },
+        redirect: '/admin/auctions',
+      });
+    } catch (err: any) {
+      const status = err.statusCode || 400;
+      res.status(status).json({ error: err.message || 'Unable to create administrator account.' });
+    }
+  });
 
   // Admin Login
   router.post('/admin/login', (req, res) => {
@@ -24,12 +99,18 @@ export function createAuthRouter(db: Database.Database): Router {
         return res.status(400).json({ error: 'Please enter both admin email and password.' });
       }
 
-      const user = db
-        .prepare('SELECT * FROM platform_users WHERE email = ? AND role = ?')
-        .get(email.trim().toLowerCase(), 'admin') as any;
-
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (blocked('admin', cleanEmail)) return res.status(429).json({error: 'Too many failed login attempts. Try again in 15 minutes.'});
+      const user = db.prepare('SELECT * FROM platform_users WHERE LOWER(email) = ? AND role = ?')
+        .get(cleanEmail, 'admin') as any;
       if (!user || !verifyPassword(password, user.password_hash)) {
+        failed('admin', cleanEmail);
         return res.status(401).json({ error: 'Invalid admin credentials.' });
+      }
+      succeeded('admin', cleanEmail);
+      if (isLegacyPasswordHash(user.password_hash)) {
+        db.prepare('UPDATE platform_users SET password_hash = ? WHERE id = ? AND role = ?')
+          .run(hashPassword(password), user.id, 'admin');
       }
 
       // Create session
@@ -38,13 +119,12 @@ export function createAuthRouter(db: Database.Database): Router {
       // Set HttpOnly SameSite cookie
       res.setHeader(
         'Set-Cookie',
-        `nta_admin_session=${sessionId}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${7 * 24 * 3600}`
+        sessionCookie('nta_admin_session', sessionId, 7, 'Strict')
       );
 
       res.json({
         success: true,
         message: 'Admin authentication successful.',
-        sessionId,
         user: { id: user.id, email: user.email, full_name: user.full_name },
         redirect: '/admin/auctions',
       });
@@ -60,8 +140,9 @@ export function createAuthRouter(db: Database.Database): Router {
       const sessionId = cookies['nta_admin_session'];
       if (sessionId) {
         db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(sessionId);
+        terminateSessionSockets('nta_admin_session', sessionId);
       }
-      res.setHeader('Set-Cookie', 'nta_admin_session=; Path=/; HttpOnly; Max-Age=0');
+      res.setHeader('Set-Cookie', sessionCookie('nta_admin_session', '', 0, 'Strict'));
       res.json({ success: true, redirect: '/admin/login' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -81,12 +162,25 @@ export function createAuthRouter(db: Database.Database): Router {
         return res.status(400).json({ error: 'Please provide your corporate email and password.' });
       }
 
-      const user = db
-        .prepare('SELECT * FROM platform_users WHERE email = ? AND role = ?')
-        .get(email.trim().toLowerCase(), 'customer') as any;
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (blocked('customer', cleanEmail)) return res.status(429).json({error: 'Too many failed login attempts. Try again in 15 minutes.'});
+      const user = db.prepare('SELECT * FROM platform_users WHERE LOWER(email) = ? AND role = ?')
+        .get(cleanEmail, 'customer') as any;
+
+      if (user && (user.status === 'pending_activation' || !user.password_hash)) {
+        return res.status(403).json({
+          error: 'Account activation incomplete. Please use the activation link sent to your corporate email to set your password.',
+        });
+      }
 
       if (!user || !verifyPassword(password, user.password_hash)) {
+        failed('customer', cleanEmail);
         return res.status(401).json({ error: 'Invalid corporate buyer credentials.' });
+      }
+      succeeded('customer', cleanEmail);
+      if (isLegacyPasswordHash(user.password_hash)) {
+        db.prepare('UPDATE platform_users SET password_hash = ? WHERE id = ? AND role = ?')
+          .run(hashPassword(password), user.id, 'customer');
       }
 
       // Create corporate session
@@ -94,13 +188,12 @@ export function createAuthRouter(db: Database.Database): Router {
 
       res.setHeader(
         'Set-Cookie',
-        `nta_customer_session=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 3600}`
+        sessionCookie('nta_customer_session', sessionId, 7, 'Lax')
       );
 
       res.json({
         success: true,
         message: 'Corporate buyer authenticated.',
-        sessionId,
         user: {
           id: user.id,
           email: user.email,
@@ -121,8 +214,9 @@ export function createAuthRouter(db: Database.Database): Router {
       const sessionId = cookies['nta_customer_session'];
       if (sessionId) {
         db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(sessionId);
+        terminateSessionSockets('nta_customer_session', sessionId);
       }
-      res.setHeader('Set-Cookie', 'nta_customer_session=; Path=/; HttpOnly; Max-Age=0');
+      res.setHeader('Set-Cookie', sessionCookie('nta_customer_session', '', 0));
       res.json({ success: true, redirect: '/customer/login' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -139,6 +233,206 @@ export function createAuthRouter(db: Database.Database): Router {
     res.json({ authenticated: true, user: session });
   });
 
+  // Helper to resolve ctok_ setup token across pending customer team users and organizations
+  const resolveCustomerSetupToken = (rawToken: string) => {
+    const token = (rawToken || '').trim();
+    if (!token) return { kind: 'missing' as const };
+
+    // 1. Check pending corporate buyer team member
+    const teamUser = db
+      .prepare(`
+        SELECT u.*, o.name as org_name
+        FROM platform_users u
+        LEFT JOIN organizations o ON u.organization_id = o.id
+        WHERE u.activation_token = ? AND u.role = 'customer'
+      `)
+      .get(token) as any;
+
+    if (teamUser) {
+      const expired =
+        teamUser.activation_token_expires_at && new Date() > new Date(teamUser.activation_token_expires_at);
+      if (expired) return { kind: 'expired' as const };
+      const alreadyActivated = teamUser.status === 'active' && Boolean(teamUser.password_hash);
+      return {
+        kind: 'team_user' as const,
+        alreadyActivated,
+        user: teamUser,
+        companyName: teamUser.org_name || 'Corporate Buyer Organization',
+        email: teamUser.email,
+        fullName: teamUser.full_name,
+      };
+    }
+
+    // 2. Check organization setup_token
+    const org = db.prepare('SELECT * FROM organizations WHERE setup_token = ?').get(token) as any;
+    if (org) {
+      const expired = org.setup_token_expires_at && new Date() > new Date(org.setup_token_expires_at);
+      if (expired) return { kind: 'expired' as const };
+      const cleanEmail = String(org.email || '').trim().toLowerCase();
+      const existingUser = db
+        .prepare("SELECT * FROM platform_users WHERE LOWER(email) = LOWER(?) AND role = 'customer'")
+        .get(cleanEmail) as any;
+      const alreadyActivated = Boolean(existingUser && existingUser.status === 'active' && existingUser.password_hash);
+      return {
+        kind: 'organization' as const,
+        alreadyActivated,
+        org,
+        existingUser,
+        companyName: org.name,
+        email: cleanEmail,
+        fullName: existingUser?.full_name || `${org.name} Procurement Lead`,
+      };
+    }
+
+    return { kind: 'invalid' as const };
+  };
+
+  // Validate Customer Account Setup Token
+  router.get('/customer/setup-info', (req, res) => {
+    try {
+      const token = String(req.query.token || '').trim();
+      if (!token) {
+        return res.status(400).json({ error: 'Activation token is required.' });
+      }
+
+      const resolved = resolveCustomerSetupToken(token);
+      if (resolved.kind === 'expired') {
+        return res.status(403).json({
+          error: 'This activation link has expired. Please ask NexTrade Operations to resend your invite.',
+        });
+      }
+      if (resolved.kind === 'invalid' || resolved.kind === 'missing') {
+        return res.status(404).json({
+          error: 'Invalid or already used activation link. Please sign in or request a fresh invite.',
+        });
+      }
+
+      if (resolved.alreadyActivated) {
+        return res.json({
+          valid: true,
+          alreadyActivated: true,
+          companyName: resolved.companyName,
+          email: resolved.email,
+        });
+      }
+
+      res.json({
+        valid: true,
+        alreadyActivated: false,
+        isTeamMember: resolved.kind === 'team_user',
+        companyName: resolved.companyName,
+        email: resolved.email,
+        fullName: resolved.fullName,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Unable to verify activation link.' });
+    }
+  });
+
+  // Complete Customer Password Setup & Activate Account
+  router.post('/customer/setup-password', (req, res) => {
+    try {
+      const { token, password, full_name } = req.body;
+      const cleanToken = String(token || '').trim();
+      if (!cleanToken || !password) {
+        return res.status(400).json({ error: 'Activation token and password are required.' });
+      }
+      if (String(password).length < 8) {
+        return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+      }
+
+      const resolved = resolveCustomerSetupToken(cleanToken);
+      if (resolved.kind === 'expired') {
+        return res.status(403).json({
+          error: 'This activation link has expired. Please request a new activation email.',
+        });
+      }
+      if (resolved.kind === 'invalid' || resolved.kind === 'missing') {
+        return res.status(404).json({ error: 'Invalid or already used activation token.' });
+      }
+      if (resolved.alreadyActivated) {
+        return res.status(400).json({ error: 'This corporate account is already activated. Please log in.' });
+      }
+
+      const pwdHash = hashPassword(String(password));
+      const cleanFullName = String(full_name || resolved.fullName || resolved.companyName).trim();
+
+      const activateTx = db.transaction(() => {
+        if (resolved.kind === 'team_user') {
+          db.prepare(`
+            UPDATE platform_users
+            SET password_hash = ?, status = 'active', activation_token = NULL, activation_token_expires_at = NULL, full_name = ?
+            WHERE id = ?
+          `).run(pwdHash, cleanFullName, resolved.user.id);
+
+          return {
+            userId: resolved.user.id,
+            email: resolved.email,
+            orgId: resolved.user.organization_id,
+            fullName: cleanFullName,
+          };
+        } else {
+          const { org } = resolved;
+          const cleanEmail = resolved.email;
+          const existingAnyRole = db
+            .prepare('SELECT * FROM platform_users WHERE LOWER(email) = LOWER(?)')
+            .get(cleanEmail) as any;
+
+          let userId: string;
+          if (existingAnyRole) {
+            if (existingAnyRole.role !== 'customer' || existingAnyRole.organization_id !== org.id) {
+              throw new Error('This email is already associated with another account role or organization.');
+            }
+            userId = existingAnyRole.id;
+            db.prepare(`
+              UPDATE platform_users
+              SET password_hash = ?, status = 'active', full_name = ?, activation_token = NULL, activation_token_expires_at = NULL
+              WHERE id = ?
+            `).run(pwdHash, cleanFullName, userId);
+          } else {
+            userId = `usr_${org.id}_${Date.now().toString(36).slice(-4)}`;
+            db.prepare(`
+              INSERT INTO platform_users (id, email, password_hash, role, organization_id, full_name, job_title, phone, status)
+              VALUES (?, ?, ?, 'customer', ?, ?, 'Procurement Lead', ?, 'active')
+            `).run(userId, cleanEmail, pwdHash, org.id, cleanFullName, org.phone || '');
+          }
+
+          db.prepare('UPDATE organizations SET setup_token = NULL, setup_token_expires_at = NULL WHERE id = ?').run(
+            org.id
+          );
+
+          return {
+            userId,
+            email: cleanEmail,
+            orgId: org.id,
+            fullName: cleanFullName,
+          };
+        }
+      });
+
+      const activated = activateTx();
+      const sessionId = createSession(db, activated.userId, 'customer', activated.orgId, 7);
+      res.setHeader(
+        'Set-Cookie',
+        sessionCookie('nta_customer_session', sessionId, 7, 'Lax')
+      );
+
+      res.json({
+        success: true,
+        redirect: '/customer/dashboard',
+        message: 'Corporate buyer account activated successfully!',
+        user: {
+          id: activated.userId,
+          email: activated.email,
+          organization_id: activated.orgId,
+          full_name: activated.fullName,
+        },
+      });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Failed to activate corporate buyer account.' });
+    }
+  });
+
   // ==========================================
   // REALM 3: SUPPLIER / VENDOR AUTHENTICATION
   // ==========================================
@@ -153,7 +447,8 @@ export function createAuthRouter(db: Database.Database): Router {
         return res.status(400).json({ error: 'Please enter your registered supplier email and permanent PIN/Password.' });
       }
 
-      const cleanEmail = email.trim().toLowerCase();
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (blocked('vendor', cleanEmail)) return res.status(429).json({error: 'Too many failed login attempts. Try again in 15 minutes.'});
 
       // 1. Locate vendor record in master vendors table by email
       const vendor = db
@@ -161,10 +456,12 @@ export function createAuthRouter(db: Database.Database): Router {
         .get(cleanEmail) as any;
 
       if (!vendor) {
+        failed('vendor', cleanEmail);
         return res.status(401).json({ error: 'Unrecognized supplier email. Please contact the procurement desk.' });
       }
 
       // 2. Validate supplier status & KYC compliance
+      if (vendor.approval_revoked) return res.status(403).json({error:'Supplier approval has been revoked. Contact the operations desk.'});
       if (vendor.status === 'unregistered') {
         return res.status(403).json({
           error: 'Supplier onboarding incomplete. Please use the onboarding invitation link sent to your email to complete registration.',
@@ -191,42 +488,52 @@ export function createAuthRouter(db: Database.Database): Router {
 
       // 3. Verify PIN/Password
       if (!verifyPassword(String(cred), vendor.password_hash)) {
+        failed('vendor', cleanEmail);
         return res.status(401).json({ error: 'Invalid supplier PIN / Access Password.' });
       }
-
-      const expectedHash = vendor.password_hash;
-
-      // 4. Ensure platform_user exists for session joining (organization_id is NULL)
-      const uId = `usr_${vendor.id}`;
-      try {
-        db.prepare(`
-          INSERT INTO platform_users (id, email, password_hash, role, organization_id, full_name)
-          VALUES (?, ?, ?, 'vendor', NULL, ?)
-          ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash
-        `).run(uId, cleanEmail, expectedHash, vendor.company_name);
-      } catch (upsertErr) {
-        // Fallback for older sqlite
-        db.prepare("UPDATE platform_users SET password_hash = ? WHERE LOWER(email) = ?").run(expectedHash, cleanEmail);
+      succeeded('vendor', cleanEmail);
+      if (isLegacyPasswordHash(vendor.password_hash)) {
+        const updated = hashPassword(String(cred));
+        db.prepare('UPDATE vendors SET password_hash = ? WHERE id = ?').run(updated, vendor.id);
+        vendor.password_hash = updated;
       }
 
-      // 5. Create persistent 30-day supplier session (storing vendor.id as organizationId)
+      // A supplier login must never modify a customer's or administrator's credentials.
+      const platformIdentity = db.prepare('SELECT id, role FROM platform_users WHERE LOWER(email) = ?')
+        .get(cleanEmail) as {id: string; role: string} | undefined;
+      if (platformIdentity && (platformIdentity.role !== 'vendor' || platformIdentity.id !== `usr_${vendor.id}`)) {
+        return res.status(409).json({ error: 'This email conflicts with a different account. Contact NexTrade Operations.' });
+      }
+      const uId = `usr_${vendor.id}`;
+      db.prepare(`INSERT OR IGNORE INTO platform_users (id, email, password_hash, role, organization_id, full_name)
+        VALUES (?, ?, ?, 'vendor', NULL, ?)`)
+        .run(uId, cleanEmail, vendor.password_hash, vendor.company_name);
+      db.prepare("UPDATE platform_users SET password_hash = ?, full_name = ? WHERE id = ? AND role = 'vendor'")
+        .run(vendor.password_hash, vendor.company_name, uId);
+
+      // Create persistent company login. Each login receives a distinct session,
+      // allowing a reconnecting employee to recover their own bidding seat.
       const sessionId = createSession(db, uId, 'vendor', vendor.id, 30);
 
       res.setHeader(
         'Set-Cookie',
-        `nta_vendor_session=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 3600}`
+        sessionCookie('nta_vendor_session', sessionId, 30, 'Lax')
       );
 
+      // Preserve the auction destination after supplier PIN authentication.
+      const next = parseCookies(req.headers.cookie)['nta_vendor_next'];
+      const redirect = next && /^\/(live-auction|auction)\/[^/\?]+\?key=[A-Za-z0-9_-]+$/.test(next)
+        ? next : '/vendor/dashboard';
+      res.append('Set-Cookie', sessionCookie('nta_vendor_next', '', 0));
       res.json({
         success: true,
         message: 'Supplier authentication successful.',
-        sessionId,
         vendor: {
           id: vendor.id,
           companyName: vendor.company_name,
           email: vendor.email,
         },
-        redirect: '/vendor/dashboard',
+        redirect,
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -240,8 +547,9 @@ export function createAuthRouter(db: Database.Database): Router {
       const sessionId = cookies['nta_vendor_session'];
       if (sessionId) {
         db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(sessionId);
+        terminateSessionSockets('nta_vendor_session', sessionId);
       }
-      res.setHeader('Set-Cookie', 'nta_vendor_session=; Path=/; HttpOnly; Max-Age=0');
+      res.setHeader('Set-Cookie', sessionCookie('nta_vendor_session', '', 0));
       res.json({ success: true, redirect: '/vendor/login' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });

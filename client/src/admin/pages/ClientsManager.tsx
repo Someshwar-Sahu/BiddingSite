@@ -9,6 +9,9 @@ interface Company {
   gstin?: string;
   email: string;
   phone?: string;
+  setup_token?: string | null;
+  setup_token_expires_at?: string | null;
+  account_status?: 'active' | 'pending_activation';
   created_at?: string;
 }
 
@@ -53,7 +56,9 @@ export const ClientsManager: React.FC = () => {
   const [customVContact, setCustomVContact] = useState('');
   const [customVPhone, setCustomVPhone] = useState('');
   const [customVGstin, setCustomVGstin] = useState('');
+  const [customVPan, setCustomVPan] = useState('');
   const [isSavingCustomVendor, setIsSavingCustomVendor] = useState(false);
+  const [resendingCompanyId, setResendingCompanyId] = useState<string | null>(null);
 
   // Unlink Confirm Modal State
   const [unlinkVendorTarget, setUnlinkVendorTarget] = useState<{ companyId: string; vendorId: string; vendorName: string } | null>(null);
@@ -111,7 +116,12 @@ export const ClientsManager: React.FC = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to register client');
 
-      showAlert(`Corporate Buyer "${formName}" registered successfully!`, 'success');
+      showAlert(
+        data.emailSent
+          ? `Corporate Buyer "${formName}" registered & activation email dispatched to ${formEmail.trim()}.`
+          : `Corporate Buyer "${formName}" registered! Use "Copy Invite Link" to share activation.`,
+        'success'
+      );
       setFormName('');
       setFormCode('');
       setFormGstin('');
@@ -122,6 +132,66 @@ export const ClientsManager: React.FC = () => {
       showAlert(err.message, 'error');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleCopyInviteLink = async (company: Company) => {
+    try {
+      const isCurrent = company.setup_token && company.setup_token_expires_at &&
+        new Date(company.setup_token_expires_at).getTime() > Date.now();
+      let url = isCurrent
+        ? `${window.location.origin}/customer/setup-password?token=${company.setup_token}`
+        : '';
+
+      if (!url) {
+        setResendingCompanyId(company.id);
+        const res = await fetch(`/api/admin/companies/${company.id}/activation-link`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to generate activation link');
+        url = data.setupUrl;
+        await loadCompanies();
+      }
+
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        showAlert(`Activation link copied for "${company.name}"!`, 'success');
+      } else {
+        // The browser may disable Clipboard access on plain HTTP.
+        window.prompt('Copy this activation link:', url);
+      }
+    } catch (err: any) {
+      showAlert(err.message || 'Unable to copy activation link', 'error');
+    } finally {
+      setResendingCompanyId(null);
+    }
+  };
+
+  const handleResendInvite = async (company: Company) => {
+    setResendingCompanyId(company.id);
+    try {
+      const res = await fetch(`/api/admin/companies/${company.id}/resend-invite`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to dispatch activation email');
+
+      showAlert(
+        data.emailSent
+          ? `Activation email sent to ${company.email}!`
+          : `Fresh activation link generated (SMTP not active — copy link manually).`,
+        data.emailSent ? 'success' : 'info'
+      );
+      await loadCompanies();
+    } catch (err: any) {
+      showAlert(err.message || 'Error sending activation email', 'error');
+    } finally {
+      setResendingCompanyId(null);
     }
   };
 
@@ -205,18 +275,25 @@ export const ClientsManager: React.FC = () => {
           contact_person: customVContact.trim() || 'Representative',
           phone: customVPhone.trim() || undefined,
           gstin: customVGstin.trim() || undefined,
+          pan: customVPan.trim() || undefined,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to add supplier');
 
-      showAlert(`Supplier "${customVName}" registered and added to buyer pool!`, 'success');
+      showAlert(
+        data.inviteDispatched
+          ? `Supplier "${customVName}" added to pool & onboarding invite emailed!`
+          : `Supplier "${customVName}" added to buyer pool!`,
+        'success'
+      );
       setCustomVName('');
       setCustomVEmail('');
       setCustomVContact('');
       setCustomVPhone('');
       setCustomVGstin('');
+      setCustomVPan('');
       setShowAddCustomVendor(false);
 
       // Refresh pool
@@ -446,6 +523,15 @@ export const ClientsManager: React.FC = () => {
                     <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md">
                       {c.id}
                     </span>
+                    {c.account_status === 'active' ? (
+                      <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        ✓ Active
+                      </span>
+                    ) : (
+                      <span className="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        ⏳ Pending Activation
+                      </span>
+                    )}
                   </div>
 
                   <div className="text-[11px] text-slate-500 flex items-center gap-3.5 flex-wrap">
@@ -461,13 +547,35 @@ export const ClientsManager: React.FC = () => {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleOpenPool(c)}
-                  className="bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-bold px-4 py-2 rounded-xl border border-slate-200 hover:border-blue-300 text-xs transition-colors flex items-center gap-1.5 self-start sm:self-center whitespace-nowrap cursor-pointer shadow-2xs"
-                >
-                  <span>👥</span> Manage Vendor Pool
-                </button>
+                <div className="flex items-center gap-2 flex-wrap self-start sm:self-center">
+                  {c.account_status !== 'active' && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={resendingCompanyId === c.id}
+                        onClick={() => handleCopyInviteLink(c)}
+                        className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold px-3 py-2 rounded-xl text-[11px] transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        <span>📋</span> Copy Invite Link
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resendingCompanyId === c.id}
+                        onClick={() => handleResendInvite(c)}
+                        className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold px-3 py-2 rounded-xl text-[11px] transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        <span>✉️</span> {resendingCompanyId === c.id ? 'Sending...' : 'Resend Invite'}
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPool(c)}
+                    className="bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-bold px-4 py-2 rounded-xl border border-slate-200 hover:border-blue-300 text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-2xs"
+                  >
+                    <span>👥</span> Manage Vendor Pool
+                  </button>
+                </div>
               </div>
             ))
           )}
@@ -581,7 +689,7 @@ export const ClientsManager: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
                         <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Contact Person</label>
                         <input
@@ -609,6 +717,18 @@ export const ClientsManager: React.FC = () => {
                           value={customVGstin}
                           onChange={(e) => setCustomVGstin(e.target.value.toUpperCase())}
                           placeholder="07AAAAA0000A1Z5"
+                          maxLength={15}
+                          className="w-full border border-slate-300 p-1.5 rounded-lg bg-white text-xs font-mono uppercase"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-600 block mb-0.5">PAN</label>
+                        <input
+                          type="text"
+                          value={customVPan}
+                          onChange={(e) => setCustomVPan(e.target.value.toUpperCase())}
+                          placeholder="AAAAA0000A"
+                          maxLength={10}
                           className="w-full border border-slate-300 p-1.5 rounded-lg bg-white text-xs font-mono uppercase"
                         />
                       </div>

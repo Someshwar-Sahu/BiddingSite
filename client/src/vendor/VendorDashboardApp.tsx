@@ -478,7 +478,7 @@ export const VendorDashboardApp: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
                     <span>🏆</span>
-                    <span>Concluded Tenders & Award Certificates ({filteredConcluded.length})</span>
+                    <span>Closed Tenders & Supplier Reports ({filteredConcluded.length})</span>
                   </h2>
                 </div>
 
@@ -496,12 +496,12 @@ export const VendorDashboardApp: React.FC = () => {
                         <div className="space-y-1.5 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="bg-slate-800 text-slate-400 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                              ● CONCLUDED
+                              {tender.status === 'cancelled' ? '● CANCELLED' : '● CONCLUDED'}
                             </span>
                             <span className="font-mono text-xs text-slate-400">{tender.auctionId}</span>
                             {tender.myL1Wins > 0 ? (
                               <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
-                                🏆 Awarded {tender.myL1Wins} Lots
+                                L1 on {tender.myL1Wins} Lots (subject to buyer approval)
                               </span>
                             ) : (
                               <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full">
@@ -513,7 +513,7 @@ export const VendorDashboardApp: React.FC = () => {
                           <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
                             <span>Buyer: {tender.customerName}</span>
                             <span>•</span>
-                            <span>Concluded: {new Date(tender.currentEnd).toLocaleDateString('en-IN')}</span>
+                            <span>{tender.status === 'cancelled' ? 'Cancelled' : 'Concluded'}: {new Date(tender.currentEnd).toLocaleDateString('en-IN')}</span>
                             <span>•</span>
                             <span>Lots Evaluated: {tender.totalLots}</span>
                           </div>
@@ -521,12 +521,12 @@ export const VendorDashboardApp: React.FC = () => {
 
                         <div className="flex items-center gap-2 w-full md:w-auto">
                           <a
-                            href={`/api/vendor/reports/${tender.auctionId}?key=${encodeURIComponent(tender.token)}`}
+                            href={`/api/vendor/reports/${encodeURIComponent(tender.auctionId)}`}
                             download
                             className="w-full md:w-auto bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 font-bold px-3.5 py-2 rounded-xl text-xs text-center transition-colors flex items-center justify-center gap-1.5"
                           >
                             <span>📄</span>
-                            <span>Download Supplier Certificate (PDF)</span>
+                            <span>{tender.status === 'cancelled' ? 'Download Cancellation Notice (PDF)' : 'Download Supplier Certificate (PDF)'}</span>
                           </a>
                         </div>
                       </div>

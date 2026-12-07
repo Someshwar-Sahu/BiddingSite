@@ -1,10 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 export const AdminLogin: React.FC = () => {
-  const [email, setEmail] = useState('admin@nextradeauctions.com');
-  const [password, setPassword] = useState('NTA_Admin_2026!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/admin/setup-status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.needsSetup) {
+          window.location.replace('/admin/setup');
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +70,7 @@ export const AdminLogin: React.FC = () => {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@nextradeauctions.com"
+              placeholder="admin@yourcompany.com"
               className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
           </div>
@@ -85,25 +96,6 @@ export const AdminLogin: React.FC = () => {
           </button>
         </form>
 
-        {/* DEMO QUICK ACCESS */}
-        <div className="pt-4 border-t border-slate-700/80 space-y-3">
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>Evaluation Passkey:</span>
-            <code className="text-blue-300 bg-slate-900 px-2 py-0.5 rounded font-mono">NTA_Admin_2026!</code>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEmail('admin@nextradeauctions.com');
-              setPassword('NTA_Admin_2026!');
-            }}
-            className="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold py-2 rounded-lg text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <span>⚡</span> Reset Default Credentials
-          </button>
-        </div>
-
         {/* RETURN TO PORTAL */}
         <div className="text-center pt-2">
           <a href="/" className="text-xs text-slate-400 hover:text-white underline">
@@ -114,4 +106,3 @@ export const AdminLogin: React.FC = () => {
     </div>
   );
 };
-

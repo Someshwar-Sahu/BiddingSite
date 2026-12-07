@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 
 export const CustomerLogin: React.FC = () => {
-  const [email, setEmail] = useState('procurement@epack.in');
-  const [password, setPassword] = useState('Epack_Buyer_2026!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -85,25 +85,6 @@ export const CustomerLogin: React.FC = () => {
           </button>
         </form>
 
-        {/* DEMO QUICK ACCESS */}
-        <div className="pt-4 border-t border-slate-200 space-y-3">
-          <div className="flex items-center justify-between text-[11px] text-slate-500">
-            <span>Demo Organization:</span>
-            <strong className="text-slate-700 font-semibold">Epack Petrochem Solutions</strong>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEmail('procurement@epack.in');
-              setPassword('Epack_Buyer_2026!');
-            }}
-            className="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-2.5 rounded-lg text-xs border border-blue-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <span>⚡</span> 1-Click Demo Corporate Buyer Sign In
-          </button>
-        </div>
-
         {/* TENANT ISOLATION GUARANTEE */}
         <div className="text-center text-[11px] text-slate-400 bg-slate-50 p-3 rounded-lg border border-slate-100">
           🔒 <strong>Enterprise Multi-Tenant Security:</strong> All plant facilities, specifications, and vendor allocations remain strictly confidential to your corporate organization.
@@ -119,4 +100,3 @@ export const CustomerLogin: React.FC = () => {
     </div>
   );
 };
-

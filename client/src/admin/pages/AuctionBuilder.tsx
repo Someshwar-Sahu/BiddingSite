@@ -15,6 +15,7 @@ interface LotItem {
   start_price: number;
   reserve_price: number;
   bid_decrement: number;
+  specifications?: string;
 }
 
 interface AssignedVendor {
@@ -33,6 +34,7 @@ interface PoolVendor {
   contact_person?: string;
   email: string;
   phone?: string;
+  gstin?: string;
   status?: string;
 }
 
@@ -54,6 +56,11 @@ export const AuctionBuilder: React.FC = () => {
   const [category, setCategory] = useState('Packaging & Pallets');
   const [deliveryLocation, setDeliveryLocation] = useState('');
   const [specialInstructions, setSpecialInstructions] = useState('');
+  const [paymentTerms, setPaymentTerms] = useState('');
+  const [deliveryTimeline, setDeliveryTimeline] = useState('');
+  const [complianceRequirements, setComplianceRequirements] = useState('');
+  const [buyerCategories, setBuyerCategories] = useState<string[]>([]);
+  const [buyerFacilities, setBuyerFacilities] = useState<{id:string; facility_name:string; city:string; state:string; address?:string}[]>([]);
   const [scheduledStart, setScheduledStart] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [antiSnipingMinutes, setAntiSnipingMinutes] = useState(2);
@@ -65,13 +72,13 @@ export const AuctionBuilder: React.FC = () => {
   // Dynamic Lots
   const [lots, setLots] = useState<LotItem[]>([
     {
-      product_name: 'Industrial Pallets',
-      category: 'Non-PCB',
-      quantity: 1000,
-      uom: 'Nos',
-      start_price: 1500,
-      reserve_price: 1450,
-      bid_decrement: 10,
+      product_name: '',
+      category: '',
+      quantity: 0,
+      uom: 'MT',
+      start_price: 0,
+      reserve_price: 0,
+      bid_decrement: 0,
     },
   ]);
 
@@ -118,6 +125,20 @@ export const AuctionBuilder: React.FC = () => {
     }
   };
 
+  // Client-specific addresses and categories are requested only for the selected buyer.
+  useEffect(() => {
+    if (!customerOrgId) {setBuyerCategories([]); setBuyerFacilities([]); return;}
+    let active = true;
+    fetch(`/api/admin/companies/${encodeURIComponent(customerOrgId)}/master-data`)
+      .then(async r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!active) return;
+        setBuyerCategories(data?.categories || []);
+        setBuyerFacilities(data?.facilities || []);
+      }).catch(() => {if(active){setBuyerCategories([]); setBuyerFacilities([]);}});
+    return () => {active = false;};
+  }, [customerOrgId]);
+
   // Initial Load
   useEffect(() => {
     const init = async () => {
@@ -141,14 +162,17 @@ export const AuctionBuilder: React.FC = () => {
           setCategory(auction.category || 'General Enterprise Procurement');
           setDeliveryLocation(auction.delivery_location || '');
           setSpecialInstructions(auction.special_instructions || '');
+          setPaymentTerms(auction.payment_terms || '');
+          setDeliveryTimeline(auction.delivery_timeline || '');
+          setComplianceRequirements(auction.compliance_requirements || '');
 
           const d = new Date(auction.scheduled_start);
           const tzOffset = d.getTimezoneOffset() * 60000;
           setScheduledStart(new Date(d.getTime() - tzOffset).toISOString().slice(0, 16));
 
           setDurationMinutes(auction.duration_minutes || 60);
-          setAntiSnipingMinutes(auction.anti_sniping_minutes || 2);
-          setMaxBufferMinutes(auction.max_buffer_minutes || 30);
+          setAntiSnipingMinutes(auction.anti_sniping_minutes ?? 2);
+          setMaxBufferMinutes(auction.max_buffer_minutes ?? 30);
 
           if (Array.isArray(fetchedLots) && fetchedLots.length > 0) {
             setLots(
@@ -160,13 +184,14 @@ export const AuctionBuilder: React.FC = () => {
                 start_price: l.start_price,
                 reserve_price: l.reserve_price,
                 bid_decrement: l.bid_decrement,
+                specifications: l.specifications || '',
               }))
             );
           }
 
           if (Array.isArray(fetchedVendors)) {
             setAssignedVendors(
-              fetchedVendors.map((v: any) => ({
+              fetchedVendors.filter((v: any) => v.role === 'vendor' && v.vendor_id).map((v: any) => ({
                 vendor_id: v.vendor_id || v.id,
                 company_name: v.company_name || 'Authorized Supplier',
                 contact_person: v.contact_person || 'Representative',
@@ -179,7 +204,7 @@ export const AuctionBuilder: React.FC = () => {
           }
 
           // Check lock
-          if (auction.status === 'live' || auction.status === 'extended' || auction.status === 'ended') {
+          if (auction.status === 'live' || auction.status === 'extended' || auction.status === 'ended' || auction.status === 'cancelled') {
             setIsAuctionLocked(true);
             setLockStatus(auction.status);
           }
@@ -223,12 +248,12 @@ export const AuctionBuilder: React.FC = () => {
       ...prev,
       {
         product_name: '',
-        category: 'Standard',
-        quantity: 100,
+        category: '',
+        quantity: 0,
         uom: 'MT',
-        start_price: 1000,
-        reserve_price: 1000,
-        bid_decrement: 10,
+        start_price: 0,
+        reserve_price: 0,
+        bid_decrement: 0,
       },
     ]);
   };
@@ -357,6 +382,10 @@ export const AuctionBuilder: React.FC = () => {
 
     for (let i = 0; i < lots.length; i++) {
       const l = lots[i];
+      if (!l.product_name.trim() || l.quantity <= 0 || l.start_price <= 0 || l.reserve_price <= 0 || l.bid_decrement <= 0) {
+        showAlert(`Lot #${i + 1}: Please provide product name, quantity, ceiling price, reserve price, and decrement step.`, 'error');
+        return;
+      }
       if (l.start_price < l.reserve_price) {
         showAlert(`Lot #${i + 1}: Starting ceiling price (₹${l.start_price}) cannot be lower than reserve price (₹${l.reserve_price}).`, 'error');
         return;
@@ -379,13 +408,18 @@ export const AuctionBuilder: React.FC = () => {
       id: auctionId.trim(),
       title: title.trim(),
       customer_org_id: customerOrgId,
-      scheduled_start: scheduledStart,
+      // datetime-local has no timezone. Convert using the browser's local timezone
+      // before sending to the server (which might run in UTC on Railway).
+      scheduled_start: scheduledStart ? new Date(scheduledStart).toISOString() : undefined,
       duration_minutes: durationMinutes,
       anti_sniping_minutes: antiSnipingMinutes,
       max_buffer_minutes: maxBufferMinutes,
       category,
       delivery_location: deliveryLocation.trim(),
       special_instructions: specialInstructions.trim(),
+      payment_terms: paymentTerms.trim(),
+      delivery_timeline: deliveryTimeline.trim(),
+      compliance_requirements: complianceRequirements.trim(),
       lots,
       customerVendors: validVendors,
       notify_vendors: notifyVendors,
@@ -582,12 +616,9 @@ export const AuctionBuilder: React.FC = () => {
                 disabled={isAuctionLocked}
                 className="w-full border border-slate-300 p-2.5 rounded-xl bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
               >
-                <option value="Packaging & Pallets">Packaging & Pallets</option>
-                <option value="Petrochemicals & Solvents">Petrochemicals & Solvents</option>
-                <option value="Raw Materials & Minerals">Raw Materials & Minerals</option>
-                <option value="Metals & Disposal Scrap">Metals & Disposal Scrap</option>
-                <option value="Freight & Logistics">Freight & Logistics</option>
-                <option value="General Enterprise Procurement">General Enterprise Procurement</option>
+                {[...new Set([category, ...buyerCategories])].filter(Boolean).map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -596,9 +627,15 @@ export const AuctionBuilder: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="font-bold text-slate-700 block mb-1">Target Delivery Facility / Plant</label>
+              <datalist id="buyer-delivery-facilities">
+                {buyerFacilities.map(f => (
+                  <option key={f.id} value={[f.facility_name, f.address, f.city, f.state].filter(Boolean).join(', ')} />
+                ))}
+              </datalist>
               <input
                 type="text"
                 value={deliveryLocation}
+                list="buyer-delivery-facilities"
                 onChange={(e) => setDeliveryLocation(e.target.value)}
                 disabled={isAuctionLocked}
                 placeholder="e.g. Bhiwadi Packaging Hub, Bhiwadi (Rajasthan)"
@@ -674,6 +711,15 @@ export const AuctionBuilder: React.FC = () => {
             </div>
           </div>
 
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Auction commercial conditions">
+            <div><label className="font-bold text-slate-700 block mb-1">Payment Terms</label>
+              <textarea rows={3} value={paymentTerms} disabled={isAuctionLocked} onChange={e => setPaymentTerms(e.target.value)} className="w-full border border-slate-300 p-2 rounded-xl" placeholder="e.g. Net 30 after material acceptance" /></div>
+            <div><label className="font-bold text-slate-700 block mb-1">Delivery Conditions / Timeline</label>
+              <textarea rows={3} value={deliveryTimeline} disabled={isAuctionLocked} onChange={e => setDeliveryTimeline(e.target.value)} className="w-full border border-slate-300 p-2 rounded-xl" placeholder="e.g. DDP plant within 14 days" /></div>
+            <div><label className="font-bold text-slate-700 block mb-1">Required Compliance / Certifications</label>
+              <textarea rows={3} value={complianceRequirements} disabled={isAuctionLocked} onChange={e => setComplianceRequirements(e.target.value)} className="w-full border border-slate-300 p-2 rounded-xl" placeholder="e.g. COA, MTC, ISO documentation" /></div>
+          </section>
+
           {/* 4. MULTI-LOT DYNAMIC BUILDER */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between pb-2 border-b border-slate-200">
@@ -738,6 +784,13 @@ export const AuctionBuilder: React.FC = () => {
                     </div>
                   </div>
 
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Detailed Product Specifications (shown to invited vendors)</label>
+                    <textarea rows={3} maxLength={10000} value={lot.specifications || ''}
+                      disabled={isAuctionLocked} onChange={e => handleUpdateLot(idx, 'specifications', e.target.value)}
+                      className="w-full border border-slate-300 p-2 rounded-xl bg-white"
+                      placeholder="Grade, technical standards, material composition, tolerances, packaging and inspection criteria" />
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div>
                       <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Quantity *</label>

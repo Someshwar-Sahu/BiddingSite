@@ -12,8 +12,8 @@ interface LotItem {
   quantity: number;
   uom: string;
   start_price: number;
-  reserve_price: number;
   bid_decrement: number;
+  specifications?: string | null;
   current_lowest_bid?: number | null;
   current_l1_vendor_id?: string | null;
   current_l1_vendor_name?: string | null;
@@ -26,7 +26,7 @@ interface AuctionData {
   title: string;
   customer_name?: string;
   customer_gstin?: string;
-  status: 'scheduled' | 'live' | 'extended' | 'ended';
+  status: 'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled';
   scheduled_start: string;
   current_end: string;
   duration_minutes: number;
@@ -55,7 +55,7 @@ export const VendorBiddingApp: React.FC = () => {
   // Extract auctionId from URL path (/live-auction/:id or /auction/:id)
   const auctionId = useMemo(() => {
     const parts = window.location.pathname.split('/').filter(Boolean);
-    return parts[parts.length - 1] || 'NTA-EPACKPetro-07';
+    return parts.length >= 2 && (parts[0] === 'live-auction' || parts[0] === 'auction') ? parts[1] : '';
   }, []);
 
   // Extract token from query params (?key=token_...)
@@ -68,7 +68,7 @@ export const VendorBiddingApp: React.FC = () => {
   const [lots, setLots] = useState<LotItem[]>([]);
   const [myCompanyName, setMyCompanyName] = useState<string>('');
   const [myVendorId, setMyVendorId] = useState<string>('');
-  const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended'>('scheduled');
+  const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled'>('scheduled');
   const [clockDisplay, setClockDisplay] = useState<string>('Connecting...');
   const [flashingLotId, setFlashingLotId] = useState<string | null>(null);
   const [extensionNotice, setExtensionNotice] = useState<string | null>(null);
@@ -77,7 +77,7 @@ export const VendorBiddingApp: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
 
   // Concurrency & Seat Locking States
-  const [isPrimaryBidder, setIsPrimaryBidder] = useState<boolean>(true);
+  const [isPrimaryBidder, setIsPrimaryBidder] = useState<boolean>(false);
   const [isSeatAvailable, setIsSeatAvailable] = useState<boolean>(false);
   const [crossAuctionAlert, setCrossAuctionAlert] = useState<CrossAuctionAlertNotice | null>(null);
 
@@ -89,6 +89,16 @@ export const VendorBiddingApp: React.FC = () => {
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
   const socketRef = useRef<Socket | null>(null);
+  const myVendorIdRef = useRef<string>('');
+  const currentStatusRef = useRef<'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled'>('scheduled');
+
+  useEffect(() => {
+    myVendorIdRef.current = myVendorId;
+  }, [myVendorId]);
+
+  useEffect(() => {
+    currentStatusRef.current = currentStatus;
+  }, [currentStatus]);
 
   const addToast = useCallback((message: string, type: 'success' | 'warning' | 'error' | 'info' = 'info') => {
     const id = `toast_${Date.now()}_${Math.random()}`;
@@ -108,24 +118,38 @@ export const VendorBiddingApp: React.FC = () => {
 
   // 1. Initial REST Hydration
   useEffect(() => {
+    if (!auctionId) {
+      setAuthError('Invalid or missing auction ID in URL.');
+      setIsLoading(false);
+      return;
+    }
     let isMounted = true;
     const fetchInitialData = async () => {
       try {
         setIsLoading(true);
-        const res = await fetch(`/api/auctions/${auctionId}/room-state`);
-        if (!res.ok) {
-          throw new Error('Tender room not found or unavailable.');
-        }
+        const roomStateUrl = token
+          ? `/api/auctions/${auctionId}/room-state?key=${encodeURIComponent(token)}`
+          : `/api/auctions/${auctionId}/room-state`;
+        const res = await fetch(roomStateUrl);
         const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Tender room not found or unavailable.');
+        }
         if (!isMounted) return;
 
         setAuction(data.auction);
         setCurrentStatus(data.auction.status);
+        currentStatusRef.current = data.auction.status;
 
-        const initialLots: LotItem[] = (data.lots || []).map((l: any) => ({
-          ...l,
-          myLastBid: null,
-        }));
+        const initialLots: LotItem[] = (data.lots || []).map((l: any) => {
+          const myBidsForLot = Array.isArray(data.bids)
+            ? data.bids.filter((b: any) => b.lot_id === l.id)
+            : [];
+          return {
+            ...l,
+            myLastBid: myBidsForLot.length > 0 ? myBidsForLot[0].amount : null,
+          };
+        });
         setLots(initialLots);
 
         // Pre-populate stepper inputs to next valid max bid
@@ -145,10 +169,11 @@ export const VendorBiddingApp: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [auctionId, getNextMaxBid]);
+  }, [auctionId, token, getNextMaxBid]);
 
   // 2. Establish Real-Time WebSocket Connection
   useEffect(() => {
+    if (!auctionId) return;
     if (!token) {
       setAuthError('An authorized Magic Link key is required to participate in this auction.');
       setIsLoading(false);
@@ -164,6 +189,12 @@ export const VendorBiddingApp: React.FC = () => {
 
     socket.on('connect_error', (err) => {
       console.warn('Socket connection error:', err);
+      setIsPrimaryBidder(false);
+      addToast('Live connection failed. Check your network and reconnect before bidding.', 'error');
+    });
+
+    socket.on('disconnect', () => {
+      setIsPrimaryBidder(false);
     });
 
     socket.on('room_joined', (data: any) => {
@@ -175,7 +206,11 @@ export const VendorBiddingApp: React.FC = () => {
 
       setMyCompanyName(data.companyName || 'Approved Supplier');
       setMyVendorId(data.vendorId || '');
-      if (data.status) setCurrentStatus(data.status);
+      myVendorIdRef.current = data.vendorId || '';
+      if (data.status) {
+        currentStatusRef.current = data.status;
+        setCurrentStatus(data.status);
+      }
 
       // Concurrency seat evaluation
       if (typeof data.isPrimaryBidder === 'boolean') {
@@ -210,8 +245,10 @@ export const VendorBiddingApp: React.FC = () => {
     });
 
     socket.on('clock_tick', (data: { formattedTime: string; remainingSeconds: number; status: string }) => {
-      setClockDisplay(data.formattedTime);
-      if (data.status && data.status !== currentStatus) {
+      setClockDisplay(data.status === 'cancelled' ? 'Cancelled' : data.status === 'ended' ? 'Concluded' : data.formattedTime);
+      if (data.status === 'cancelled' || data.status === 'ended') setIsPrimaryBidder(false);
+      if (data.status && data.status !== currentStatusRef.current) {
+        currentStatusRef.current = data.status as any;
         setCurrentStatus(data.status as any);
       }
     });
@@ -220,6 +257,7 @@ export const VendorBiddingApp: React.FC = () => {
       lotId: string;
       amount: number;
       newMaxAllowedBid: number;
+      vendorId?: string;
       vendorCompanyName: string;
       timestamp: string;
     }) => {
@@ -229,7 +267,7 @@ export const VendorBiddingApp: React.FC = () => {
       setFlashingLotId(data.lotId);
       setTimeout(() => setFlashingLotId((cur) => (cur === data.lotId ? null : cur)), 1400);
 
-      const isMyBid = data.vendorCompanyName === myCompanyName;
+      const isMyBid = Boolean(myVendorIdRef.current && data.vendorId === myVendorIdRef.current);
 
       if (isMyBid) {
         addToast(`✓ Bid placed! You are now the L1 leader at ₹${data.amount.toLocaleString('en-IN')}`, 'success');
@@ -242,7 +280,8 @@ export const VendorBiddingApp: React.FC = () => {
             return {
               ...lot,
               current_lowest_bid: data.amount,
-              current_l1_vendor_name: data.vendorCompanyName,
+              current_l1_vendor_id: data.vendorId || lot.current_l1_vendor_id,
+              current_l1_vendor_name: isMyBid ? data.vendorCompanyName : null,
               myLastBid: isMyBid ? data.amount : lot.myLastBid,
             };
           }
@@ -262,7 +301,7 @@ export const VendorBiddingApp: React.FC = () => {
     });
 
     socket.on('outbid_alert', (data: { lotId: string; outbidVendorId: string; newLowestBid: number }) => {
-      if (myVendorId && data.outbidVendorId && data.outbidVendorId !== myVendorId) {
+      if (myVendorIdRef.current && data.outbidVendorId && data.outbidVendorId !== myVendorIdRef.current) {
         return;
       }
 
@@ -273,15 +312,25 @@ export const VendorBiddingApp: React.FC = () => {
       );
     });
 
-    socket.on('auction_extended', () => {
+    socket.on('auction_extended', (data?: {manual?: boolean; newEndTime?:string}) => {
       playExtensionAlert();
       setCurrentStatus('extended');
-      setExtensionNotice('⚡ Dynamic Anti-Sniping triggered: Tender clock prolonged by 3 minutes!');
+      setExtensionNotice(data?.manual ? '⏱ NexTrade Operations has extended the auction.' : '⚡ Anti-sniping: auction time extended.');
       setTimeout(() => setExtensionNotice(null), 8000);
-      addToast('⚡ Anti-sniping soft-close triggered: Clock extended by 3 minutes.', 'info');
+      addToast(data?.manual ? 'Auction extended by operations.' : 'Anti-sniping extension applied.', 'info');
+    });
+
+    socket.on('auction_cancelled', (event?:{reason?:string}) => {
+      setIsPrimaryBidder(false);
+      currentStatusRef.current = 'cancelled';
+      setCurrentStatus('cancelled');
+      setClockDisplay('Cancelled');
+      addToast(event?.reason ? `Auction cancelled: ${event.reason}` : 'Auction cancelled by operations.', 'warning');
     });
 
     socket.on('auction_ended', () => {
+      setIsPrimaryBidder(false);
+      currentStatusRef.current = 'ended';
       setCurrentStatus('ended');
       setClockDisplay('Concluded');
       addToast('The bidding window has concluded. Final L1 prices are locked.', 'info');
@@ -320,13 +369,14 @@ export const VendorBiddingApp: React.FC = () => {
     });
 
     socket.on('error_message', (err: { code: string; message: string }) => {
+      if (['AUTH_EXPIRED','LOGIN_REQUIRED','ACCESS_REVOKED','INVITE_REVOKED','KYC_REQUIRED','ACCOUNT_SUSPENDED','UNAUTHORIZED','INVALID_TOKEN','ONBOARDING_REQUIRED','NOT_PRIMARY_BIDDER','REVOKED_TOKEN','EXPIRED_TOKEN'].includes(err.code)) setIsPrimaryBidder(false);
       addToast(err.message || 'Operation failed', 'error');
     });
 
     return () => {
       socket.disconnect();
     };
-  }, [auctionId, token, myCompanyName, myVendorId, currentStatus, getNextMaxBid, playBidSuccess, playOutbidWarning, playExtensionAlert, addToast]);
+  }, [auctionId, token, getNextMaxBid, playBidSuccess, playOutbidWarning, playExtensionAlert, addToast]);
 
   // Stepper input actions
   const handleInputChange = (lotId: string, val: number, maxBid: number) => {
@@ -375,8 +425,8 @@ export const VendorBiddingApp: React.FC = () => {
     const targetAmount = getNextMaxBid(lot);
     if (!targetAmount || targetAmount <= 0) return;
 
-    // Check if self-outbid
-    if (lot.current_l1_vendor_name === myCompanyName && selfOutbidConfirmLotId !== lot.id) {
+    // Check if self-outbid strictly by vendorId
+    if (myVendorId && lot.current_l1_vendor_id === myVendorId && selfOutbidConfirmLotId !== lot.id) {
       setSelfOutbidConfirmLotId(lot.id);
       addToast(`You are already the leading L1 bidder at ₹${lot.current_lowest_bid?.toLocaleString('en-IN')}. Click "Confirm Bid" to lower your price.`, 'warning');
       return;
@@ -405,8 +455,8 @@ export const VendorBiddingApp: React.FC = () => {
       return;
     }
 
-    // Check self-outbid
-    if (lot.current_l1_vendor_name === myCompanyName && selfOutbidConfirmLotId !== lot.id) {
+    // Check self-outbid strictly by vendorId
+    if (myVendorId && lot.current_l1_vendor_id === myVendorId && selfOutbidConfirmLotId !== lot.id) {
       setSelfOutbidConfirmLotId(lot.id);
       addToast(`You are already L1. Click "Confirm Bid" if you wish to voluntarily reduce your price.`, 'warning');
       return;
@@ -489,7 +539,7 @@ export const VendorBiddingApp: React.FC = () => {
                   : 'bg-blue-950 text-blue-300 border-blue-700'
               }`}
             >
-              {isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : '⏳ UPCOMING'}
+              {currentStatus === 'cancelled' ? '● CANCELLED' : isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : '⏳ UPCOMING'}
             </span>
 
             {/* Countdown Clock */}
@@ -642,6 +692,12 @@ export const VendorBiddingApp: React.FC = () => {
           </div>
         )}
 
+        {currentStatus === 'cancelled' && <section className="rounded-xl border border-amber-400 bg-amber-950 p-6 text-amber-100">
+          <h2 className="font-bold">Auction cancelled by operations</h2>
+          <p className="text-xs mt-2">No further bids are accepted. No winner or purchase order is implied. Contact the buyer for more information.</p>
+          <a href={`/api/vendor/reports/${encodeURIComponent(auctionId)}`} download className="inline-block mt-3 underline">Download Cancellation Notice (PDF)</a>
+        </section>}
+
         {/* B. POST-AUCTION SETTLEMENT SUMMARY SCREEN */}
         {isEnded && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -653,7 +709,7 @@ export const VendorBiddingApp: React.FC = () => {
               </p>
               <div className="pt-2 flex items-center justify-center gap-3">
                 <a
-                  href={`/api/vendor/reports/${auctionId}?key=${encodeURIComponent(token)}`}
+                  href={`/api/vendor/reports/${encodeURIComponent(auctionId)}`}
                   download
                   className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-md shadow-blue-600/20 transition-colors"
                 >
@@ -664,6 +720,28 @@ export const VendorBiddingApp: React.FC = () => {
             </div>
           </div>
         )}
+
+        {auction && <section className="bg-[#171a2b] rounded-2xl border border-slate-700 p-5 space-y-3 text-slate-200" aria-label="Tender contract terms">
+          <h3 className="font-bold text-white text-sm">📋 Procurement Specifications & Commercial Conditions</h3>
+          <p className="text-[11px] text-slate-400">Read these terms before submitting a binding bid. Contact the buyer if clarification is required.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {([['Delivery / Facility',auction.delivery_location],['Payment Terms',auction.payment_terms],
+              ['Delivery Conditions',auction.delivery_timeline],['Required Compliance',auction.compliance_requirements],
+              ['Special Instructions',auction.special_instructions]] as [string,string|undefined][]).map(([label,value]) =>
+              <div key={label} className="bg-[#202439] p-3 rounded-xl">
+                <strong className="block text-blue-300 mb-1">{label}</strong>
+                <p className="whitespace-pre-wrap break-words">{value || 'Not specified by the buyer'}</p>
+              </div>)}
+          </div>
+        </section>}
+
+        {lots.some(l => l.specifications) && <section className="bg-[#171a2b] rounded-2xl border border-slate-700 p-5 space-y-3 text-xs text-slate-200">
+          <h3 className="text-white font-bold text-sm">Detailed Product Specifications</h3>
+          {lots.filter(l => l.specifications).map(l => <div key={l.id} className="border-b border-slate-700 pb-2">
+            <strong className="block text-blue-300">Lot {l.lot_number}: {l.product_name}</strong>
+            <p className="whitespace-pre-wrap break-words">{l.specifications}</p>
+          </div>)}
+        </section>}
 
         {/* C. LOTS LISTING & INTERACTIVE STEPPERS */}
         {isLoading ? (
@@ -703,7 +781,7 @@ export const VendorBiddingApp: React.FC = () => {
                 displayedLots.map((lot) => {
                   const maxBid = getNextMaxBid(lot);
                   const currentInput = bidInputs[lot.id] ?? maxBid;
-                  const isMyL1 = lot.current_l1_vendor_name === myCompanyName;
+                  const isMyL1 = Boolean(myVendorId && lot.current_l1_vendor_id === myVendorId);
                   const wasOutbid = lot.myLastBid && !isMyL1;
                   const isFlashing = flashingLotId === lot.id;
 
@@ -757,13 +835,13 @@ export const VendorBiddingApp: React.FC = () => {
 
                       {/* Economics & Stepper Grid */}
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-center bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs">
-                        {/* Column 1: Reserve & Decrement */}
+                        {/* Column 1: Opening Ceiling & Decrement (Reserve Ceiling strictly confidential) */}
                         <div>
                           <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">
-                            Ceiling & Decrement
+                            Opening Price & Step
                           </span>
                           <strong className="text-slate-800 text-xs block">
-                            Reserve: ₹{lot.reserve_price.toLocaleString('en-IN')} / {lot.uom}
+                            Start: ₹{(lot.start_price ?? 0).toLocaleString('en-IN')} / {lot.uom}
                           </strong>
                           <span className="text-[11px] text-slate-500 font-mono">
                             Min Step: ₹{lot.bid_decrement}
@@ -784,9 +862,9 @@ export const VendorBiddingApp: React.FC = () => {
                           >
                             {lot.current_lowest_bid ? `₹${lot.current_lowest_bid.toLocaleString('en-IN')}` : 'No Bids Yet'}
                           </span>
-                          {lot.current_l1_vendor_name && (
+                          {lot.current_lowest_bid && (
                             <span className="text-[10px] text-slate-500 block mt-1 truncate">
-                              Leader: {lot.current_l1_vendor_name}
+                              Leader: {isMyL1 ? `${myCompanyName} (You)` : 'Confidential L1 Bidder'}
                             </span>
                           )}
                         </div>
@@ -864,7 +942,7 @@ export const VendorBiddingApp: React.FC = () => {
                             <div className="text-center py-2 text-slate-400 font-medium">
                               {isEnded ? (
                                 <span className="font-bold text-slate-700 font-mono">
-                                  {isMyL1 ? '🏆 Final Winner: Awarded to You' : 'Bidding Closed: Settled'}
+                                  {isMyL1 ? 'L1 Bidder: Subject to Buyer Award' : 'Bidding Closed'}
                                 </span>
                               ) : (
                                 'Bidding controls will activate when tender is Live.'

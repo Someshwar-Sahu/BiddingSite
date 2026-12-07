@@ -12,7 +12,7 @@ interface Vendor {
   address?: string;
   status: string;
   onboarding_type?: string;
-  password_hash?: string;
+  approval_revoked?: number;
   assigned_companies?: string;
   assigned_company_ids?: string;
   created_at?: string;
@@ -28,7 +28,7 @@ export const VendorsManager: React.FC = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending_approval' | 'unregistered'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending_approval' | 'unregistered' | 'blacklisted'>('all');
   const [alert, setAlert] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   // Assign Modal State
@@ -114,7 +114,7 @@ export const VendorsManager: React.FC = () => {
 
       showAlert(data.message || 'Vendor KYC approved successfully! Supplier is now authorized.', 'success');
       setVendors((prev) =>
-        prev.map((v) => (v.id === vendorId ? { ...v, status: 'approved' } : v))
+        prev.map((v) => (v.id === vendorId ? { ...v, status: 'approved', approval_revoked: 0 } : v))
       );
     } catch (err: any) {
       showAlert(err.message, 'error');
@@ -130,7 +130,7 @@ export const VendorsManager: React.FC = () => {
       if (!res.ok) throw new Error(data.error || 'Failed to revoke approval');
       showAlert('Supplier approval revoked. Status reset to Unregistered.', 'info');
       setVendors((prev) =>
-        prev.map((v) => (v.id === vendorId ? { ...v, status: 'unregistered' } : v))
+        prev.map((v) => (v.id === vendorId ? { ...v, status: 'unregistered', approval_revoked: 1 } : v))
       );
     } catch (err: any) {
       showAlert(err.message, 'error');
@@ -146,7 +146,7 @@ export const VendorsManager: React.FC = () => {
       await navigator.clipboard.writeText(data.inviteUrl);
       setCopiedVendorId(vendorId);
       showAlert(
-        data.onboardingType === 'pin_only'
+        data.onboardingType === 'registered' ? 'Supplier login link copied.' : data.onboardingType === 'pin_only'
           ? '📋 PIN Setup link copied to clipboard!'
           : '📋 Full KYC Onboarding link copied to clipboard!',
         'success'
@@ -285,6 +285,12 @@ export const VendorsManager: React.FC = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create supplier invitation');
 
+      if (data.onboardingType === 'revoked') {
+        showAlert(data.message, 'info');
+        handleCloseInviteModal();
+        await loadData();
+        return;
+      }
       setGeneratedInviteResult({
         url: data.inviteUrl,
         onboardingType: data.onboardingType,
@@ -319,7 +325,8 @@ export const VendorsManager: React.FC = () => {
       statusFilter === 'all' ||
       (statusFilter === 'approved' && v.status === 'approved') ||
       (statusFilter === 'pending_approval' && v.status === 'pending_approval') ||
-      (statusFilter === 'unregistered' && v.status === 'unregistered');
+      (statusFilter === 'unregistered' && v.status === 'unregistered') ||
+      (statusFilter === 'blacklisted' && v.status === 'blacklisted');
 
     return matchesQuery && matchesStatus;
   });
@@ -328,6 +335,7 @@ export const VendorsManager: React.FC = () => {
   const approvedCount = vendors.filter((v) => v.status === 'approved').length;
   const pendingCount = vendors.filter((v) => v.status === 'pending_approval').length;
   const unregCount = vendors.filter((v) => v.status === 'unregistered').length;
+  const blacklistedCount = vendors.filter((v) => v.status === 'blacklisted').length;
 
   return (
     <div className="space-y-6">
@@ -381,6 +389,7 @@ export const VendorsManager: React.FC = () => {
             <option value="pending_approval">Pending KYC ({pendingCount})</option>
             <option value="approved">Approved ({approvedCount})</option>
             <option value="unregistered">Unregistered ({unregCount})</option>
+            <option value="blacklisted">Blacklisted ({blacklistedCount})</option>
           </select>
 
           <button
@@ -499,6 +508,8 @@ export const VendorsManager: React.FC = () => {
                               : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                             : v.status === 'pending_approval'
                             ? 'bg-blue-100 text-blue-800 border border-blue-200 animate-pulse'
+                            : v.status === 'blacklisted'
+                            ? 'bg-red-100 text-red-800 border border-red-200'
                             : 'bg-slate-100 text-slate-700 border border-slate-200'
                         }`}
                       >
@@ -508,6 +519,8 @@ export const VendorsManager: React.FC = () => {
                             : 'Approved'
                           : v.status === 'pending_approval'
                           ? 'Pending Review'
+                          : v.status === 'blacklisted'
+                          ? 'Blacklisted'
                           : 'Unregistered'}
                       </span>
                     </td>
@@ -524,19 +537,21 @@ export const VendorsManager: React.FC = () => {
 
                     <td className="p-4 text-right">
                       <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                        {/* Copy Link Button */}
-                        <button
-                          type="button"
-                          onClick={() => handleCopyInviteLink(v.id)}
-                          title="Copy personalized registration or PIN setup link"
-                          className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer flex items-center gap-1 border border-slate-300"
-                        >
-                          <span>{copiedVendorId === v.id ? '✓' : '🔗'}</span>
-                          <span>{copiedVendorId === v.id ? 'Copied' : 'Link'}</span>
-                        </button>
+                        {/* Copy Link Button (Disabled for blacklisted suppliers) */}
+                        {v.status !== 'blacklisted' && !v.approval_revoked && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyInviteLink(v.id)}
+                            title="Copy personalized registration or PIN setup link"
+                            className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer flex items-center gap-1 border border-slate-300"
+                          >
+                            <span>{copiedVendorId === v.id ? '✓' : '🔗'}</span>
+                            <span>{copiedVendorId === v.id ? 'Copied' : 'Link'}</span>
+                          </button>
+                        )}
 
-                        {/* Approve KYC Button: ONLY allowed if vendor has filled their GSTIN & PAN details */}
-                        {v.status !== 'approved' && (
+                        {/* Approve KYC Button: ONLY allowed if vendor is not blacklisted and has filled GSTIN & PAN */}
+                        {v.status !== 'approved' && v.status !== 'blacklisted' && (
                           v.gstin && v.pan ? (
                             <button
                               type="button"
@@ -571,11 +586,11 @@ export const VendorsManager: React.FC = () => {
                         )}
 
                         {/* Revoke button if accidentally approved without KYC */}
-                        {v.status === 'approved' && (!v.gstin || !v.pan) && (
+                        {v.status === 'approved' && (
                           <button
                             type="button"
                             onClick={() => handleRevokeKyc(v.id)}
-                            title="Revoke approval because KYC details (GSTIN/PAN) are missing"
+                            title="Revoke supplier approval and existing sessions"
                             className="bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold px-2 py-1.5 rounded-lg border border-amber-200 text-xs transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1"
                           >
                             <span>↩</span>
@@ -630,7 +645,7 @@ export const VendorsManager: React.FC = () => {
                     <span>Supplier Invitation Generated Successfully!</span>
                   </div>
                   <p className="text-slate-600">
-                    {generatedInviteResult.onboardingType === 'pin_only'
+                    {generatedInviteResult.onboardingType === 'registered' ? 'Supplier already registered. Share the login link; the existing credentials remain unchanged.' : generatedInviteResult.onboardingType === 'pin_only'
                       ? 'Pre-verified company details saved. The supplier only needs to create their access PIN.'
                       : 'Self-registration link created. The supplier will fill their legal KYC details and await your approval.'}
                   </p>
@@ -649,7 +664,7 @@ export const VendorsManager: React.FC = () => {
                       </div>
                       <p className="text-slate-700">{generatedInviteResult.emailError}</p>
                       <p className="text-slate-500 text-[10px]">
-                        Tip: On Resend test mode, emails can only be sent to your registered account email. You can copy and share the direct link below directly!
+                        Email delivery could not be completed automatically. You can copy and share the direct onboarding link below manually.
                       </p>
                     </div>
                   ) : null}
@@ -990,7 +1005,7 @@ export const VendorsManager: React.FC = () => {
                       <span>🔥 Force Wipe (Delete All Bids & Records)</span>
                     </button>
                     <p className="text-[10px] text-red-500 text-center mt-1">
-                      Wipes all historical test bids, invitations, and master credentials.
+                      Permanently deletes all historical bids, invitations, and supplier credentials.
                     </p>
                   </div>
                 </div>

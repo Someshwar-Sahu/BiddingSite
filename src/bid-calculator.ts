@@ -30,11 +30,11 @@ export function validateBid(
 ): BidValidationResult {
     const maxAllowed = calculateMaxAllowedBid(input);
 
-    if (proposedBid <= 0) {
+    if (typeof proposedBid !== 'number' || !Number.isFinite(proposedBid) || proposedBid <= 0) {
         return {
             isValid: false,
             maxAllowedBid: maxAllowed,
-            reason: 'Bid amount must be greater than zero.',
+            reason: 'Bid amount must be a valid finite number greater than zero.',
         };
     }
 

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Organization, Facility, Vendor, Lot } from '../../types/procurement';
+import { parseTenderCsv } from './tender-csv';
 import { SearchBar } from '../../components/SearchBar';
 
 interface CustomVendor {
@@ -25,13 +26,16 @@ export const TenderCreationWizard: React.FC = () => {
   // Step 1: Scope & Plant
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Packaging & Pallets');
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
+  const [newCategory, setNewCategory] = useState('');
+  const [categoryError, setCategoryError] = useState('');
   const [targetDate, setTargetDate] = useState(() => {
     const d = new Date(Date.now() + 48 * 3600 * 1000);
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     return d.toISOString().slice(0, 16);
   });
   const [durationMinutes, setDurationMinutes] = useState(45);
-  const [selectedFacility, setSelectedFacility] = useState('');
+  const [selectedFacility, setSelectedFacility] = useState('Customer Facility');
   const [isCustomPlant, setIsCustomPlant] = useState(false);
   const [customPlantName, setCustomPlantName] = useState('');
   const [customPlantCity, setCustomPlantCity] = useState('');
@@ -42,10 +46,10 @@ export const TenderCreationWizard: React.FC = () => {
   // Step 2: Lots Specifications & Economics
   const [lots, setLots] = useState<Lot[]>([
     {
-      product_name: 'Procurement Item 01',
-      quantity: 500,
+      product_name: '',
+      quantity: 0,
       uom: 'Nos',
-      reserve_price: 1500,
+      reserve_price: 0,
       bid_decrement: 10,
     },
   ]);
@@ -97,6 +101,23 @@ export const TenderCreationWizard: React.FC = () => {
       .catch(() => setLoadingProfile(false));
   }, []);
 
+  useEffect(() => {
+    fetch('/api/customer/categories').then(async r => r.ok ? r.json() : null)
+      .then(d => setAvailableCategories(d?.categories || []))
+      .catch(() => setAvailableCategories([]));
+  }, []);
+
+  const saveCategory = async () => {
+    setCategoryError('');
+    try {
+      const r = await fetch('/api/customer/categories', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:newCategory})});
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Category could not be saved');
+      setAvailableCategories(old => [...new Set([...old,d.name])]);
+      setCategory(d.name); setNewCategory('');
+    } catch (err:any) {setCategoryError(err.message || 'Category could not be saved');}
+  };
+
   // Calculate live budget summary
   const totalLotsCount = lots.length;
   const totalBudgetCeiling = lots.reduce(
@@ -109,10 +130,10 @@ export const TenderCreationWizard: React.FC = () => {
     setLots((prev) => [
       ...prev,
       {
-        product_name: `Procurement Item ${String(prev.length + 1).padStart(2, '0')}`,
-        quantity: 100,
+        product_name: '',
+        quantity: 0,
         uom: 'Nos',
-        reserve_price: 1000,
+        reserve_price: 0,
         bid_decrement: 10,
       },
     ]);
@@ -145,39 +166,27 @@ export const TenderCreationWizard: React.FC = () => {
     link.remove();
   };
 
-  // CSV Import Parser
-  const handleCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const uploadSequence = useRef(0);
+  const [csvPending, setCsvPending] = useState(false);
+  const [csvError, setCsvError] = useState('');
+  const handleCsvUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const text = event.target?.result as string;
-        if (!text) return;
-        const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-        if (lines.length <= 1) return; // Only header
-
-        const parsedLots: Lot[] = [];
-        for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
-          if (cols.length >= 5 && cols[0]) {
-            parsedLots.push({
-              product_name: cols[0],
-              quantity: parseFloat(cols[1]) || 100,
-              uom: cols[2] || 'Nos',
-              reserve_price: parseFloat(cols[3]) || 1000,
-              bid_decrement: parseFloat(cols[4]) || 10,
-            });
-          }
-        }
-        if (parsedLots.length > 0) {
-          setLots(parsedLots);
-        }
-      } catch (_) {}
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+    event.target.value = '';
+    const sequence = ++uploadSequence.current;
+    setCsvPending(true);
+    setCsvError('');
+    try {
+      const parsed = parseTenderCsv(await file.text());
+      if (sequence === uploadSequence.current) {
+        setLots(parsed);
+        setErrorMessage(null);
+      }
+    } catch (error) {
+      if (sequence === uploadSequence.current) setCsvError(error instanceof Error ? error.message : 'Unable to read CSV file.');
+    } finally {
+      if (sequence === uploadSequence.current) setCsvPending(false);
+    }
   };
 
   // Supplier Pool Handlers
@@ -252,6 +261,10 @@ export const TenderCreationWizard: React.FC = () => {
           setErrorMessage(`Quantity must be greater than zero for Lot #${i + 1}.`);
           return false;
         }
+        if (!Number.isFinite(lots[i].bid_decrement) || Number(lots[i].bid_decrement) <= 0) {
+          setErrorMessage(`Bid decrement must be positive for Lot #${i + 1}.`);
+          return false;
+        }
         if ((lots[i].reserve_price || 0) <= 0) {
           setErrorMessage(`Reserve Ceiling price must be greater than zero for Lot #${i + 1}.`);
           return false;
@@ -262,6 +275,7 @@ export const TenderCreationWizard: React.FC = () => {
   };
 
   const goToNextStep = () => {
+    if (currentStep === 2 && (csvPending || csvError)) return;
     if (!validateStep(currentStep)) return;
     if (currentStep < 5) setCurrentStep((prev) => (prev + 1) as any);
   };
@@ -273,6 +287,7 @@ export const TenderCreationWizard: React.FC = () => {
 
   // Final Submission Handler
   const handleFinalSubmit = async () => {
+    if (csvError || csvPending || !validateStep(2)) return;
     if (!confirmedAuth) {
       setErrorMessage('Please confirm authorization checkbox before submitting.');
       return;
@@ -339,18 +354,27 @@ export const TenderCreationWizard: React.FC = () => {
       .filter(Boolean)
       .join(' | ');
 
+    if (!org) {
+      setErrorMessage('Corporate organization profile is not loaded yet. Please refresh and try again.');
+      setSubmitting(false);
+      return;
+    }
+
     const payload = {
-      customer_org_id: org?.id,
-      company_name: org?.name || 'Epack Petrochem Solutions Pvt Ltd',
-      contact_person: org?.contact_person || 'Procurement Executive',
-      email: org?.email || 'procurement@epack.in',
-      phone: org?.phone || '9876543210',
+      company_name: org.name,
+      contact_person: org.contact_person || 'Procurement Executive',
+      email: org.email,
+      phone: org.phone || 'N/A',
       title: title.trim(),
       category,
       target_date: targetDate ? new Date(targetDate).toISOString() : undefined,
       duration_minutes: Number(durationMinutes) || 45,
       delivery_location: deliveryLocation,
       special_terms: termsSummary,
+      payment_terms: paymentTerms,
+      delivery_timeline: deliveryTimeline,
+      compliance_requirements: certifications.join(', '),
+      special_instructions: specialInstructions.trim(),
       lots,
       suggested_vendors: suggestedVendors,
     };
@@ -531,6 +555,12 @@ export const TenderCreationWizard: React.FC = () => {
       </div>
 
       {/* ERROR ALERT */}
+      {currentStep === 2 && csvError && (
+        <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          <p>{csvError}</p>
+          <button type="button" onClick={() => setCsvError('')} className="mt-1 underline">Keep current lots</button>
+        </div>
+      )}
       {errorMessage && (
         <div className="p-3.5 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs flex items-center gap-2 animate-fadeIn">
           <span>⚠️</span>
@@ -572,13 +602,17 @@ export const TenderCreationWizard: React.FC = () => {
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full border border-slate-300 p-2.5 rounded-xl bg-white font-medium text-slate-800"
                 >
-                  <option value="Packaging & Pallets">Packaging & Pallets</option>
-                  <option value="Petrochemicals & Solvents">Petrochemicals & Solvents</option>
-                  <option value="Raw Materials & Minerals">Raw Materials & Minerals</option>
-                  <option value="Metals & Disposal Scrap">Metals & Disposal Scrap</option>
-                  <option value="Freight & Logistics">Freight & Logistics</option>
-                  <option value="General Enterprise Procurement">General Enterprise Procurement</option>
+                  {[...new Set([category,...availableCategories])].filter(Boolean).map(c =>
+                    <option key={c} value={c}>{c}</option>)}
                 </select>
+                <div className="flex gap-2 mt-2">
+                  <input value={newCategory} onChange={e => setNewCategory(e.target.value)}
+                    placeholder="Add a private company category" maxLength={80}
+                    className="min-w-0 flex-1 border border-slate-300 p-2 rounded-lg" />
+                  <button type="button" onClick={saveCategory} disabled={!newCategory.trim()}
+                    className="px-3 py-2 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-50">Save</button>
+                </div>
+                {categoryError && <p className="text-red-600 text-xs mt-1">{categoryError}</p>}
               </div>
             </div>
 
@@ -834,7 +868,7 @@ export const TenderCreationWizard: React.FC = () => {
                           <input
                             type="number"
                             min="1"
-                            value={l.bid_decrement || 10}
+                            value={l.bid_decrement ?? 10}
                             onChange={(e) => handleLotChange(idx, 'bid_decrement', Number(e.target.value))}
                             className="w-16 border border-slate-300 p-1.5 rounded-lg font-mono"
                           />
@@ -857,6 +891,17 @@ export const TenderCreationWizard: React.FC = () => {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50">
+              <h3 className="font-semibold text-slate-800 text-xs">Detailed Lot Specifications (visible to invited suppliers)</h3>
+              {lots.map((lot, idx) => <div key={idx}>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Lot {idx + 1}: {lot.product_name || 'New item'}</label>
+                <textarea rows={2} maxLength={10000} value={lot.specifications || ''}
+                  onChange={e => handleLotChange(idx,'specifications',e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg p-2 text-xs"
+                  placeholder="Grades, quality criteria, specifications, tolerances, packaging or inspection requirements" />
+              </div>)}
             </div>
 
             {/* Live Budget Ceiling Stats Bar */}
@@ -1263,6 +1308,7 @@ export const TenderCreationWizard: React.FC = () => {
           {currentStep < 5 ? (
             <button
               type="button"
+              disabled={currentStep === 2 && (csvPending || Boolean(csvError))}
               onClick={goToNextStep}
               className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
             >

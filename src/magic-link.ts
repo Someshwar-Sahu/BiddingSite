@@ -85,7 +85,7 @@ export function verifyInviteToken(
     };
   }
 
-  if (now > invite.expiresAt) {
+  if (!Number.isFinite(invite.expiresAt.getTime()) || now >= invite.expiresAt) {
     return {
       isAuthorized: false,
       errorCode: 'EXPIRED_TOKEN',

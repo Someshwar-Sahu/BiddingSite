@@ -1,8 +1,31 @@
-import path from 'path';
+import { randomInt, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
-import { requireVendorAuth, parseCookies, validateSession, hashPassword, createSession } from '../auth.js';
+import { requireVendorAuth, parseCookies, validateSession, hashPassword, createSession, sessionCookie } from '../auth.js';
+import { scopedReportPath } from '../pdf-storage.js';
 import { generateVendorCertificatePdf, type VendorCertificateData } from '../vendor-report-generator.js';
+import { validateGSTIN, validatePAN } from '../compliance-validator.js';
+import { sendEmail } from '../email-service.js';
+import {
+  findVendorByOnboardingToken,
+  appendTokenHistory,
+  resolveOnboardingType,
+  isPlaceholderVendorEmail,
+} from '../vendor-onboarding.js';
+import { parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
+
+const SUPPLIER_EMAIL_REGEX = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
+function isValidSupplierEmail(value: string): boolean {
+  return value.length <= 254 && SUPPLIER_EMAIL_REGEX.test(value) && !isPlaceholderVendorEmail(value);
+}
+
+function emailInUse(db: Database.Database, email: string, vendorId: string): boolean {
+  const anotherVendor = db.prepare('SELECT id FROM vendors WHERE LOWER(email) = LOWER(?) AND id != ?')
+    .get(email, vendorId);
+  const platformUser = db.prepare('SELECT id FROM platform_users WHERE LOWER(email) = LOWER(?) AND id != ?')
+    .get(email, `usr_${vendorId}`);
+  return Boolean(anotherVendor || platformUser);
+}
 
 export function createVendorPortalRouter(db: Database.Database, getPresenceCheck?: (auctionId: string, vendorId: string) => boolean): Router {
   const router = Router();
@@ -25,19 +48,12 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         return res.status(400).json({ error: 'Onboarding invitation token is required.' });
       }
 
-      // Check vendors table by onboarding_token OR token_history
-      let vendor = db
-        .prepare("SELECT * FROM vendors WHERE onboarding_token = ? OR instr(COALESCE(token_history, ''), ?) > 0")
-        .get(token, token) as any;
+      const { vendor, expired } = findVendorByOnboardingToken(db, token);
 
-      // Fallback: check auction_invites table
-      if (!vendor) {
-        const invite = db
-          .prepare('SELECT vendor_id, expires_at FROM auction_invites WHERE token = ? AND is_revoked = 0')
-          .get(token) as any;
-        if (invite && invite.vendor_id) {
-          vendor = db.prepare('SELECT * FROM vendors WHERE id = ?').get(invite.vendor_id) as any;
-        }
+      if (expired) {
+        return res.status(403).json({
+          error: 'This onboarding invitation link has expired. Please request a fresh invite from the operations desk.',
+        });
       }
 
       if (!vendor) {
@@ -46,8 +62,14 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         });
       }
 
-      // Check if vendor already completed onboarding
-      if (vendor.status === 'approved' || vendor.status === 'pending_approval') {
+      if ((vendor.status === 'blacklisted' || vendor.approval_revoked)) {
+        return res.status(403).json({
+          error: 'This supplier account has been suspended. Please contact NexTrade compliance.',
+        });
+      }
+
+      // Track B fix: approved vendors WITHOUT password_hash still need to complete PIN setup
+      if (vendor.status === 'pending_approval' || Boolean(vendor.password_hash)) {
         return res.json({
           valid: true,
           alreadyRegistered: true,
@@ -61,11 +83,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         });
       }
 
-      // Determine onboarding type: if all details (gstin, pan) are present, it is pin_only; else full KYC
-      const hasFullDetails = Boolean(
-        vendor.gstin && vendor.pan && vendor.contact_person && vendor.contact_person !== 'Representative'
-      );
-      const onboardingType = vendor.onboarding_type || (hasFullDetails ? 'pin_only' : 'full');
+      const onboardingType = resolveOnboardingType(vendor);
 
       res.json({
         valid: true,
@@ -74,6 +92,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
           id: vendor.id,
           companyName: vendor.company_name || '',
           email: vendor.email,
+          requiresEmailVerification: isPlaceholderVendorEmail(vendor.email),
           contactPerson: vendor.contact_person === 'Representative' ? '' : vendor.contact_person || '',
           phone: vendor.phone === 'N/A' || vendor.phone === '9999999999' ? '' : vendor.phone || '',
           gstin: vendor.gstin || '',
@@ -88,10 +107,65 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
     }
   });
 
+  // 0a-1. Verify the real email of suppliers originally created with a placeholder.
+  // This is intentionally unavailable for changing an already registered email.
+  router.post('/send-email-verification', async (req, res) => {
+    try {
+      const token = String(req.body?.token || '').trim();
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const { vendor, expired } = findVendorByOnboardingToken(db, token);
+      if (!vendor || expired || (vendor.status === 'blacklisted' || vendor.approval_revoked) || vendor.status === 'pending_approval' || vendor.password_hash) {
+        return res.status(403).json({ error: 'A valid, incomplete supplier invitation is required.' });
+      }
+      if (!isPlaceholderVendorEmail(vendor.email)) {
+        return res.status(400).json({ error: 'This supplier already has a registered email address.' });
+      }
+      if (!isValidSupplierEmail(email)) return res.status(400).json({ error: 'Enter a valid corporate email address.' });
+      if (!(process.env.SMTP_USER && process.env.SMTP_PASS) && !process.env.RESEND_API_KEY) {
+        return res.status(503).json({ error: 'Email verification requires a configured SMTP or Resend mail provider. Ask the administrator to check .env.' });
+      }
+      if (emailInUse(db, email, vendor.id)) return res.status(409).json({ error: 'This email belongs to another account.' });
+
+      const now = Date.now();
+      const existing = db.prepare('SELECT * FROM vendor_email_verifications WHERE vendor_id = ?').get(vendor.id) as any;
+      if (existing && now - Date.parse(existing.created_at) < 60_000) {
+        return res.status(429).json({ error: 'Please wait 60 seconds before requesting another code.' });
+      }
+      const windowStarted = existing && now - Date.parse(existing.window_started_at) < 86400_000
+        ? existing.window_started_at : new Date(now).toISOString();
+      const count = windowStarted === existing?.window_started_at ? existing.send_count + 1 : 1;
+      if (count > 10) return res.status(429).json({ error: 'Too many email codes requested today. Try again tomorrow.' });
+
+      const code = String(randomInt(100000, 1000000));
+      const salt = randomBytes(16).toString('hex');
+      const hash = createHash('sha256').update(`${salt}:${code}`).digest('hex');
+      const result = await sendEmail({
+        to: email,
+        subject: 'Verify your NexTrade supplier email',
+        html: `<p>Your NexTrade supplier registration code is <strong style="font-size:22px">${code}</strong>.</p><p>This code expires in 10 minutes. Do not share it with anyone.</p>`,
+      });
+      if (!result.success) return res.status(503).json({ error: 'Verification email could not be delivered. Check the email address or contact your administrator.' });
+
+      // Only store a code after the mail provider confirms acceptance.
+      db.prepare(`INSERT INTO vendor_email_verifications (
+          vendor_id, email, code_hash, salt, expires_at, created_at, window_started_at, send_count, attempts_remaining
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 5)
+        ON CONFLICT(vendor_id) DO UPDATE SET
+          email=excluded.email, code_hash=excluded.code_hash, salt=excluded.salt,
+          expires_at=excluded.expires_at, created_at=excluded.created_at,
+          window_started_at=excluded.window_started_at, send_count=excluded.send_count,
+          attempts_remaining=5
+      `).run(vendor.id, email, hash, salt, new Date(now + 600_000).toISOString(), new Date(now).toISOString(), windowStarted, count);
+      return res.json({ success: true, message: 'Verification code sent to your email. It expires in 10 minutes.' });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Unable to send verification code.' });
+    }
+  });
+
   // 0b. Complete Onboarding / PIN Setup
   router.post('/complete-onboarding', (req, res) => {
     try {
-      const { token, company_name, contact_person, phone, gstin, pan, address, pin } = req.body;
+      const { token, company_name, contact_person, phone, gstin, pan, address, pin, email, email_verification_code } = req.body;
       if (!token || !pin) {
         return res.status(400).json({ error: 'Token and 6-digit access PIN are required.' });
       }
@@ -100,39 +174,32 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         return res.status(400).json({ error: 'Access PIN must be at least 6 characters / digits.' });
       }
 
-      // Find vendor
-      let vendor = db
-        .prepare("SELECT * FROM vendors WHERE onboarding_token = ? OR instr(COALESCE(token_history, ''), ?) > 0")
-        .get(String(token).trim(), String(token).trim()) as any;
-      if (!vendor) {
-        const invite = db
-          .prepare('SELECT vendor_id FROM auction_invites WHERE token = ? AND is_revoked = 0')
-          .get(String(token).trim()) as any;
-        if (invite && invite.vendor_id) {
-          vendor = db.prepare('SELECT * FROM vendors WHERE id = ?').get(invite.vendor_id) as any;
-        }
+      const tokenStr = String(token).trim();
+      const { vendor, expired } = findVendorByOnboardingToken(db, tokenStr);
+
+      if (expired) {
+        return res.status(403).json({ error: 'This onboarding link has expired. Please request a fresh invite from the operations desk.' });
       }
 
       if (!vendor) {
         return res.status(404).json({ error: 'Invalid or expired onboarding token.' });
       }
 
-      if (vendor.status === 'approved' || vendor.status === 'pending_approval') {
+      if ((vendor.status === 'blacklisted' || vendor.approval_revoked)) {
+        return res.status(403).json({
+          error: 'This supplier account has been suspended. Please contact NexTrade compliance.',
+        });
+      }
+
+      // Only block if KYC is already under review OR already approved WITH a configured PIN
+      if (vendor.status === 'pending_approval' || Boolean(vendor.password_hash)) {
         return res.status(400).json({
           error: `This supplier account is already ${vendor.status === 'approved' ? 'approved' : 'pending review'}. Please log in.`,
         });
       }
 
-      const existingHistory = vendor.token_history || '';
-      const tokenStr = String(token).trim();
-      const updatedHistory = existingHistory
-        ? (existingHistory.includes(tokenStr) ? existingHistory : `${existingHistory},${tokenStr}`)
-        : tokenStr;
-
-      const hasFullDetails = Boolean(
-        vendor.gstin && vendor.pan && vendor.contact_person && vendor.contact_person !== 'Representative'
-      );
-      const onboardingType = vendor.onboarding_type || (hasFullDetails ? 'pin_only' : 'full');
+      const updatedHistory = appendTokenHistory(vendor.token_history, tokenStr);
+      const onboardingType = resolveOnboardingType(vendor);
       const pinHash = hashPassword(String(pin).trim());
 
       if (onboardingType === 'full') {
@@ -143,36 +210,76 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         const pn = (pan || vendor.pan || '').trim().toUpperCase();
         const addr = (address || vendor.address || '').trim();
 
-        if (!compName || !contact || !ph || !gst || !pn) {
+        if (!compName || !contact || contact === 'Representative' || !ph || ph === 'N/A' || !gst || !pn) {
           return res.status(400).json({
             error: 'All fields (Legal Company Name, Contact Person, Phone, GSTIN, PAN) are required for KYC onboarding.',
           });
         }
 
-        if (gst.length !== 15) {
-          return res.status(400).json({ error: 'GSTIN must be exactly 15 characters (e.g., 27AAPFU0939F1ZV).' });
+        const gstCheck = validateGSTIN(gst);
+        if (!gstCheck.isValid) {
+          return res.status(400).json({ error: gstCheck.error || 'Invalid 15-character GSTIN.' });
         }
 
-        if (pn.length !== 10) {
-          return res.status(400).json({ error: 'PAN must be exactly 10 characters (e.g., AAPFU0939F).' });
+        const panCheck = validatePAN(pn);
+        if (!panCheck.isValid) {
+          return res.status(400).json({ error: panCheck.error || 'Invalid 10-character PAN.' });
         }
 
-        // Update vendor details and set to pending_approval for admin verification
-        db.prepare(`
-          UPDATE vendors 
-          SET company_name = ?, contact_person = ?, phone = ?, gstin = ?, pan = ?, address = ?, password_hash = ?, status = 'pending_approval', onboarding_token = NULL, token_history = ?
-          WHERE id = ?
-        `).run(compName, contact, ph, gst, pn, addr, pinHash, updatedHistory, vendor.id);
+        const panInGstin = gst.substring(2, 12);
+        if (panInGstin !== pn) {
+          return res.status(400).json({
+            error: `PAN mismatch: Submitted PAN (${pn}) does not match PAN embedded inside GSTIN (${panInGstin}).`,
+          });
+        }
 
-        // Ensure user in platform_users
+        let verifiedEmail = String(vendor.email || '').trim().toLowerCase();
+        if (isPlaceholderVendorEmail(verifiedEmail)) {
+          const requestedEmail = String(email || '').trim().toLowerCase();
+          const code = String(email_verification_code || '').trim();
+          if (!isValidSupplierEmail(requestedEmail) || !/^\d{6}$/.test(code)) {
+            return res.status(400).json({ error: 'A real email and its 6-digit verification code are required.' });
+          }
+          if (emailInUse(db, requestedEmail, vendor.id)) {
+            return res.status(409).json({ error: 'This email belongs to another account.' });
+          }
+          const verification = db.prepare('SELECT * FROM vendor_email_verifications WHERE vendor_id = ?').get(vendor.id) as any;
+          if (!verification || verification.email !== requestedEmail ||
+              Date.parse(verification.expires_at) <= Date.now() || verification.attempts_remaining <= 0) {
+            return res.status(403).json({ error: 'Email code expired or unavailable. Request a new code.' });
+          }
+          const suppliedHash = createHash('sha256').update(`${verification.salt}:${code}`).digest();
+          const storedHash = Buffer.from(verification.code_hash, 'hex');
+          if (storedHash.length !== suppliedHash.length || !timingSafeEqual(storedHash, suppliedHash)) {
+            db.prepare('UPDATE vendor_email_verifications SET attempts_remaining = attempts_remaining - 1 WHERE vendor_id = ?').run(vendor.id);
+            return res.status(403).json({ error: 'Incorrect email verification code.' });
+          }
+          verifiedEmail = requestedEmail;
+        }
+
+        if (emailInUse(db, verifiedEmail, vendor.id)) {
+          return res.status(409).json({ error: 'This email belongs to another account.' });
+        }
+
+        // Atomic registration: a user record failure must never leave a vendor
+        // marked registered without a usable login or with their code consumed.
         const uId = `usr_${vendor.id}`;
-        try {
+        db.transaction(() => {
+          db.prepare(`
+            UPDATE vendors
+            SET company_name = ?, contact_person = ?, phone = ?, gstin = ?, pan = ?, address = ?, email = ?,
+                password_hash = ?, status = 'pending_approval', onboarding_token = NULL,
+                onboarding_token_expires_at = NULL, token_history = ?
+            WHERE id = ?
+          `).run(compName, contact, ph, gst, pn, addr, verifiedEmail, pinHash, updatedHistory, vendor.id);
           db.prepare(`
             INSERT INTO platform_users (id, email, password_hash, role, organization_id, full_name)
             VALUES (?, ?, ?, 'vendor', NULL, ?)
-            ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash, full_name = excluded.full_name
-          `).run(uId, vendor.email.toLowerCase().trim(), pinHash, compName);
-        } catch (_) {}
+            ON CONFLICT(id) DO UPDATE SET email = excluded.email,
+              password_hash = excluded.password_hash, full_name = excluded.full_name, status = 'active'
+          `).run(uId, verifiedEmail, pinHash, compName);
+          db.prepare('DELETE FROM vendor_email_verifications WHERE vendor_id = ?').run(vendor.id);
+        })();
 
         return res.json({
           success: true,
@@ -182,26 +289,28 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         });
       } else {
         // PIN Setup Only -> Direct Activation
-        db.prepare(`
-          UPDATE vendors 
-          SET password_hash = ?, status = 'approved', onboarding_token = NULL, token_history = ?
-          WHERE id = ?
-        `).run(pinHash, updatedHistory, vendor.id);
-
+        if (emailInUse(db, String(vendor.email).toLowerCase(), vendor.id)) {
+          return res.status(409).json({ error: 'This email belongs to another account.' });
+        }
         const uId = `usr_${vendor.id}`;
-        try {
+        db.transaction(() => {
+          db.prepare(`UPDATE vendors
+            SET password_hash = ?, status = 'approved', onboarding_token = NULL,
+                onboarding_token_expires_at = NULL, token_history = ? WHERE id = ?
+          `).run(pinHash, updatedHistory, vendor.id);
           db.prepare(`
             INSERT INTO platform_users (id, email, password_hash, role, organization_id, full_name)
             VALUES (?, ?, ?, 'vendor', NULL, ?)
-            ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash
-          `).run(uId, vendor.email.toLowerCase().trim(), pinHash, vendor.company_name);
-        } catch (_) {}
+            ON CONFLICT(id) DO UPDATE SET email = excluded.email,
+              password_hash = excluded.password_hash, full_name = excluded.full_name, status = 'active'
+          `).run(uId, String(vendor.email).toLowerCase(), pinHash, vendor.company_name);
+        })();
 
         // Auto-login session
         const sessionId = createSession(db, uId, 'vendor', vendor.id, 30);
         res.setHeader(
           'Set-Cookie',
-          `nta_vendor_session=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 3600}`
+          sessionCookie('nta_vendor_session', sessionId, 30)
         );
 
         return res.json({
@@ -232,6 +341,14 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         JOIN auctions a ON i.auction_id = a.id
         LEFT JOIN organizations o ON a.customer_org_id = o.id
         WHERE i.vendor_id = ? AND i.is_revoked = 0
+          AND (datetime(i.expires_at) > datetime('now') OR a.status IN ('ended','cancelled'))
+          AND i.id = (
+            SELECT i2.id FROM auction_invites i2
+            WHERE i2.auction_id = i.auction_id AND i2.vendor_id = i.vendor_id
+              AND i2.is_revoked = 0
+              AND (datetime(i2.expires_at) > datetime('now') OR a.status IN ('ended','cancelled'))
+            ORDER BY datetime(i2.expires_at) DESC, i2.created_at DESC LIMIT 1
+          )
         ORDER BY a.scheduled_start DESC
       `).all(vendorId) as any[];
 
@@ -244,7 +361,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
           WHERE auction_id = ?
         `).all(inv.auction_id) as any[];
 
-        const myL1Wins = lots.filter((l) => l.current_l1_vendor_id === vendorId).length;
+        const myL1Wins = inv.status === 'cancelled' ? 0 : lots.filter((l) => l.current_l1_vendor_id === vendorId).length;
         const totalLots = lots.length;
 
         // Check if anyone from this company is currently inside the room
@@ -286,30 +403,21 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
     try {
       const auctionId = req.params.auctionId;
 
-      // Allow either vendor session OR token in query
-      let vendorId: string | null = null;
-      let vendor: any = null;
-
-      const token = req.query.key as string;
-      if (token) {
-        const invite = db.prepare('SELECT vendor_id FROM auction_invites WHERE token = ? AND auction_id = ?').get(token, auctionId) as any;
-        if (invite) vendorId = invite.vendor_id;
-      }
-
-      if (!vendorId) {
-        const vendorAuth = getAuthenticatedVendor(req);
-        if (vendorAuth) {
-          vendorId = vendorAuth.id;
-          vendor = vendorAuth;
-        }
-      }
-
-      if (!vendorId) {
-        return res.status(401).json({ error: 'Unauthorized: Vendor authentication or access token required.' });
-      }
-
+      // Certificates are private documents, not bearer-link resources. An existing
+      // authorized supplier session is sufficient; URL tokens cannot change identity.
+      const vendor = getAuthenticatedVendor(req);
       if (!vendor) {
-        vendor = db.prepare('SELECT * FROM vendors WHERE id = ?').get(vendorId) as any;
+        return res.status(401).json({ error: 'Sign in to your supplier account to download this certificate.' });
+      }
+      const vendorId: string = vendor.id;
+      const invitation = db.prepare(`SELECT id FROM auction_invites
+        WHERE auction_id = ? AND vendor_id = ? AND role = 'vendor' AND is_revoked = 0 LIMIT 1`)
+        .get(auctionId, vendorId);
+      if (!invitation) {
+        return res.status(403).json({ error: 'Your company is not authorized for this auction.' });
+      }
+      if (!vendor || (vendor.status === 'blacklisted' || vendor.approval_revoked)) {
+        return res.status(403).json({ error: 'Supplier account is not eligible to download certificates.' });
       }
 
       const auction = db.prepare(`
@@ -321,6 +429,33 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
 
       if (!auction) {
         return res.status(404).json({ error: 'Tender record not found.' });
+      }
+
+      const currentEnd = parseUtcTimestamp(auction.current_end);
+      if ((auction.status === 'live' || auction.status === 'extended') && currentEnd && currentEnd <= new Date()) {
+        closeExpiredAuction(db, auction.id);
+        auction.status = 'ended';
+      }
+
+      if (auction.status === 'cancelled') {
+        // A cancellation is not an award. Provide a factual notice, not a winner certificate.
+        const PDFDocument = (await import('pdfkit')).default;
+        const pdf = new PDFDocument({ size: 'A4', margin: 55 });
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="Cancellation_${auction.id}.pdf"`);
+        pdf.pipe(res);
+        pdf.fontSize(19).text('NEXTRADE AUCTIONS - CANCELLATION NOTICE');
+        pdf.moveDown().fontSize(11).text(`Auction: ${auction.id}`);
+        pdf.text(`Tender: ${auction.title}`);
+        pdf.text(`Supplier: ${vendor.company_name}`);
+        pdf.text(`Buyer: ${auction.customer_org_name || 'Enterprise Client'}`);
+        pdf.moveDown().text('This auction was cancelled. No winning supplier or purchase order is implied by any recorded bids.');
+        pdf.moveDown().fontSize(9).text(`Generated: ${new Date().toISOString()}`);
+        pdf.end();
+        return;
+      }
+      if (auction.status !== 'ended') {
+        return res.status(400).json({ error: 'Outcome certificate is only available after the auction has concluded.' });
       }
 
       // Fetch lots and determine my wins and last bids
@@ -338,16 +473,18 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
           productName: l.product_name,
           quantity: l.quantity,
           uom: l.uom,
-          winningL1Bid: l.current_lowest_bid || null,
+          // A supplier may see its own current L1 offer, not a rival's confidential price.
+          winningL1Bid: l.current_l1_vendor_id === vendorId ? (l.current_lowest_bid ?? null) : null,
+          hasBids: l.current_lowest_bid !== null,
           isMyWin: l.current_l1_vendor_id === vendorId,
-          myLastBid: myLastBidRow?.amount || null,
+          myLastBid: myLastBidRow?.amount ?? null,
           status: l.status,
         };
       });
 
       // Fetch all bids placed by this vendor in this auction
       const myBidsHistory = db.prepare(`
-        SELECT b.amount, b.created_at as timestamp, l.lot_number, l.product_name
+        SELECT b.amount, b.created_at as timestamp, l.lot_number as lotNumber, l.product_name as productName
         FROM bids b
         JOIN lots l ON b.lot_id = l.id
         WHERE l.auction_id = ? AND b.vendor_id = ?
@@ -369,8 +506,9 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         myBidsHistory,
       };
 
-      const filename = `Supplier_Certificate_${auction.id}_${vendor.id}.pdf`;
-      const outputPath = path.resolve('data/reports', filename);
+      const fileSafe = (value: string) => String(value).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0,100);
+      const filename = `Supplier_Certificate_${fileSafe(auction.id)}_${fileSafe(vendor.id)}.pdf`;
+      const outputPath = scopedReportPath('data/reports', filename, auction.id, vendor.id);
 
       await generateVendorCertificatePdf(certificateData, outputPath);
 

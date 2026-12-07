@@ -1,29 +1,173 @@
 import { Router } from 'express';
 import Database from 'better-sqlite3';
+import { generateMagicToken } from '../magic-link.js';
+import { sendCustomerActivationEmail } from '../email-service.js';
+import { upsertAndLinkVendor, dispatchVendorOnboardingEmails } from '../vendor-onboarding.js';
 
 export function createAdminCompaniesRouter(db: Database.Database): Router {
   const router = Router();
 
-  // List all corporate client companies
+  const buildCustomerSetupUrl = (token: string) => {
+    const baseUrl = (process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
+    return `${baseUrl}/customer/setup-password?token=${token}`;
+  };
+
+  // List all corporate client companies with account activation status
   router.get('/companies', (_req, res) => {
-    const companies = db.prepare('SELECT * FROM organizations ORDER BY name ASC').all();
+    const companies = db
+      .prepare(`
+        SELECT o.*,
+          CASE WHEN EXISTS (
+            SELECT 1 FROM platform_users u
+            WHERE u.organization_id = o.id
+              AND u.role = 'customer'
+              AND u.password_hash != ''
+              AND u.status = 'active'
+          ) THEN 'active' ELSE 'pending_activation' END AS account_status
+        FROM organizations o
+        ORDER BY o.name ASC
+      `)
+      .all();
     res.json(companies);
   });
 
-  // Create a new corporate client company
-  router.post('/companies', (req, res) => {
+  // Create a new corporate client company & dispatch self-activation email
+  router.post('/companies', async (req, res) => {
     const { name, gstin, email, phone, shortCode } = req.body;
     if (!name || !email) return res.status(400).json({ error: 'Name and email are required.' });
 
-    const id = `org_${(shortCode || name).toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 8)}`;
+    const cleanName = String(name).trim();
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanGstin = gstin ? String(gstin).trim().toUpperCase() : null;
+    const cleanPhone = phone ? String(phone).trim() : null;
+
+    const existingUser = db
+      .prepare('SELECT id, role FROM platform_users WHERE LOWER(email) = LOWER(?)')
+      .get(cleanEmail) as any;
+    if (existingUser) {
+      return res.status(400).json({ error: `A user account with email ${cleanEmail} already exists.` });
+    }
+
+    const existingOrgEmail = db
+      .prepare('SELECT id FROM organizations WHERE LOWER(email) = LOWER(?)')
+      .get(cleanEmail) as any;
+    if (existingOrgEmail) {
+      return res.status(400).json({ error: `A corporate client with email ${cleanEmail} is already registered.` });
+    }
+
+    const slug = (shortCode || cleanName).toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 8) || 'corp';
+    let id = `org_${slug}`;
+    if (db.prepare('SELECT id FROM organizations WHERE id = ?').get(id)) {
+      id = `org_${slug.substring(0, 6)}_${Date.now().toString(36).slice(-4)}`;
+    }
+
+    const setupToken = `ctok_${generateMagicToken()}`;
+    const setupExpiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+
     try {
       db.prepare(`
-        INSERT INTO organizations (id, name, gstin, email, phone)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(id, name, gstin || null, email, phone || null);
-      res.json({ success: true, company: { id, name } });
+        INSERT INTO organizations (id, name, gstin, email, phone, setup_token, setup_token_expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(id, cleanName, cleanGstin, cleanEmail, cleanPhone, setupToken, setupExpiresAt);
+
+      const setupUrl = buildCustomerSetupUrl(setupToken);
+      const emailResult = await sendCustomerActivationEmail(cleanEmail, cleanName, cleanName, setupUrl, false);
+
+      res.json({
+        success: true,
+        company: {
+          id,
+          name: cleanName,
+          email: cleanEmail,
+          gstin: cleanGstin,
+          phone: cleanPhone,
+          setup_token: setupToken,
+          setup_token_expires_at: setupExpiresAt,
+          account_status: 'pending_activation',
+        },
+        setupUrl,
+        emailSent: emailResult.success,
+        emailError: emailResult.error || null,
+      });
     } catch (err: any) {
       res.status(400).json({ error: err.message });
+    }
+  });
+
+  // Admin copy action must rotate an expired token WITHOUT silently emailing
+  // the buyer. The existing Resend Invite action remains separate and unchanged.
+  router.post('/companies/:id/activation-link', (req, res) => {
+    try {
+      const company = db.prepare('SELECT * FROM organizations WHERE id = ?').get(req.params.id) as any;
+      if (!company) return res.status(404).json({error:'Corporate client organization not found.'});
+      const activated = db.prepare(`SELECT id FROM platform_users
+        WHERE organization_id = ? AND role = 'customer' AND password_hash != '' AND status = 'active' LIMIT 1`)
+        .get(company.id);
+      if (activated) return res.status(409).json({error:'The corporate buyer account is already activated. No setup link is needed.'});
+      let token = company.setup_token as string | null;
+      let expiry = company.setup_token_expires_at as string | null;
+      if (!token || !expiry || Date.parse(expiry) <= Date.now()) {
+        token = `ctok_${generateMagicToken()}`;
+        expiry = new Date(Date.now() + 14*86400000).toISOString();
+        db.prepare('UPDATE organizations SET setup_token = ?, setup_token_expires_at = ? WHERE id = ?')
+          .run(token, expiry, company.id);
+      }
+      return res.json({success:true, setupUrl:buildCustomerSetupUrl(token), setup_token_expires_at:expiry});
+    } catch (err:any) {
+      return res.status(500).json({error:err.message || 'Unable to retrieve activation link.'});
+    }
+  });
+
+  // Resend / generate activation invite link for a corporate buyer company
+  router.post('/companies/:id/resend-invite', async (req, res) => {
+    try {
+      const company = db.prepare('SELECT * FROM organizations WHERE id = ?').get(req.params.id) as any;
+      if (!company) {
+        return res.status(404).json({ error: 'Corporate client organization not found.' });
+      }
+
+      const activeUser = db
+        .prepare(
+          "SELECT id FROM platform_users WHERE organization_id = ? AND role = 'customer' AND password_hash != '' AND status = 'active'"
+        )
+        .get(company.id) as any;
+      if (activeUser && !req.body?.force) {
+        return res.status(400).json({ error: 'This corporate buyer account is already activated.' });
+      }
+
+      let setupToken = company.setup_token as string | null;
+      let setupExpiresAt = company.setup_token_expires_at as string | null;
+      const isExpired = setupExpiresAt ? new Date() > new Date(setupExpiresAt) : true;
+
+      if (!setupToken || isExpired || req.body?.rotate) {
+        setupToken = `ctok_${generateMagicToken()}`;
+        setupExpiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+        db.prepare('UPDATE organizations SET setup_token = ?, setup_token_expires_at = ? WHERE id = ?').run(
+          setupToken,
+          setupExpiresAt,
+          company.id
+        );
+      }
+
+      const setupUrl = buildCustomerSetupUrl(setupToken);
+      const emailResult = await sendCustomerActivationEmail(
+        company.email,
+        company.name,
+        company.name,
+        setupUrl,
+        false
+      );
+
+      res.json({
+        success: true,
+        setup_token: setupToken,
+        setup_token_expires_at: setupExpiresAt,
+        setupUrl,
+        emailSent: emailResult.success,
+        emailError: emailResult.error || null,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to resend activation email.' });
     }
   });
 
@@ -36,54 +180,80 @@ export function createAdminCompaniesRouter(db: Database.Database): Router {
       WHERE cv.company_id = ?
       ORDER BY v.company_name ASC
     `).all(req.params.id);
-    res.json(vendors);
+    res.json((vendors as any[]).map(({password_hash, onboarding_token, token_history, ...safe}) => safe));
   });
 
-  // Add/associate a vendor into a company's specific vendor pool
-  router.post('/companies/:id/vendors', (req, res) => {
+  // Add/associate a vendor into a company's specific vendor pool (unified onboarding pipeline)
+  router.post('/companies/:id/vendors', async (req, res) => {
     const companyId = req.params.id;
+    const company = db.prepare('SELECT id FROM organizations WHERE id = ?').get(companyId) as any;
+    if (!company) {
+      return res.status(404).json({ error: 'Corporate client organization not found.' });
+    }
 
     // Direct linking by existing vendor ID
     if (req.body.vendorId) {
       try {
-        db.prepare(`
-          INSERT OR IGNORE INTO company_vendors (company_id, vendor_id)
-          VALUES (?, ?)
-        `).run(companyId, req.body.vendorId);
-        return res.json({ success: true, vendorId: req.body.vendorId });
+        const existingVendor = db.prepare('SELECT * FROM vendors WHERE id = ?').get(req.body.vendorId) as any;
+        if (!existingVendor) {
+          return res.status(404).json({ error: 'Vendor not found.' });
+        }
+
+        const result = db.transaction(() =>
+          upsertAndLinkVendor(db, {
+            vendorId: existingVendor.id,
+            companyId,
+            email: existingVendor.email,
+            company_name: existingVendor.company_name,
+          })
+        )();
+
+        if (result.pendingInvite) {
+          await dispatchVendorOnboardingEmails([result.pendingInvite]);
+        }
+
+        return res.json({
+          success: true,
+          vendorId: result.vendor.id,
+          status: result.vendor.status,
+          inviteDispatched: Boolean(result.pendingInvite),
+        });
       } catch (err: any) {
         return res.status(400).json({ error: err.message });
       }
     }
 
-    const { company_name, contact_person, email, phone, gstin, pan } = req.body;
+    const { company_name, contact_person, email, phone, gstin, pan, address } = req.body;
 
     if (!email || !company_name) {
       return res.status(400).json({ error: 'Company name and email are required.' });
     }
 
-    const transaction = db.transaction(() => {
-      let vendor = db.prepare('SELECT id FROM vendors WHERE email = ?').get(email) as any;
-      if (!vendor) {
-        const vId = `vnd_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-        db.prepare(`
-          INSERT INTO vendors (id, company_name, contact_person, email, phone, gstin, pan, status)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'approved')
-        `).run(vId, company_name, contact_person || 'Representative', email, phone || '9999999999', gstin || null, pan || null);
-        vendor = { id: vId };
+    try {
+      const result = db.transaction(() =>
+        upsertAndLinkVendor(db, {
+          companyId,
+          company_name,
+          contact_person,
+          email,
+          phone,
+          gstin,
+          pan,
+          address,
+        })
+      )();
+
+      if (result.pendingInvite) {
+        await dispatchVendorOnboardingEmails([result.pendingInvite]);
       }
 
-      db.prepare(`
-        INSERT OR IGNORE INTO company_vendors (company_id, vendor_id)
-        VALUES (?, ?)
-      `).run(companyId, vendor.id);
-
-      return vendor.id;
-    });
-
-    try {
-      const vendorId = transaction();
-      res.json({ success: true, vendorId });
+      res.json({
+        success: true,
+        vendorId: result.vendor.id,
+        status: result.vendor.status,
+        onboardingType: result.pendingInvite?.onboardingType,
+        inviteDispatched: Boolean(result.pendingInvite),
+      });
     } catch (err: any) {
       res.status(400).json({ error: err.message });
     }

@@ -5,10 +5,8 @@ node_modules/
 
 # Environment variables & secrets
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
 
 # Database & SQLite files
 *.db
@@ -28,6 +26,8 @@ out/
 # Persistent storage & generated PDF reports
 storage/reports/*.pdf
 !storage/reports/.gitkeep
+data/reports/*.pdf
+reports/
 
 # Logs
 npm-debug.log*
@@ -36,7 +36,30 @@ yarn-error.log*
 logs/
 *.log
 
+# Release archives, QA artifacts & audit reports
+*.zip
+SHA256SUMS.json
+NexTrade-QA/
+qa-results/
+browser-failures/
+browsers/
+AUDIT_REPORT.md
+CODEX_*.md
+CONTINUATION_HARDENING_QA.md
+EXTENDED_HARDENING_QA.md
+FINAL_QA_REPORT.md
+QA_PROGRESS.md
+NexTrade_Codex_Master_Prompt*.md
+ONBOARDING_FIXES_AND_INSTALL.md
+RELEASE_HARDENING_AND_TESTING.md
+REPORT_FIXES_INSTALL.md
+REPORT_REGRESSION_RESULTS.md
+SECURITY_FIXES_AND_INSTALL.md
+
+# Tests & test outputs
+test/
+tests/
+
 # OS files
 .DS_Store
 Thumbs.db
-
