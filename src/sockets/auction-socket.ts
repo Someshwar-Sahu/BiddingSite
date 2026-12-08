@@ -171,6 +171,7 @@ export function registerAuctionSockets(
         const notif = socket.data?.notificationAuth;
         if (notif && !validateSession(db, notif.sessionId, notif.realm)) {
           leaveNotificationRooms();
+          if (notif.realm === 'customer') socket.emit('customer_session_invalidated');
         }
         const room = socket.data?.roomAuth;
         if (!room || !socket.data?.auctionId) return;
@@ -215,6 +216,7 @@ export function registerAuctionSockets(
             (data.token !== undefined && typeof data.token !== 'string')) {
           return socket.emit('error_message', { code: 'INVALID_ROOM', message: 'A valid auction room ID is required.' });
         }
+        revalidateRealtimeAccess();
         if (socket.data?.auctionId && socket.data.auctionId !== data.auctionId) {
           leaveAuctionParticipation(false);
         }
@@ -249,7 +251,7 @@ export function registerAuctionSockets(
           const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
           const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
 
-          if (custSession && custSession.organizationId) {
+          if (!adminSession && custSession && custSession.organizationId) {
             const auc = db.prepare('SELECT a.*, o.name as org_name FROM auctions a JOIN organizations o ON a.customer_org_id = o.id WHERE a.id = ?').get(data.auctionId) as any;
             if (auc && auc.customer_org_id === custSession.organizationId) {
               // Rejoining the same auction on one socket must not retain a
@@ -321,6 +323,15 @@ export function registerAuctionSockets(
           return socket.emit('error_message', {
             code: 'INVALID_TOKEN',
             message: 'Invalid or unrecognized access link for this auction.',
+          });
+        }
+
+        const authorization = socket.handshake.headers.authorization;
+        if (invite.role === 'customer_observer' && (cookies['nta_customer_session'] ||
+            (authorization?.startsWith('Bearer ') && validateSession(db, authorization.slice(7), 'customer')))) {
+          return socket.emit('error_message', {
+            code: 'ACCESS_DENIED',
+            message: 'This auction is outside your signed-in company. Open an authorized external link in a signed-out context.',
           });
         }
 

@@ -197,10 +197,10 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       })();
       if ('error' in result) return res.status(result.status).json({error: result.error});
       if (io) {
+        emitScopedAuctionStatus(io, db, result.auctionId, result.customerOrgId, result.status);
         if (action === 'end') io.to(`auction:${result.auctionId}`).emit('auction_ended', {auctionId: result.auctionId, reason});
         if (action === 'cancel') io.to(`auction:${result.auctionId}`).emit('auction_cancelled', {auctionId: result.auctionId, reason});
         if (action === 'extend') io.to(`auction:${result.auctionId}`).emit('auction_extended', {newEndTime: result.currentEnd, manual: true});
-        emitScopedAuctionStatus(io, db, result.auctionId, result.customerOrgId, result.status);
       }
       if (result.customerOrgId) createNotification(db, io || null, {
         recipient_role: 'customer', recipient_org_id: result.customerOrgId,

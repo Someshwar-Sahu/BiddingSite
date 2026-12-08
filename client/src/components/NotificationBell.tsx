@@ -8,13 +8,25 @@ interface Props {
 }
 
 export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
-  const { notifications, unreadCount, markAllRead } = useNotifications(realm);
+  const { notifications, unreadCount, markRead } = useNotifications(realm);
   const [isOpen, setIsOpen] = useState(false);
+  const [readError, setReadError] = useState('');
+  const [savingRead, setSavingRead] = useState(false);
+
+  const saveRead = async (id?: string) => {
+    setReadError('');
+    setSavingRead(true);
+    try {
+      const saved = await markRead(id);
+      if (!saved) setReadError('Unable to mark notifications as read. Please try again.');
+      return saved;
+    } finally {
+      setSavingRead(false);
+    }
+  };
 
   const handleNotificationClick = async (notif: NotificationItem) => {
-    try {
-      await fetch(`/api/notifications/${notif.id}/read?realm=${realm}`, { method: 'POST' });
-    } catch (_) {}
+    if (!notif.is_read && !(await saveRead(notif.id))) return;
     setIsOpen(false);
     if (notif.target_url) {
       if (onNavigate) {
@@ -35,7 +47,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
       >
         <span className="text-base select-none">🔔</span>
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full ring-2 ring-slate-900 leading-tight animate-pulse">
+          <span aria-label={`${unreadCount} unread notifications`} className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full ring-2 ring-slate-900 leading-tight animate-pulse">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -50,7 +62,8 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
             {unreadCount > 0 && (
               <button
                 type="button"
-                onClick={markAllRead}
+                disabled={savingRead}
+                onClick={() => void saveRead()}
                 className="text-[11px] text-blue-300 hover:text-white font-semibold hover:underline cursor-pointer"
               >
                 Mark all read
@@ -58,6 +71,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
             )}
           </div>
 
+          {readError && <p role="alert" className="px-3 py-2 text-red-700">{readError}</p>}
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
             {notifications.length === 0 ? (
               <div className="p-6 text-center text-slate-400">
@@ -66,10 +80,12 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
               </div>
             ) : (
               notifications.map((n) => (
-                <div
+                <button
+                  type="button"
                   key={n.id}
+                  disabled={savingRead}
                   onClick={() => handleNotificationClick(n)}
-                  className={`p-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex items-start gap-3 ${
+                  className={`w-full text-left p-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex items-start gap-3 ${
                     n.is_read ? 'opacity-70 bg-white' : 'bg-blue-50/60'
                   }`}
                 >
@@ -83,8 +99,8 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
                     </div>
                     <p className="text-[11px] text-slate-600 leading-relaxed">{n.message}</p>
                   </div>
-                  {!n.is_read && <span className="w-2 h-2 rounded-full bg-blue-600 mt-1.5 flex-shrink-0"></span>}
-                </div>
+                  {!n.is_read && <span aria-label="Unread" className="w-2 h-2 rounded-full bg-blue-600 mt-1.5 flex-shrink-0"></span>}
+                </button>
               ))
             )}
           </div>

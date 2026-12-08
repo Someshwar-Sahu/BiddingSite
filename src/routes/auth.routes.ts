@@ -22,6 +22,16 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       }
     }
   };
+  const replaceCustomerSession = (cookieHeader: string | undefined, userId: string, organizationId: string) => {
+    const previous = parseCookies(cookieHeader)['nta_customer_session'];
+    const sessionId = db.transaction(() => {
+      const next = createSession(db, userId, 'customer', organizationId, 7);
+      if (previous) db.prepare("DELETE FROM user_sessions WHERE session_id = ? AND role = 'customer'").run(previous);
+      return next;
+    })();
+    if (previous) terminateSessionSockets('nta_customer_session', previous);
+    return sessionId;
+  };
   const router = Router();
 
   // Per-identity throttling: important for short supplier PINs. Avoid blanket per-IP
@@ -173,7 +183,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
         });
       }
 
-      if (!user || !verifyPassword(password, user.password_hash)) {
+      if (!user || user.status !== 'active' || !user.organization_id || !verifyPassword(password, user.password_hash)) {
         failed('customer', cleanEmail);
         return res.status(401).json({ error: 'Invalid corporate buyer credentials.' });
       }
@@ -184,7 +194,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       }
 
       // Create corporate session
-      const sessionId = createSession(db, user.id, 'customer', user.organization_id, 7);
+      const sessionId = replaceCustomerSession(req.headers.cookie, user.id, user.organization_id);
 
       res.setHeader(
         'Set-Cookie',
@@ -213,7 +223,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       const cookies = parseCookies(req.headers.cookie);
       const sessionId = cookies['nta_customer_session'];
       if (sessionId) {
-        db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(sessionId);
+        db.prepare("DELETE FROM user_sessions WHERE session_id = ? AND role = 'customer'").run(sessionId);
         terminateSessionSockets('nta_customer_session', sessionId);
       }
       res.setHeader('Set-Cookie', sessionCookie('nta_customer_session', '', 0));
@@ -230,7 +240,8 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
     if (!session || session.role !== 'customer') {
       return res.status(401).json({ authenticated: false });
     }
-    res.json({ authenticated: true, user: session });
+    const { sessionId: _sessionId, ...user } = session;
+    res.json({ authenticated: true, user });
   });
 
   // Helper to resolve ctok_ setup token across pending customer team users and organizations
@@ -411,7 +422,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       });
 
       const activated = activateTx();
-      const sessionId = createSession(db, activated.userId, 'customer', activated.orgId, 7);
+      const sessionId = replaceCustomerSession(req.headers.cookie, activated.userId, activated.orgId);
       res.setHeader(
         'Set-Cookie',
         sessionCookie('nta_customer_session', sessionId, 7, 'Lax')

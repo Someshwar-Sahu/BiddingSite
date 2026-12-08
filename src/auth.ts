@@ -110,6 +110,7 @@ export function validateSession(db: Database.Database, sessionId?: string, expec
         JOIN platform_users u ON s.user_id = u.id
         WHERE s.session_id = ? AND datetime(s.expires_at) > datetime('now') AND u.role = s.role
           AND COALESCE(u.status, 'active') = 'active'
+          AND (s.role <> 'customer' OR (u.status = 'active' AND s.organization_id = u.organization_id))
       `)
       .get(sessionId) as any;
 

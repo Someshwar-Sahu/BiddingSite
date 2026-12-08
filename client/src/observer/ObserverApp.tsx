@@ -120,8 +120,18 @@ export const ObserverApp: React.FC = () => {
     };
 
     fetchRoomState();
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) void fetchRoomState();
+    };
+    const verifyExternalContext = () => {
+      if (token) void fetchRoomState();
+    };
+    window.addEventListener('pageshow', restore);
+    window.addEventListener('focus', verifyExternalContext);
     return () => {
       isMounted = false;
+      window.removeEventListener('pageshow', restore);
+      window.removeEventListener('focus', verifyExternalContext);
     };
   }, [auctionId, token]);
 
@@ -218,8 +228,15 @@ export const ObserverApp: React.FC = () => {
       setClockDisplay('Concluded');
     });
 
-    socket.on('error_message', (err: { message: string }) => {
-      console.warn('Observer socket error:', err);
+    socket.on('error_message', (err: { code?: string; message: string }) => {
+      setErrorMessage(err.message || 'Auction access ended.');
+      setAuction(null);
+      setLots([]);
+      setAuditFeed([]);
+      setIsLoading(false);
+    });
+    socket.on('disconnect', (reason) => {
+      if (reason === 'io server disconnect') window.location.reload();
     });
 
     return () => {

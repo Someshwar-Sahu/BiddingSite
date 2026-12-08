@@ -1,0 +1,54 @@
+# Billing implementation plan · Phase 0 draft
+
+## Data and transaction boundaries
+
+Add versioned migrations for settings/policy, active contact membership, responsibility history, agreements/offers, draft and quote versions, obligations and ledger, finance capabilities/claims, credit reservations, passes/refunds, PIN attempts, terms acceptances and delivery outbox. Use bounded integer paise, immutable snapshots, unique business keys and conditional state transitions inside SQLite write transactions. Keep identities for audit. Commit before mail or PDF work. Checkpoint with a native consistent SQLite backup and restore the prior build with its matching snapshot for rollback. Validate migrations and restore on isolated copies. Existing noncommercial fixtures generate no obligations.
+
+| Flow | Transition and guard |
+| --- | --- |
+| Company agreement | Restricted → current offer → accepted agreement. Counteroffer/supersede/expiry preserve history. Renew the original fee only after an empty revision window. |
+| Quotation | Draft → offered → accepted → cash settled, credit authorized or pass funded. Expired or rejected versions stay historical. Replacement takes effect on explicit reacceptance. |
+| Auction | Separate pre-operational draft → authorized scheduled → live/extended → ended or cancelled. Apply common server gate before scheduling, start and invitations. Billing Hold persists separately from auction status. Missed held starts require explicit reschedule. |
+| Payment | Claimed → pending verification → rejected or verified. Apply only confirmed cash/TDS. Reverse through an auditable compensating entry. |
+| Credit | Reserve during approval, deadline from quote acceptance. Timely pending claims may enter bounded verification grace. Clear capacity and overdue independently. |
+| Pass/refund | One available pass or an eligible refund choice per original funded lineage. Conditional reserve, consume, restore or lock. Refund completes only after verified outgoing payout and PIN. |
+
+## Draft authority and restriction matrix
+
+| Actor or restriction | Access |
+| --- | --- |
+| Active company member | Tenant-scoped views after agreement. Existing company-email account retains team management under current rules. |
+| Assignee | Individual edits, spec acceptance and ordinary operational actions under state gates. Individual finance details awaiting agreed authority. |
+| Active selected contact | Reply to current company fee offer with one response effective. Additional individual claim, refund and pass permissions pending. |
+| Admin | Operational settings, assignment, quote issuance and manual verification. PIN per protected operation. Audit each actor. |
+| Finance link | One scoped accepted quote, minimal documents/status and UTR submission. |
+| Vendor or observer | Procurement access only. Existing role and invitation checks plus operational entitlement. |
+| Before initial agreement | Login, activation, session recovery, terms and negotiation. Block operational preparation and mutations. |
+| Fee suspension | Block new cash/credit commitments. Preserve applicable active commitments and negotiated pass rights. |
+| Capacity exhausted | Block additional credit only. |
+| Overdue | Allow eligible debt settlement, reports, drafts and refunds. Block new payable commitments and new pass redemption. Hold unpaid upcoming events. Preserve funded upcoming and already-live auctions. |
+| Security restriction | Always enforce realm, active membership, role, scope and revocation in addition to commercial rules. |
+
+## Phase gates
+
+0. Owner approves compatibility, decisions, requirements and baseline evidence.
+1. Add migrations, amount primitives, version and ledger constraints. A01.
+2. Assignment and recipient-neutral delivery, plus per-user scope and persistent outbox. A03, A18.
+3. Admin settings, dependent selectors and PIN before contact/bank changes. A10, A17, A21.
+4. Fee negotiation and restricted onboarding with versioned terms before binding acceptance. A02, A04, A05, A20.
+5. Quote and draft lifecycle with shared start/invite enforcement ready before operational linkage. A06, A07, A19.
+6. Claims, manual payments/TDS, reversal, finance links and receipt snapshots. A08–A11.
+7. Credit reservation, grace, overdue and hold integration. A07, A12, A13.
+8. Cancellation, pass and refund transitions. A14–A17.
+9. Remaining dashboards/document export, accessibility and completed legal review. A19–A21.
+10. Freeze and owner-run acceptance. One full pass and at most one targeted repair and second full pass. A22.
+
+Admin Billing groups obligations, claims, agreements, refunds, passes, audit and settings. Add contextual links in clients and auctions. Customer Billing shows agreements, terms, quotations, settlement, passes and restrictions. The finance page is a minimal standalone scoped view. All lists need loading/empty/error handling, pagination where appropriate, keyboard access and useful deep links. Financial dialogs show amounts, company, records, consequences and exact action before confirmation.
+
+## Preliminary corrections
+
+Before Phase 1, deliver the approved Phase 0A checkpoints in PHASE_0A_CORRECTIONS.md. Stop after each checkpoint for owner execution and approval. Full private delivery and remaining billing assignment integration stay in Phase 2. Keep new financial workflows disabled during corrections.
+
+0A.4 keeps the existing timer and adds clear scheduled and live countdown labels, clear terminal display, IST presentation and compatibility with future Billing Hold. 0A.2 registration and 0A.3 tender scheduling await separate approval.
+
+0A.1 is verified and owner-approved. Upon confirmation of the 0A.1 commit, implement 0A.2 only. Reuse the verified manual fixture database with a pre-start SQLite backup, keep registration and matching Admin review separate from account activation, and pause after focused automated and manual verification. 0A.3 remains separately gated.

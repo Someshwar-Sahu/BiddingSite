@@ -124,7 +124,10 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     const cookies = parseCookies(req.headers.cookie);
 
     // 1. Direct Access for Authenticated Corporate Buyer (Owner)
-    const custSession = validateSession(db, cookies['nta_customer_session']);
+    const customerCredential = cookies['nta_customer_session'] ||
+      (req.headers.authorization?.startsWith('Bearer ')
+        ? validateSession(db, req.headers.authorization.slice(7), 'customer')?.sessionId : undefined);
+    const custSession = validateSession(db, customerCredential, 'customer');
     if (custSession && custSession.role === 'customer' && custSession.organizationId) {
       const auction = db.prepare('SELECT customer_org_id FROM auctions WHERE id = ?').get(req.params.id) as any;
       if (auction && auction.customer_org_id === custSession.organizationId) {
@@ -140,14 +143,14 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
     // 3. Fallback for External Tokenized Spectator Links (?key=token_...)
     const token = req.query.key as string;
-    if (token) {
+    if (typeof token === 'string' && token && !customerCredential) {
       try {
         const invite = db
           .prepare('SELECT role, is_revoked, expires_at FROM auction_invites WHERE token = ? AND auction_id = ?')
           .get(token, req.params.id) as any;
         const expiresAt = invite?.expires_at ? parseUtcTimestamp(invite.expires_at).getTime() : NaN;
         const isExpired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
-        if (invite && (invite.role === 'customer_observer' || invite.role === 'spectator') && !invite.is_revoked && !isExpired) {
+        if (invite && invite.role === 'customer_observer' && !invite.is_revoked && !isExpired) {
           return sendObserverBundle(req, res);
         }
       } catch (e) {
@@ -374,7 +377,9 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   ): { viewerRole: 'admin' | 'observer' | 'vendor' | null; viewerVendorId?: string } => {
     const cookies = parseCookies(req.headers.cookie);
     const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
-    const customerSession = validateSession(db, cookies['nta_customer_session'], 'customer');
+    const customerCookie = cookies['nta_customer_session'];
+    const customerSession = validateSession(db, customerCookie ||
+      (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined), 'customer');
     const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
     const keyToken = String(req.query.key || '').trim();
 
@@ -404,7 +409,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       const expiresAt = invite?.expires_at ? parseUtcTimestamp(invite.expires_at).getTime() : NaN;
         const isExpired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
       if (invite && !invite.is_revoked && !isExpired) {
-        if (invite.role === 'customer_observer' || invite.role === 'spectator') {
+        if (invite.role === 'customer_observer' && !customerCookie && !customerSession) {
           return { viewerRole: 'observer' };
         }
         if (invite.role === 'vendor' && invite.vendor_id &&

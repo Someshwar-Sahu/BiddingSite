@@ -15,6 +15,10 @@ export function startAuctionTicker(io: SocketIOServer, db: Database.Database): N
       .prepare("SELECT * FROM auctions WHERE status IN ('live', 'extended', 'scheduled')")
       .all() as any[];
 
+    if (activeAuctions.length > 0) {
+      for (const peer of io.sockets.sockets.values()) peer.data.revalidateRealtimeAccess?.();
+    }
+
     for (const auction of activeAuctions) {
       const config: AuctionTimerConfig = {
         scheduledStartTime: parseUtcTimestamp(auction.scheduled_start),

@@ -589,7 +589,7 @@ export const AuctionsManager: React.FC = () => {
                         onClick={() => setActiveInvitesAuction({ id: auc.id, title: auc.title })}
                         className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3.5 py-2 rounded-xl border border-blue-200 transition-colors whitespace-nowrap flex-shrink-0 flex items-center gap-1 shadow-2xs cursor-pointer"
                       >
-                        <span>🔑</span> Magic Links
+                        <span>🔑</span> Magic Links & Sharing
                       </button>
 
                       {isLive && <>
@@ -696,6 +696,9 @@ export const AuctionsManager: React.FC = () => {
           auctionId={activeInvitesAuction.id}
           auctionTitle={activeInvitesAuction.title}
           invites={invites}
+          canIssueObserver={auctions.some(a => a.id === activeInvitesAuction.id &&
+            ['scheduled', 'live', 'extended'].includes(a.status))}
+          onInvitesChanged={loadData}
           onClose={() => setActiveInvitesAuction(null)}
         />
       )}
