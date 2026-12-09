@@ -75,3 +75,6 @@ The 0A.3 conversion boundary now evaluates versioned buyer approval, explicit Ad
 ### 0A.3 checkpoint disposition
 
 Tender approval and schedule conversion, focused UI refinements, and amendment review and history are verified and owner-approved on the final `phase0a3-amendments-7uQdab` stage. Admin Edit Auction currently reuses `client/src/admin/pages/AuctionBuilder.tsx` in edit mode. This is compatible with current operations and accepted for 0A.3. A dedicated or structured edit interface is deferred to Phase 9, with Phase 10 integrated verification. The owner-run 0A.3 Git checkpoint gates application changes for 0A.4.
+
+
+The owner accepted 0A.4 on `phase0a4-schedule-Cd9NZk`, closing the four preliminary compatibility checkpoints. That accepted source and build are the pre-billing baseline. The existing scheduler, approval flow and procurement operation continue unchanged by billing during the foundation phase. The owner-run 0A.4 commit gates Phase 1 application edits.

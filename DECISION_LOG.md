@@ -40,3 +40,11 @@ Owner responses and final approval will be recorded verbatim with the date and a
 
 
 - **9 December 2026, 0A.3 acceptance.** The owner accepted checkpoint closure after the final verified stage `phase0a3-amendments-7uQdab`. The owner authorized 0A.4 after the successful 0A.3 feature-branch commit is reported. The existing Builder edit workflow is accepted for now. Defer a dedicated or appropriately structured Admin Edit Auction interface to Phase 9 and verify it in Phase 10.
+
+
+- **9 December 2026, 0A.4 entry.** Owner confirmed 0A.3 commit `7e8f846`. Apply the previously approved input, IST and countdown corrections. Preserve documented omission defaults for legacy API callers, strict validation of supplied values, and the existing authority for transitions and extensions. No new business rules or billing implementation.
+
+- **10 December 2026, 0A.4 final date input refinement.** Owner requested an unambiguous primary scheduling control after the 15-check automated pass. Scheduling controls must explicitly present the intended date, time and timezone. Apply the same design principle to future applicable billing inputs. Preserve exact hidden precision on unchanged edits and use minute-level precision for actual user changes. Billing remains gated.
+
+
+- **10 December 2026, 0A.4 acceptance.** Owner accepted all automated checkpoints and all eight manual checks, with no observations. All preliminary checkpoints are approved. Phase 1 Billing Foundation is authorized after the owner confirms the 0A.4 feature-branch commit. The dedicated Admin Edit Auction interface remains deferred to Phase 9.

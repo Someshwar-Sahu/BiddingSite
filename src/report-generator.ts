@@ -1,3 +1,4 @@
+import { formatIst } from './ist-time.js';
 import {scopedReportPath, writePdfAtomically} from './pdf-storage.js';
 import PDFDocument from 'pdfkit';
 import Database from 'better-sqlite3';
@@ -60,14 +61,6 @@ export interface AuctionReportDetails {
 
 function money(value: number): string {
   return Number.isFinite(value) ? `INR ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : 'N/A';
-}
-
-function formatIst(date: Date): string {
-  if (!Number.isFinite(date.getTime())) return 'Not available';
-  return `${new Intl.DateTimeFormat('en-IN', {
-    timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', hour12: true,
-  }).format(date)} IST`;
 }
 
 /** Fit to the target CELL without allowing PDFKit to create overflow pages. */

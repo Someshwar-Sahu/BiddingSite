@@ -1,3 +1,7 @@
+import { ProcurementNumberInput } from '../components/ProcurementNumberInput';
+import { procurementNumber, type NumericDraft } from '../types/procurement-numbers';
+import { AuctionCountdown } from '../components/AuctionCountdown';
+import { tenderTimeLabel } from '../types/tender-schedule';
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useVendorAudio } from './useVendorAudio';
@@ -69,7 +73,8 @@ export const VendorBiddingApp: React.FC = () => {
   const [myCompanyName, setMyCompanyName] = useState<string>('');
   const [myVendorId, setMyVendorId] = useState<string>('');
   const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled'>('scheduled');
-  const [clockDisplay, setClockDisplay] = useState<string>('Connecting...');
+  const [clockSeconds, setClockSeconds] = useState<number | null>(null);
+  const [clockStart, setClockStart] = useState<string>();
   const [flashingLotId, setFlashingLotId] = useState<string | null>(null);
   const [extensionNotice, setExtensionNotice] = useState<string | null>(null);
   const [lotSearch, setLotSearch] = useState<string>('');
@@ -82,7 +87,7 @@ export const VendorBiddingApp: React.FC = () => {
   const [crossAuctionAlert, setCrossAuctionAlert] = useState<CrossAuctionAlertNotice | null>(null);
 
   // Stepper input amounts per lot
-  const [bidInputs, setBidInputs] = useState<{ [lotId: string]: number }>({});
+  const [bidInputs, setBidInputs] = useState<{ [lotId: string]: NumericDraft }>({});
   // Self-outbid confirmation warning per lot
   const [selfOutbidConfirmLotId, setSelfOutbidConfirmLotId] = useState<string | null>(null);
   // Toasts
@@ -197,6 +202,8 @@ export const VendorBiddingApp: React.FC = () => {
       setIsPrimaryBidder(false);
     });
 
+    socket.on('disconnect', () => setClockSeconds(null));
+
     socket.on('room_joined', (data: any) => {
       // Auto-redirect corporate observers to dedicated executive spectator room
       if (data.role === 'customer_observer') {
@@ -244,8 +251,9 @@ export const VendorBiddingApp: React.FC = () => {
       }
     });
 
-    socket.on('clock_tick', (data: { formattedTime: string; remainingSeconds: number; status: string }) => {
-      setClockDisplay(data.status === 'cancelled' ? 'Cancelled' : data.status === 'ended' ? 'Concluded' : data.formattedTime);
+    socket.on('clock_tick', (data: { remainingSeconds: number; status: string; scheduledStart?: string }) => {
+      setClockSeconds(data.remainingSeconds);
+      setClockStart(data.scheduledStart);
       if (data.status === 'cancelled' || data.status === 'ended') setIsPrimaryBidder(false);
       if (data.status && data.status !== currentStatusRef.current) {
         currentStatusRef.current = data.status as any;
@@ -291,7 +299,8 @@ export const VendorBiddingApp: React.FC = () => {
 
       // Clamping stepper input to new maximum allowed bid
       setBidInputs((prev) => {
-        const currentInput = prev[data.lotId] || 0;
+        if (prev[data.lotId] === '') return prev;
+        const currentInput = procurementNumber(prev[data.lotId]);
         const clamped = currentInput > data.newMaxAllowedBid ? data.newMaxAllowedBid : currentInput;
         return {
           ...prev,
@@ -324,7 +333,6 @@ export const VendorBiddingApp: React.FC = () => {
       setIsPrimaryBidder(false);
       currentStatusRef.current = 'cancelled';
       setCurrentStatus('cancelled');
-      setClockDisplay('Cancelled');
       addToast(event?.reason ? `Auction cancelled: ${event.reason}` : 'Auction cancelled by operations.', 'warning');
     });
 
@@ -332,7 +340,6 @@ export const VendorBiddingApp: React.FC = () => {
       setIsPrimaryBidder(false);
       currentStatusRef.current = 'ended';
       setCurrentStatus('ended');
-      setClockDisplay('Concluded');
       addToast('The bidding window has concluded. Final L1 prices are locked.', 'info');
     });
 
@@ -379,16 +386,13 @@ export const VendorBiddingApp: React.FC = () => {
   }, [auctionId, token, getNextMaxBid, playBidSuccess, playOutbidWarning, playExtensionAlert, addToast]);
 
   // Stepper input actions
-  const handleInputChange = (lotId: string, val: number, maxBid: number) => {
-    setBidInputs((prev) => ({
-      ...prev,
-      [lotId]: val > maxBid ? maxBid : val,
-    }));
+  const handleInputChange = (lotId: string, value: string) => {
+    setBidInputs(prev => ({ ...prev, [lotId]: value }));
   };
 
   const handleStepDecrement = (lot: LotItem) => {
     const maxBid = getNextMaxBid(lot);
-    const currentVal = bidInputs[lot.id] || maxBid;
+    const currentVal = procurementNumber(bidInputs[lot.id]) || maxBid;
     const nextVal = currentVal - lot.bid_decrement;
     if (nextVal > 0) {
       setBidInputs((prev) => ({ ...prev, [lot.id]: nextVal }));
@@ -397,7 +401,7 @@ export const VendorBiddingApp: React.FC = () => {
 
   const handleStepIncrement = (lot: LotItem) => {
     const maxBid = getNextMaxBid(lot);
-    const currentVal = bidInputs[lot.id] || maxBid;
+    const currentVal = procurementNumber(bidInputs[lot.id]) || maxBid;
     const nextVal = currentVal + lot.bid_decrement;
     if (nextVal <= maxBid) {
       setBidInputs((prev) => ({ ...prev, [lot.id]: nextVal }));
@@ -443,9 +447,9 @@ export const VendorBiddingApp: React.FC = () => {
     }
 
     const maxBid = getNextMaxBid(lot);
-    const amount = bidInputs[lot.id] || maxBid;
+    const amount = procurementNumber(bidInputs[lot.id] ?? maxBid);
 
-    if (!amount || amount <= 0) {
+    if (!(amount > 0)) {
       addToast('Please enter a valid bid amount greater than zero.', 'error');
       return;
     }
@@ -542,17 +546,7 @@ export const VendorBiddingApp: React.FC = () => {
               {currentStatus === 'cancelled' ? '● CANCELLED' : isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : '⏳ UPCOMING'}
             </span>
 
-            {/* Countdown Clock */}
-            <div
-              className={`font-mono font-bold px-4 py-1.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 shadow-xs ${
-                isEnded
-                  ? 'bg-slate-800 text-slate-300 border border-slate-700'
-                  : 'bg-red-600 text-white'
-              }`}
-            >
-              <span>⏱️</span>
-              <span>{clockDisplay}</span>
-            </div>
+            <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />
 
             {/* Link to Supplier Hub */}
             <a
@@ -682,12 +676,9 @@ export const VendorBiddingApp: React.FC = () => {
               <span className="text-4xl block">⏳</span>
               <h2 className="text-lg font-bold text-slate-900">Pre-Auction Waiting Room</h2>
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
-                This reverse e-auction has not started yet. Please review the procurement lots and specifications below. Bidding controls will automatically activate once the clock reaches zero.
+                This reverse e-auction has not started yet. Please review the procurement lots and specifications below. Bidding controls activate when the auction server opens bidding.
               </p>
-              <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-200 px-6 py-2.5 rounded-2xl text-blue-900 font-mono font-bold text-sm shadow-2xs">
-                <span>Opens in:</span>
-                <span className="text-blue-700 font-black">{clockDisplay}</span>
-              </div>
+              <p className="font-semibold text-blue-900">Scheduled start · {tenderTimeLabel(clockStart ?? auction?.scheduled_start)}</p>
             </div>
           </div>
         )}
@@ -781,6 +772,7 @@ export const VendorBiddingApp: React.FC = () => {
                 displayedLots.map((lot) => {
                   const maxBid = getNextMaxBid(lot);
                   const currentInput = bidInputs[lot.id] ?? maxBid;
+                  const enteredAmount = procurementNumber(currentInput);
                   const isMyL1 = Boolean(myVendorId && lot.current_l1_vendor_id === myVendorId);
                   const wasOutbid = lot.myLastBid && !isMyL1;
                   const isFlashing = flashingLotId === lot.id;
@@ -896,18 +888,19 @@ export const VendorBiddingApp: React.FC = () => {
                                   >
                                     −
                                   </button>
-                                  <input
-                                    type="number"
+                                  <ProcurementNumberInput
+                                    step="any"
+                                    aria-label={`Bid amount for ${lot.product_name}`}
                                     value={currentInput}
                                     max={maxBid}
                                     disabled={!isPrimaryBidder}
-                                    onChange={(e) => handleInputChange(lot.id, Number(e.target.value), maxBid)}
+                                    onValueChange={value => handleInputChange(lot.id, value)}
                                     className="w-28 text-center py-2 text-xs font-mono font-bold text-slate-900 outline-none disabled:bg-slate-100 disabled:text-slate-500"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => handleStepIncrement(lot)}
-                                    disabled={!isPrimaryBidder || currentInput >= maxBid}
+                                    disabled={!isPrimaryBidder || enteredAmount >= maxBid}
                                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 font-bold text-slate-800 text-sm select-none cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                     title={`Increase bid by ₹${lot.bid_decrement}`}
                                   >
@@ -931,7 +924,7 @@ export const VendorBiddingApp: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleSubmitCustomBid(lot)}
-                                  disabled={!isPrimaryBidder || currentInput <= 0 || currentInput > maxBid}
+                                  disabled={!isPrimaryBidder || !(enteredAmount > 0) || enteredAmount > maxBid}
                                   className="px-4 py-2 bg-[#1e2238] hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
                                 >
                                   {selfOutbidConfirmLotId === lot.id ? 'Confirm Lower Bid' : 'Submit Bid'}

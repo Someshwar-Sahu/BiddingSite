@@ -1,3 +1,5 @@
+import { AuctionCountdown } from '../components/AuctionCountdown';
+import { tenderTimeLabel } from '../types/tender-schedule';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useObserverAudio } from './useObserverAudio';
@@ -63,7 +65,8 @@ export const ObserverApp: React.FC = () => {
   const [auditFeed, setAuditFeed] = useState<AuditItem[]>([]);
   const [totalBidsCount, setTotalBidsCount] = useState<number>(0);
   const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled'>('scheduled');
-  const [clockDisplay, setClockDisplay] = useState<string>('00h 00m 00s');
+  const [clockSeconds, setClockSeconds] = useState<number | null>(null);
+  const [clockStart, setClockStart] = useState<string>();
   const [extensionNotice, setExtensionNotice] = useState<string | null>(null);
   const [flashingLotId, setFlashingLotId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -152,16 +155,12 @@ export const ObserverApp: React.FC = () => {
       }
     });
 
-    socket.on('clock_tick', (data: { formattedTime: string; remainingSeconds: number; status: string }) => {
-      if (data.status === 'cancelled') {
-        setClockDisplay('Cancelled');
-      } else if (data.status !== 'ended') {
-        setClockDisplay(data.formattedTime);
-      } else {
-        setClockDisplay('Concluded');
-      }
-      setCurrentStatus(data.status as any);
+    socket.on('clock_tick', (data: { remainingSeconds: number; status: AuctionData['status']; scheduledStart?: string }) => {
+      setClockSeconds(data.remainingSeconds);
+      setClockStart(data.scheduledStart);
+      setCurrentStatus(data.status);
     });
+    socket.on('disconnect', () => setClockSeconds(null));
 
     socket.on('bid_placed', (data: { lotId: string; amount: number; vendorCompanyName: string; timestamp: string }) => {
       playBidChime(750, 0.15);
@@ -217,15 +216,13 @@ export const ObserverApp: React.FC = () => {
       setTimeout(() => setExtensionNotice(null), 8000);
     });
 
-    socket.on('auction_cancelled', () => { setCurrentStatus('cancelled'); setClockDisplay('Cancelled'); });
+    socket.on('auction_cancelled', () => { setCurrentStatus('cancelled'); });
     socket.on('auction_status_changed', (data: { auctionId: string; status: 'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled' }) => {
       if (data.auctionId !== auctionId) return;
       setCurrentStatus(data.status);
-      if (data.status === 'cancelled' || data.status === 'ended') setClockDisplay(data.status === 'cancelled' ? 'Cancelled' : 'Concluded');
     });
     socket.on('auction_ended', () => {
       setCurrentStatus('ended');
-      setClockDisplay('Concluded');
     });
 
     socket.on('error_message', (err: { code?: string; message: string }) => {
@@ -380,17 +377,7 @@ export const ObserverApp: React.FC = () => {
               {currentStatus === 'cancelled' ? '● CANCELLED' : isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : currentStatus}
             </span>
 
-            {/* Synchronized NTP Countdown Clock */}
-            <div
-              className={`font-mono font-bold px-4 py-1.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 shadow-xs ${
-                isEnded
-                  ? 'bg-slate-800 text-slate-300 border border-slate-700'
-                  : 'bg-red-600 text-white'
-              }`}
-            >
-              <span>⏱️</span>
-              <span>{clockDisplay}</span>
-            </div>
+            <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />
 
             {/* Audio Alert Toggle */}
             <button
@@ -669,11 +656,7 @@ export const ObserverApp: React.FC = () => {
                 </div>
               ) : (
                 displayedAuditFeed.map((item, idx) => {
-                  const timeFormatted = new Date(item.timestamp).toLocaleTimeString('en-IN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  });
+                  const timeFormatted = tenderTimeLabel(item.timestamp);
 
                   return (
                     <div

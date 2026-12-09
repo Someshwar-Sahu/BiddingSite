@@ -1,3 +1,4 @@
+import { tenderTimeLabel } from '../types/tender-schedule';
 import React, { useState } from 'react';
 import { useNotifications } from '../hooks/useNotifications';
 import { NotificationItem } from '../types/procurement';
@@ -97,7 +98,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
                     <div className="flex items-center justify-between gap-1">
                       <strong className="font-bold text-slate-900 leading-snug">{n.title}</strong>
                       <span className="text-[10px] text-slate-400 whitespace-nowrap">
-                        {new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {tenderTimeLabel(n.created_at)}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 leading-relaxed">{n.message}</p>

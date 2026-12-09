@@ -1,3 +1,7 @@
+import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
+import { lotInputError, lotPayload, procurementNumber, type NumericDraft } from '../../types/procurement-numbers';
+import { tenderStartInput, tenderStartIso } from '../../types/tender-schedule';
+import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { SearchBar } from '../../components/SearchBar';
@@ -6,11 +10,11 @@ import { CompanyPicker, type Company } from './CompanyPeople';
 interface LotItem {
   product_name: string;
   category: string;
-  quantity: number;
+  quantity: NumericDraft;
   uom: string;
-  start_price: number;
-  reserve_price: number;
-  bid_decrement: number;
+  start_price: NumericDraft;
+  reserve_price: NumericDraft;
+  bid_decrement: NumericDraft;
   specifications?: string;
 }
 
@@ -58,9 +62,9 @@ export const AuctionBuilder: React.FC = () => {
   const [buyerCategories, setBuyerCategories] = useState<string[]>([]);
   const [buyerFacilities, setBuyerFacilities] = useState<{id:string; facility_name:string; city:string; state:string; address?:string}[]>([]);
   const [scheduledStart, setScheduledStart] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState(60);
-  const [antiSnipingMinutes, setAntiSnipingMinutes] = useState(2);
-  const [maxBufferMinutes, setMaxBufferMinutes] = useState(30);
+  const [durationMinutes, setDurationMinutes] = useState('60');
+  const [antiSnipingMinutes, setAntiSnipingMinutes] = useState('2');
+  const [maxBufferMinutes, setMaxBufferMinutes] = useState('30');
   const [notifyVendors, setNotifyVendors] = useState(false);
   const [isAuctionLocked, setIsAuctionLocked] = useState(false);
   const [lockStatus, setLockStatus] = useState<string | null>(null);
@@ -70,11 +74,11 @@ export const AuctionBuilder: React.FC = () => {
     {
       product_name: '',
       category: '',
-      quantity: 0,
+      quantity: '',
       uom: 'MT',
-      start_price: 0,
-      reserve_price: 0,
-      bid_decrement: 0,
+      start_price: '',
+      reserve_price: '',
+      bid_decrement: '',
     },
   ]);
 
@@ -166,13 +170,11 @@ export const AuctionBuilder: React.FC = () => {
           setDeliveryTimeline(auction.delivery_timeline || '');
           setComplianceRequirements(auction.compliance_requirements || '');
 
-          const d = new Date(auction.scheduled_start);
-          const tzOffset = d.getTimezoneOffset() * 60000;
-          setScheduledStart(new Date(d.getTime() - tzOffset).toISOString().slice(0, 16));
+          setScheduledStart(tenderStartInput(auction.scheduled_start));
 
-          setDurationMinutes(auction.duration_minutes || 60);
-          setAntiSnipingMinutes(auction.anti_sniping_minutes ?? 2);
-          setMaxBufferMinutes(auction.max_buffer_minutes ?? 30);
+          setDurationMinutes(String(auction.duration_minutes ?? ''));
+          setAntiSnipingMinutes(String(auction.anti_sniping_minutes ?? ''));
+          setMaxBufferMinutes(String(auction.max_buffer_minutes ?? ''));
 
           if (Array.isArray(fetchedLots) && fetchedLots.length > 0) {
             setLots(
@@ -213,8 +215,7 @@ export const AuctionBuilder: React.FC = () => {
         } else {
           // CREATE MODE
           const defaultStart = new Date(Date.now() + 60 * 60 * 1000);
-          const tzOffset = defaultStart.getTimezoneOffset() * 60000;
-          setScheduledStart(new Date(defaultStart.getTime() - tzOffset).toISOString().slice(0, 16));
+          setScheduledStart(tenderStartInput(defaultStart.toISOString()).slice(0, 16));
 
           if (comps.length > 0) {
             const firstOrg = comps[0].id;
@@ -249,11 +250,11 @@ export const AuctionBuilder: React.FC = () => {
       {
         product_name: '',
         category: '',
-        quantity: 0,
+        quantity: '',
         uom: 'MT',
-        start_price: 0,
-        reserve_price: 0,
-        bid_decrement: 0,
+        start_price: '',
+        reserve_price: '',
+        bid_decrement: '',
       },
     ]);
   };
@@ -382,14 +383,34 @@ export const AuctionBuilder: React.FC = () => {
 
     for (let i = 0; i < lots.length; i++) {
       const l = lots[i];
-      if (!l.product_name.trim() || l.quantity <= 0 || l.start_price <= 0 || l.reserve_price <= 0 || l.bid_decrement <= 0) {
-        showAlert(`Lot #${i + 1}: Please provide product name, quantity, ceiling price, reserve price, and decrement step.`, 'error');
+      if (!l.product_name.trim()) {
+        showAlert(`Lot ${i + 1}: enter a product name.`, 'error');
         return;
       }
-      if (l.start_price < l.reserve_price) {
-        showAlert(`Lot #${i + 1}: Starting ceiling price (₹${l.start_price}) cannot be lower than reserve price (₹${l.reserve_price}).`, 'error');
-        return;
-      }
+      const error = lotInputError(l, i, true);
+      if (error) { showAlert(error, 'error'); return; }
+    }
+
+    const duration = procurementNumber(durationMinutes);
+    const trigger = procurementNumber(antiSnipingMinutes);
+    const buffer = procurementNumber(maxBufferMinutes);
+    if (!Number.isInteger(duration) || duration < 5) {
+      showAlert('Enter a whole-number duration of at least 5 minutes.', 'error');
+      return;
+    }
+    if (!Number.isInteger(trigger) || trigger < 1 || trigger > 10) {
+      showAlert('Enter a whole-number anti-sniping trigger between 1 and 10 minutes.', 'error');
+      return;
+    }
+    if (!Number.isInteger(buffer) || buffer < 5) {
+      showAlert('Enter a whole-number hard stop buffer of at least 5 minutes.', 'error');
+      return;
+    }
+
+    const scheduledInstant = tenderStartIso(scheduledStart);
+    if (!scheduledInstant) {
+      showAlert('Enter a valid scheduled start time in IST.', 'error');
+      return;
     }
 
     // Filter valid vendors
@@ -408,19 +429,17 @@ export const AuctionBuilder: React.FC = () => {
       id: auctionId.trim(),
       title: title.trim(),
       customer_org_id: customerOrgId,
-      // datetime-local has no timezone. Convert using the browser's local timezone
-      // before sending to the server (which might run in UTC on Railway).
-      scheduled_start: scheduledStart ? new Date(scheduledStart).toISOString() : undefined,
-      duration_minutes: durationMinutes,
-      anti_sniping_minutes: antiSnipingMinutes,
-      max_buffer_minutes: maxBufferMinutes,
+      scheduled_start: scheduledInstant,
+      duration_minutes: duration,
+      anti_sniping_minutes: trigger,
+      max_buffer_minutes: buffer,
       category,
       delivery_location: deliveryLocation.trim(),
       special_instructions: specialInstructions.trim(),
       payment_terms: paymentTerms.trim(),
       delivery_timeline: deliveryTimeline.trim(),
       compliance_requirements: complianceRequirements.trim(),
-      lots,
+      lots: lots.map(lotPayload),
       customerVendors: validVendors,
       notify_vendors: notifyVendors,
     };
@@ -647,27 +666,19 @@ export const AuctionBuilder: React.FC = () => {
           </div>
 
           {/* 3. TIMING & RULES */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,minmax(0,1fr))] gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Scheduled Start Time</label>
-              <input
-                type="datetime-local"
-                required
-                value={scheduledStart}
-                onChange={(e) => setScheduledStart(e.target.value)}
-                disabled={isAuctionLocked}
-                className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
-              />
+              <IstScheduleInput label="Scheduled Start Time (IST)" value={scheduledStart} onChange={setScheduledStart} disabled={isAuctionLocked} />
             </div>
 
             <div>
               <label className="font-bold text-slate-700 block mb-1">Duration (Minutes)</label>
-              <input
-                type="number"
+              <ProcurementNumberInput
                 min="5"
                 required
+                aria-label="Duration (Minutes)"
                 value={durationMinutes}
-                onChange={(e) => setDurationMinutes(parseInt(e.target.value, 10) || 60)}
+                onValueChange={setDurationMinutes}
                 disabled={isAuctionLocked}
                 className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
               />
@@ -675,13 +686,13 @@ export const AuctionBuilder: React.FC = () => {
 
             <div>
               <label className="font-bold text-slate-700 block mb-1">Anti-Sniping Trigger (Min)</label>
-              <input
-                type="number"
+              <ProcurementNumberInput
                 min="1"
                 max="10"
                 required
+                aria-label="Anti-Sniping Trigger (Min)"
                 value={antiSnipingMinutes}
-                onChange={(e) => setAntiSnipingMinutes(parseInt(e.target.value, 10) || 2)}
+                onValueChange={setAntiSnipingMinutes}
                 disabled={isAuctionLocked}
                 className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
               />
@@ -689,12 +700,12 @@ export const AuctionBuilder: React.FC = () => {
 
             <div>
               <label className="font-bold text-slate-700 block mb-1">Hard Stop Buffer (Min)</label>
-              <input
-                type="number"
+              <ProcurementNumberInput
                 min="5"
                 required
+                aria-label="Hard Stop Buffer (Min)"
                 value={maxBufferMinutes}
-                onChange={(e) => setMaxBufferMinutes(parseInt(e.target.value, 10) || 30)}
+                onValueChange={setMaxBufferMinutes}
                 disabled={isAuctionLocked}
                 className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
               />
@@ -784,14 +795,14 @@ export const AuctionBuilder: React.FC = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div>
                       <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Quantity *</label>
-                      <input
-                        type="number"
+                      <ProcurementNumberInput
                         step="any"
                         min="0.01"
                         required
                         disabled={isAuctionLocked}
+                        aria-label="Quantity"
                         value={lot.quantity}
-                        onChange={(e) => handleUpdateLot(idx, 'quantity', parseFloat(e.target.value) || 0)}
+                        onValueChange={value => handleUpdateLot(idx, 'quantity', value)}
                         className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
                       />
                     </div>
@@ -811,42 +822,42 @@ export const AuctionBuilder: React.FC = () => {
 
                     <div>
                       <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Ceiling Price (₹) *</label>
-                      <input
-                        type="number"
+                      <ProcurementNumberInput
                         step="any"
                         min="1"
                         required
                         disabled={isAuctionLocked}
+                        aria-label="Ceiling Price"
                         value={lot.start_price}
-                        onChange={(e) => handleUpdateLot(idx, 'start_price', parseFloat(e.target.value) || 0)}
+                        onValueChange={value => handleUpdateLot(idx, 'start_price', value)}
                         className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
                       />
                     </div>
 
                     <div>
                       <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Reserve Price (₹) *</label>
-                      <input
-                        type="number"
+                      <ProcurementNumberInput
                         step="any"
                         min="1"
                         required
                         disabled={isAuctionLocked}
+                        aria-label="Reserve Price"
                         value={lot.reserve_price}
-                        onChange={(e) => handleUpdateLot(idx, 'reserve_price', parseFloat(e.target.value) || 0)}
+                        onValueChange={value => handleUpdateLot(idx, 'reserve_price', value)}
                         className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
                       />
                     </div>
 
                     <div>
                       <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Decrement Step (₹) *</label>
-                      <input
-                        type="number"
+                      <ProcurementNumberInput
                         step="any"
                         min="1"
                         required
                         disabled={isAuctionLocked}
+                        aria-label="Decrement Step"
                         value={lot.bid_decrement}
-                        onChange={(e) => handleUpdateLot(idx, 'bid_decrement', parseFloat(e.target.value) || 0)}
+                        onValueChange={value => handleUpdateLot(idx, 'bid_decrement', value)}
                         className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
                       />
                     </div>

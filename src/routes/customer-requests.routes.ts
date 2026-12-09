@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { generateMagicToken, buildAccessUrl } from '../magic-link.js';
-import { validAuctionLots, isTerminalAuction } from '../auction-validation.js';
+import { validAuctionLots, validSubmittedTenderLots, isTerminalAuction } from '../auction-validation.js';
 import { specificationPatch, tenderSchedule, tenderWorkflow, TenderWorkflowError } from '../tender-specifications.js';
 import { registerAmendmentRoutes } from './amendments.routes.js';
 import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-invitations.js';
@@ -768,7 +769,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       return res.status(400).json({ error: 'Please provide all required organization and tender details.' });
     }
 
-    if (!validAuctionLots(lots, true)) {
+    if (!validSubmittedTenderLots(lots)) {
       return res.status(400).json({ error: 'Valid lot name, quantity, reserve, ceiling and decrement required.' });
     }
     const schedule=tenderSchedule(target_date===undefined?new Date(Date.now()+48*3600000).toISOString():target_date,
@@ -791,7 +792,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         .all(`REQ-${rawCode}-%`) as { request_number: string }[];
       const seq = String(getNextSequenceSuffix(existingReqs.map((r) => r.request_number))).padStart(2, '0');
       const requestNumber = `REQ-${rawCode}-${seq}`;
-      const requestId = `req_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      const requestId = `req_${randomUUID()}`;
 
       db.prepare(`
         INSERT INTO tender_requests (

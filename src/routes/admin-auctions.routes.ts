@@ -1,4 +1,5 @@
-import { validAuctionLots, isTerminalAuction, optionalTextUpdate } from '../auction-validation.js';
+import { tenderSchedule } from '../tender-specifications.js';
+import { auctionNumber, validAuctionLots, isTerminalAuction, optionalTextUpdate } from '../auction-validation.js';
 import {emitScopedAuctionStatus} from '../sockets/auction-events.js';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
@@ -158,7 +159,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
   router.post('/auctions/:id/control', (req, res) => {
     const action = String(req.body?.action || '');
     const reason = String(req.body?.reason || '').trim();
-    const minutes = Number(req.body?.minutes);
+    const minutes = auctionNumber(req.body?.minutes);
     if (!['end', 'extend', 'cancel'].includes(action) || reason.length < 8 || reason.length > 1000) {
       return res.status(400).json({error: 'Choose End, Extend or Cancel and provide a reason (8–1000 characters).'});
     }
@@ -284,15 +285,16 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       return res.status(400).json({ error: 'Missing required auction fields (id, title, customer_org_id).' });
     }
 
-    const duration = Number(duration_minutes ?? 60);
-    const start = new Date(scheduled_start ?? Date.now());
-    if (!Number.isFinite(start.getTime()) || !Number.isFinite(duration) || duration <= 0 ||
-        !validAuctionLots(lots)) {
-      return res.status(400).json({ error: 'Valid start time, positive duration and at least one complete lot with ceiling >= reserve are required.' });
-    }
+    const duration = duration_minutes === undefined ? 60 : auctionNumber(duration_minutes);
+    const start = scheduled_start === undefined ? new Date() : tenderSchedule(scheduled_start, duration)?.start ?? new Date(NaN);
+    if (!Number.isFinite(duration) || duration <= 0) return res.status(400).json({error:'Enter a positive auction duration.'});
+    if (!Number.isFinite(start.getTime())) return res.status(400).json({error:'Enter a valid start time with a timezone offset.'});
+    if (!validAuctionLots(lots)) return res.status(400).json({error:'Provide a product name, positive quantity, starting ceiling, reserve and bid decrement for every lot. The ceiling must be at least the reserve.'});
     const end = new Date(start.getTime() + duration * 60 * 1000);
     if (!Number.isFinite(end.getTime()) || end.getTime() <= Date.now()) return res.status(400).json({error:'Auction end must be in the future.'});
-    if ([anti_sniping_minutes ?? 2, max_buffer_minutes ?? 30].some(v => !Number.isFinite(Number(v)) || Number(v) < 0)) return res.status(400).json({error:'Invalid extension parameters.'});
+    const trigger = anti_sniping_minutes === undefined ? 2 : auctionNumber(anti_sniping_minutes);
+    const buffer = max_buffer_minutes === undefined ? 30 : auctionNumber(max_buffer_minutes);
+    if (!(trigger >= 0) || !(buffer >= 0)) return res.status(400).json({error:'Enter nonnegative anti-sniping trigger and hard stop buffer values.'});
 
     const transaction = db.transaction(() => {
       db.prepare(`
@@ -310,8 +312,8 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         start.toISOString(),
         end.toISOString(),
         duration,
-        anti_sniping_minutes ?? 2,
-        max_buffer_minutes ?? 30,
+        trigger,
+        buffer,
         end.toISOString(),
         category || 'General Procurement',
         delivery_location || 'Corporate Site',
@@ -414,15 +416,16 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
     }
 
     if (db.prepare('SELECT 1 FROM bids b JOIN lots l ON b.lot_id = l.id WHERE l.auction_id = ? LIMIT 1').get(auctionId)) return res.status(409).json({error:'Auctions with bidding history cannot be edited.'});
-    const duration = Number(duration_minutes ?? existing.duration_minutes);
-    const start = scheduled_start == null ? parseUtcTimestamp(existing.scheduled_start) : new Date(scheduled_start);
-    if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now() || !Number.isFinite(duration) || duration <= 0 ||
-        (lots !== undefined && !validAuctionLots(lots))) {
-      return res.status(400).json({ error: 'Valid start time, positive duration and valid lot ceiling/reserve/decrement values are required.' });
-    }
+    const duration = duration_minutes === undefined ? existing.duration_minutes : auctionNumber(duration_minutes);
+    const start = scheduled_start === undefined ? parseUtcTimestamp(existing.scheduled_start) : tenderSchedule(scheduled_start, duration)?.start ?? new Date(NaN);
+    if (!Number.isFinite(duration) || duration <= 0) return res.status(400).json({error:'Enter a positive auction duration.'});
+    if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now()) return res.status(400).json({error:'Enter a valid future start time with a timezone offset.'});
+    if (lots !== undefined && !validAuctionLots(lots)) return res.status(400).json({error:'Provide a product name, positive quantity, starting ceiling, reserve and bid decrement for every lot. The ceiling must be at least the reserve.'});
     const end = new Date(start.getTime() + duration * 60 * 1000);
     if (!Number.isFinite(end.getTime()) || end.getTime() <= Date.now()) return res.status(400).json({error:'Auction end must be in the future.'});
-    if ([anti_sniping_minutes ?? 2, max_buffer_minutes ?? 30].some(v => !Number.isFinite(Number(v)) || Number(v) < 0)) return res.status(400).json({error:'Invalid extension parameters.'});
+    const trigger = anti_sniping_minutes === undefined ? existing.anti_sniping_minutes : auctionNumber(anti_sniping_minutes);
+    const buffer = max_buffer_minutes === undefined ? existing.max_buffer_minutes : auctionNumber(max_buffer_minutes);
+    if (!(trigger >= 0) || !(buffer >= 0)) return res.status(400).json({error:'Enter nonnegative anti-sniping trigger and hard stop buffer values.'});
 
     const transaction = db.transaction(() => {
       db.prepare(`
@@ -441,8 +444,8 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         start.toISOString(),
         end.toISOString(),
         duration,
-        anti_sniping_minutes ?? existing.anti_sniping_minutes,
-        max_buffer_minutes ?? existing.max_buffer_minutes,
+        trigger,
+        buffer,
         end.toISOString(),
         optionalTextUpdate(category),
         optionalTextUpdate(delivery_location),

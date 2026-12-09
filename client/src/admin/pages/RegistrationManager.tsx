@@ -1,3 +1,4 @@
+import { tenderTimeLabel } from '../../types/tender-schedule';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -8,8 +9,6 @@ type Registration = {id:string;company_name:string;applicant_name:string;email:s
   decided_by?:string;decision_reason?:string;created_at:string;email_verified_at?:string;legacy_registration:number};
 const filters=[['pending','Pending'],['approved_existing','Approved · Existing'],['approved_new','Approved · New'],['rejected','Rejected']];
 const decisionLabels:Record<string,string>={approve_existing:'Approve as Employee of Existing Company',approve_new:'Approve as Separate New Company',reject:'Reject Request'};
-const showTime=(value:string)=>new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'})
-  .format(new Date(value.includes('T')?value:`${value.replace(' ','T')}Z`))+' IST';
 
 function ReviewForm({request,onDecision}: {request:Registration;onDecision:(result:Result)=>void}) {
   const actionId=useId();
@@ -104,12 +103,12 @@ function RegistrationQueue() {
       <dl className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2 lg:grid-cols-4">
         <div><dt className="font-bold">Status</dt><dd>{filters.find(([value])=>value===request.status)?.[1]}</dd></div>
         <div><dt className="font-bold">Email verification</dt><dd className={`mt-0.5 inline-block rounded-full px-2 py-0.5 font-semibold ${request.email_verified_at?'bg-emerald-50 text-emerald-900':'bg-amber-50 text-amber-900'}`}>{request.legacy_registration?'Legacy invitation':request.email_verified_at?'Verified':'Pending'}</dd></div>
-        <div><dt className="font-bold">Submitted</dt><dd>{showTime(request.created_at)}</dd></div>
+        <div><dt className="font-bold">Submitted</dt><dd>{tenderTimeLabel(request.created_at)}</dd></div>
         {request.gstin && <div><dt className="font-bold">GSTIN</dt><dd>{request.gstin}</dd></div>}
         {request.phone && <div><dt className="font-bold">Phone</dt><dd>{request.phone}</dd></div>}
       </dl>
       {request.decided_at && <div className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-        <strong>Decision history</strong><p>{showTime(request.decided_at)} · {request.decided_by}</p>
+        <strong>Decision history</strong><p>{tenderTimeLabel(request.decided_at)} · {request.decided_by}</p>
         {request.selected_company_name && <p>{request.selected_company_name} · {request.company_id} · {request.activation_status?.replace(/_/g,' ')}</p>}
         {request.decision_reason && <p className="break-words">{request.decision_reason}</p>}
       </div>}

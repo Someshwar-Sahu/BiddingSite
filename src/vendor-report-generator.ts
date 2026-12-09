@@ -1,3 +1,5 @@
+import { formatIst } from './ist-time.js';
+import { parseUtcTimestamp } from './auction-repository.js';
 import {writePdfAtomically} from './pdf-storage.js';
 import PDFDocument from 'pdfkit';
 
@@ -92,10 +94,7 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
       line('Contact person',data.vendorContactPerson||'Authorized representative');
       line('Supplier email',data.vendorEmail);
       line('GSTIN / PAN',`${data.vendorGstin || 'N/A'} / ${data.vendorPan || 'N/A'}`);
-      const date = Date.parse(data.concludedAt);
-      line('Recorded auction end',Number.isFinite(date)
-        ? new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(date)+' IST'
-        : 'Not recorded');
+      line('Recorded auction end',data.concludedAt ? formatIst(parseUtcTimestamp(data.concludedAt), 'Not recorded') : 'Not recorded');
       const l1count=data.lots.filter(v=>v.isMyWin).length;
       const ownBidCount=data.myBidsHistory.length;
       line('Participation',`${data.lots.length} lots | ${ownBidCount} submitted bids | L1 on ${l1count} lots`);
@@ -130,8 +129,7 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
         const bidWidths=[169,224,116];
         if(header(['Submission time (IST)','Lot / product','Your bid'],bidWidths)){
           for(const bid of recent){
-            const t=Date.parse(bid.timestamp);
-            const time=Number.isFinite(t)?new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'short',timeStyle:'short'}).format(t):'Unknown time';
+            const time=bid.timestamp ? formatIst(parseUtcTimestamp(bid.timestamp), 'Unknown time') : 'Unknown time';
             if(!row([time,`Lot ${bid.lotNumber}: ${bid.productName}`,money(bid.amount)],bidWidths,shown%2===1))break;
             shown++;
           }

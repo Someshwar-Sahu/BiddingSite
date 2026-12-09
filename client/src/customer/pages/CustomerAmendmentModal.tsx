@@ -1,3 +1,7 @@
+import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
+import { procurementNumber } from '../../types/procurement-numbers';
+import { tenderStartIso } from '../../types/tender-schedule';
+import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useId, useState } from 'react';
 import { Auction, Facility } from '../../types/procurement';
 
@@ -18,11 +22,11 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
   const [facilitySelect, setFacilitySelect] = useState('current');
   const [customLocation, setCustomLocation] = useState('');
   const [specialInstructions, setSpecialInstructions] = useState(auction.special_instructions || '');
-  const [lotUpdates, setLotUpdates] = useState<{ [id: string]: { quantity?: number; reserve_price?: number } }>({});
+  const [lotUpdates, setLotUpdates] = useState<{ [id: string]: { quantity?: string; reserve_price?: string } }>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleLotChange = (lotId: string, field: 'quantity' | 'reserve_price', val: number) => {
+  const handleLotChange = (lotId: string, field: 'quantity' | 'reserve_price', val: string) => {
     setLotUpdates((prev) => ({
       ...prev,
       [lotId]: {
@@ -46,17 +50,17 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
 
     if (includeReschedule) {
       if (newStart) {
-        const proposedStart = new Date(newStart);
-        if (!Number.isFinite(proposedStart.getTime()) || proposedStart.getTime() <= Date.now()) {
+        const proposedStart = tenderStartIso(newStart);
+        if (!proposedStart || Date.parse(proposedStart) <= Date.now()) {
           setError('Choose a proposed start date and time in the future.');
           return;
         }
-        details.new_scheduled_start = proposedStart.toISOString();
+        details.new_scheduled_start = proposedStart;
       }
       if (newDuration !== '') {
-        const minutes = Number(newDuration);
-        if (!Number.isFinite(minutes) || minutes <= 0) {
-          setError('Enter a positive duration, or leave it blank to keep the current duration.');
+        const minutes = procurementNumber(newDuration);
+        if (!Number.isInteger(minutes) || minutes < 15 || minutes > 240) {
+          setError('Enter a whole-number duration between 15 and 240 minutes, or leave it blank to keep the current duration.');
           return;
         }
         details.duration_minutes = minutes;
@@ -64,18 +68,24 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
     }
 
     if (includeQuantity) {
-      const lotsPayload: any[] = [];
-      (auction.lots || []).forEach((lot) => {
-        if (!lot.id) return;
-        const u = lotUpdates[lot.id];
-        if (u && (u.quantity != null || u.reserve_price != null)) {
-          lotsPayload.push({
-            id: lot.id,
-            quantity: u.quantity != null ? u.quantity : lot.quantity,
-            reserve_price: u.reserve_price != null ? u.reserve_price : lot.reserve_price,
-          });
+      const lotsPayload: {id: string; quantity?: number; reserve_price?: number}[] = [];
+      for (const lot of auction.lots || []) {
+        if (!lot.id) continue;
+        const draft = lotUpdates[lot.id];
+        if (!draft) continue;
+        const patch: (typeof lotsPayload)[number] = {id: lot.id};
+        for (const field of ['quantity', 'reserve_price'] as const) {
+          const value = draft[field];
+          if (value === undefined || value === '') continue;
+          const numeric = procurementNumber(value);
+          if (!(numeric > 0)) {
+            setError(`Enter a positive ${field === 'quantity' ? 'quantity' : 'reserve price'} for ${lot.product_name}.`);
+            return;
+          }
+          patch[field] = numeric;
         }
-      });
+        if (patch.quantity !== undefined || patch.reserve_price !== undefined) lotsPayload.push(patch);
+      }
       if (lotsPayload.length > 0) details.lots = lotsPayload;
     }
 
@@ -88,6 +98,10 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
       details.special_instructions = specialInstructions.trim();
     }
 
+    if (Object.keys(details).length === 0) {
+      setError('Enter at least one requested change.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -171,25 +185,17 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
               <legend className="px-1 font-bold text-slate-900">Proposed schedule</legend>
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                 <div className="min-w-0">
-                  <label htmlFor={`${id}-start`} className="mb-1 block text-xs font-semibold text-slate-700">Proposed start date and time</label>
-                  <input
-                    id={`${id}-start`}
-                    type="datetime-local"
-                    value={newStart}
-                    onChange={(e) => setNewStart(e.target.value)}
-                    className={field}
-                  />
+                  <IstScheduleInput label="Proposed start date and time" value={newStart} onChange={setNewStart} />
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={`${id}-duration`} className="mb-1 block text-xs font-semibold text-slate-700">Duration (minutes)</label>
-                  <input
+                  <ProcurementNumberInput
                     id={`${id}-duration`}
-                    type="number"
                     min="15"
                     max="240"
                     placeholder="Keep current duration"
                     value={newDuration}
-                    onChange={(e) => setNewDuration(e.target.value)}
+                    onValueChange={setNewDuration}
                     className={`${field} tabular-nums`}
                   />
                 </div>
@@ -218,19 +224,25 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
                         <td className="p-2 font-medium">{l.product_name}</td>
                         <td className="p-2 text-slate-500">{l.quantity} {l.uom}</td>
                         <td className="p-2">
-                          <input
-                            type="number"
+                          <ProcurementNumberInput
+                            step="any"
+                            min="0"
+                            aria-label={`New quantity for ${l.product_name}`}
+                            value={(l.id ? lotUpdates[l.id]?.quantity : undefined) ?? ''}
                             placeholder={String(l.quantity)}
-                            onChange={(e) => l.id && handleLotChange(l.id, 'quantity', Number(e.target.value))}
+                            onValueChange={value => { if (l.id) handleLotChange(l.id, 'quantity', value); }}
                             className="w-20 border border-slate-300 p-1 rounded font-mono"
                           />
                         </td>
                         <td className="p-2 text-slate-500 font-mono">₹{l.reserve_price}</td>
                         <td className="p-2">
-                          <input
-                            type="number"
+                          <ProcurementNumberInput
+                            step="any"
+                            min="0"
+                            aria-label={`New reserve price for ${l.product_name}`}
+                            value={(l.id ? lotUpdates[l.id]?.reserve_price : undefined) ?? ''}
                             placeholder={String(l.reserve_price)}
-                            onChange={(e) => l.id && handleLotChange(l.id, 'reserve_price', Number(e.target.value))}
+                            onValueChange={value => { if (l.id) handleLotChange(l.id, 'reserve_price', value); }}
                             className="w-24 border border-slate-300 p-1 rounded font-mono font-bold"
                           />
                         </td>

@@ -1,3 +1,7 @@
+import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
+import { lotInputError, lotPayload, type LotDraft } from '../../types/procurement-numbers';
+import { tenderStartInput, tenderStartIso, tenderTimeLabel } from '../../types/tender-schedule';
+import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Organization, Facility, Vendor, Lot } from '../../types/procurement';
@@ -29,11 +33,7 @@ export const TenderCreationWizard: React.FC = () => {
   const [availableCategories, setAvailableCategories] = useState<string[]>([]);
   const [newCategory, setNewCategory] = useState('');
   const [categoryError, setCategoryError] = useState('');
-  const [targetDate, setTargetDate] = useState(() => {
-    const d = new Date(Date.now() + 48 * 3600 * 1000);
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    return d.toISOString().slice(0, 16);
-  });
+  const [targetDate, setTargetDate] = useState(() => tenderStartInput(new Date(Date.now() + 48 * 3600 * 1000).toISOString()).slice(0, 16));
   const [durationMinutes, setDurationMinutes] = useState(45);
   const [selectedFacility, setSelectedFacility] = useState('Customer Facility');
   const [isCustomPlant, setIsCustomPlant] = useState(false);
@@ -45,12 +45,12 @@ export const TenderCreationWizard: React.FC = () => {
   const [manageDirectory,setManageDirectory]=useState(false);
 
   // Step 2: Lots Specifications & Economics
-  const [lots, setLots] = useState<Lot[]>([
+  const [lots, setLots] = useState<LotDraft[]>([
     {
       product_name: '',
-      quantity: 0,
+      quantity: '',
       uom: 'Nos',
-      reserve_price: 0,
+      reserve_price: '',
       bid_decrement: 10,
     },
   ]);
@@ -133,9 +133,9 @@ export const TenderCreationWizard: React.FC = () => {
       ...prev,
       {
         product_name: '',
-        quantity: 0,
+        quantity: '',
         uom: 'Nos',
-        reserve_price: 0,
+        reserve_price: '',
         bid_decrement: 10,
       },
     ]);
@@ -236,6 +236,10 @@ export const TenderCreationWizard: React.FC = () => {
   const validateStep = (s: number): boolean => {
     setErrorMessage(null);
     if (s === 1) {
+      if (!tenderStartIso(targetDate)) {
+        setErrorMessage('Enter a valid target start date and time in IST.');
+        return false;
+      }
       if (!title.trim()) {
         setErrorMessage('Tender Title is required.');
         return false;
@@ -259,18 +263,8 @@ export const TenderCreationWizard: React.FC = () => {
           setErrorMessage(`Product description is required for Lot #${i + 1}.`);
           return false;
         }
-        if ((lots[i].quantity || 0) <= 0) {
-          setErrorMessage(`Quantity must be greater than zero for Lot #${i + 1}.`);
-          return false;
-        }
-        if (!Number.isFinite(lots[i].bid_decrement) || Number(lots[i].bid_decrement) <= 0) {
-          setErrorMessage(`Bid decrement must be positive for Lot #${i + 1}.`);
-          return false;
-        }
-        if ((lots[i].reserve_price || 0) <= 0) {
-          setErrorMessage(`Reserve Ceiling price must be greater than zero for Lot #${i + 1}.`);
-          return false;
-        }
+        const error = lotInputError(lots[i], i);
+        if (error) { setErrorMessage(error); return false; }
       }
     }
     return true;
@@ -289,7 +283,7 @@ export const TenderCreationWizard: React.FC = () => {
 
   // Final Submission Handler
   const handleFinalSubmit = async () => {
-    if (csvError || csvPending || !validateStep(2)) return;
+    if (csvError || csvPending || !validateStep(1) || !validateStep(2)) return;
     if (!confirmedAuth) {
       setErrorMessage('Please confirm authorization checkbox before submitting.');
       return;
@@ -369,15 +363,15 @@ export const TenderCreationWizard: React.FC = () => {
       phone: org.phone || 'N/A',
       title: title.trim(),
       category,
-      target_date: targetDate ? new Date(targetDate).toISOString() : undefined,
-      duration_minutes: Number(durationMinutes) || 45,
+      target_date: tenderStartIso(targetDate),
+      duration_minutes: durationMinutes,
       delivery_location: deliveryLocation,
       special_terms: termsSummary,
       payment_terms: paymentTerms,
       delivery_timeline: deliveryTimeline,
       compliance_requirements: certifications.join(', '),
       special_instructions: specialInstructions.trim(),
-      lots,
+      lots: lots.map(lotPayload),
       suggested_vendors: suggestedVendors,
     };
 
@@ -613,13 +607,7 @@ export const TenderCreationWizard: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Target Live Start Date & Time *</label>
-                <input
-                  type="datetime-local"
-                  value={targetDate}
-                  onChange={(e) => setTargetDate(e.target.value)}
-                  className="w-full border border-slate-300 p-2.5 rounded-xl font-medium"
-                />
+                <IstScheduleInput label="Target Live Start Date & Time (IST)" value={targetDate} onChange={setTargetDate} />
               </div>
 
               <div>
@@ -827,12 +815,11 @@ export const TenderCreationWizard: React.FC = () => {
                           />
                         </td>
                         <td className="p-2.5">
-                          <input
-                            type="number"
+                          <ProcurementNumberInput
                             min="1"
                             step="any"
                             value={l.quantity}
-                            onChange={(e) => handleLotChange(idx, 'quantity', Number(e.target.value))}
+                            onValueChange={value => handleLotChange(idx, 'quantity', value)}
                             className="w-20 border border-slate-300 p-1.5 rounded-lg font-mono font-bold"
                           />
                         </td>
@@ -850,21 +837,19 @@ export const TenderCreationWizard: React.FC = () => {
                           </select>
                         </td>
                         <td className="p-2.5">
-                          <input
-                            type="number"
+                          <ProcurementNumberInput
                             min="1"
                             step="any"
                             value={l.reserve_price}
-                            onChange={(e) => handleLotChange(idx, 'reserve_price', Number(e.target.value))}
+                            onValueChange={value => handleLotChange(idx, 'reserve_price', value)}
                             className="w-24 border border-slate-300 p-1.5 rounded-lg font-mono font-bold"
                           />
                         </td>
                         <td className="p-2.5">
-                          <input
-                            type="number"
+                          <ProcurementNumberInput step="any"
                             min="1"
                             value={l.bid_decrement ?? 10}
-                            onChange={(e) => handleLotChange(idx, 'bid_decrement', Number(e.target.value))}
+                            onValueChange={value => handleLotChange(idx, 'bid_decrement', value)}
                             className="w-16 border border-slate-300 p-1.5 rounded-lg font-mono"
                           />
                         </td>
@@ -1205,7 +1190,7 @@ export const TenderCreationWizard: React.FC = () => {
               <div>
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">Target Schedule</span>
                 <strong className="text-slate-900 block mt-0.5">
-                  {new Date(targetDate).toLocaleDateString()}
+                  {tenderTimeLabel(tenderStartIso(targetDate))}
                 </strong>
                 <span className="text-slate-500 text-[11px]">{durationMinutes} Minutes Live</span>
               </div>

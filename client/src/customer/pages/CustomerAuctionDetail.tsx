@@ -1,3 +1,4 @@
+import { tenderTimeLabel } from '../../types/tender-schedule';
 import React, { useEffect, useState } from 'react';
 import { customerAuctionsUpdated } from '../../hooks/useNotifications';
 import { Link, useParams } from 'react-router-dom';
@@ -55,14 +56,6 @@ interface InvitedVendor {
 const formatINR = (num: number | null | undefined): string => {
   if (num === null || num === undefined || Number.isNaN(Number(num))) return '—';
   return Number(num).toLocaleString('en-IN');
-};
-
-const formatDateTime = (iso?: string): string => {
-  if (!iso) return 'Immediate';
-  const normalized = iso.includes('T') || iso.endsWith('Z') ? iso : `${iso.replace(' ', 'T')}Z`;
-  const parsed = new Date(normalized);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
 export const CustomerAuctionDetail: React.FC = () => {
@@ -237,7 +230,7 @@ export const CustomerAuctionDetail: React.FC = () => {
           </div>
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5">
             <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Scheduled Window</span>
-            <span className="text-xs font-bold text-slate-800">{formatDateTime(auction.scheduled_start)}</span>
+            <span className="text-xs font-bold text-slate-800">{tenderTimeLabel(auction.scheduled_start)}</span>
           </div>
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5">
             <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Event Duration</span>
@@ -414,7 +407,7 @@ export const CustomerAuctionDetail: React.FC = () => {
                       return (
                         <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
                           <td className="py-3 px-4 text-slate-500 text-[11px] font-mono">
-                            {formatDateTime(b.created_at)}
+                            {tenderTimeLabel(b.created_at)}
                           </td>
                           <td className="py-3 px-4 text-slate-700 font-semibold">{b.product_name}</td>
                           <td className="py-3 px-4 text-slate-800 font-medium">{b.vendor_name}</td>

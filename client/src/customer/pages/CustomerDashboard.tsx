@@ -1,3 +1,4 @@
+import { tenderTimeLabel } from '../../types/tender-schedule';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Auction, TenderRequest, Facility, Vendor, Organization } from '../../types/procurement';
@@ -334,6 +335,7 @@ export const CustomerDashboard: React.FC = () => {
                       <a href={`/customer/auctions/${auc.id}`} className="text-sm font-bold text-slate-900 hover:text-blue-600 mt-0.5 block">
                         {auc.title} &rarr;
                       </a>
+                      <p className="mt-1 text-xs text-slate-600">Scheduled start · {tenderTimeLabel(auc.scheduled_start)}</p>
                     </div>
                     <div className="text-right">
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">Reserve Baseline</span>

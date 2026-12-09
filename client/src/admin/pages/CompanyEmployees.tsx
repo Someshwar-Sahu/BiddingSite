@@ -1,3 +1,4 @@
+import { tenderDateLabel, tenderTimeLabel } from '../../types/tender-schedule';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -14,14 +15,8 @@ type Action='deactivate'|'emergency_deactivate'|'reactivate'|'regenerate';
 const labels:Record<string,string>={active:'Active',pending_activation:'Pending activation',pending_registration:'Pending email verification',
   deactivated:'Deactivated',deactivate:'Deactivate',emergency_deactivate:'Emergency Deactivate',reactivate:'Reactivate',regenerate:'Generate New Activation Link'};
 const rowColumns='lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.7fr)_9rem]';
-const dateFormat=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'});
-const activityDateFormat=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
 const activityLabels:Record<string,string>={rotate_activation:'Activation link regenerated',deactivate:'Account deactivated',
   emergency_deactivate:'Emergency deactivation',reactivate:'Account reactivated'};
-function dateLabel(value?:string,format=dateFormat) {
-  const date=value?new Date(value.includes('T')?value:value.replace(' ','T')+'Z'):null;
-  return date && Number.isFinite(date.getTime())?format.format(date):'—';
-}
 
 function WorkList({work}:{work:Work[]}) {
   return <ul tabIndex={0} aria-label="Procurement work" className="mt-2 max-h-60 divide-y divide-slate-200 overflow-y-auto overscroll-contain rounded-lg border border-slate-200 bg-white px-3 focus-visible:outline-blue-600">{work.map(item=><li key={`${item.kind}:${item.id}`} className="flex flex-wrap items-start justify-between gap-2 py-2 text-slate-700">
@@ -35,7 +30,7 @@ function ActivityList({entries}:{entries:Activity[]}) {
     {entries.map(entry=><li key={entry.id} className="py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <strong className="text-slate-900">{activityLabels[entry.action]??'Account activity'}</strong>
-        <time className="text-xs text-slate-600">{dateLabel(entry.created_at,activityDateFormat)} IST</time>
+        <time className="text-xs text-slate-600">{tenderTimeLabel(entry.created_at)}</time>
       </div>
       <p className="break-words text-xs font-medium text-slate-600">{entry.actor_name || 'Actor unavailable'}</p>
       {entry.reason && <p className="mt-1 break-words text-sm text-slate-700">{entry.reason}</p>}
@@ -95,7 +90,7 @@ function ActivityDialog({endpoint,employee,onClose}:{endpoint:string;employee:Em
 function AccountStatus({employee,showLabel=false}:{employee:Employee;showLabel?:boolean}) {
   return <div className="space-y-1">
     <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${employee.status==='active'?'bg-emerald-50 text-emerald-900':employee.status==='deactivated'?'bg-slate-100 text-slate-700':'bg-amber-50 text-amber-900'}`}>{showLabel && 'Account · '}{labels[employee.status]??employee.status}</span>
-    {employee.verified_at && <p className="text-xs text-slate-600">{showLabel?'Work email verified':'Email verified'} {dateLabel(employee.verified_at)}</p>}
+    {employee.verified_at && <p className="text-xs text-slate-600">{showLabel?'Work email verified':'Email verified'} {(employee.verified_at ? tenderDateLabel(employee.verified_at) : '—')}</p>}
   </div>;
 }
 
@@ -136,7 +131,7 @@ function EmployeeDetails({base,employee,onChanged}: {base:string;employee:Employ
         <h3 className="font-bold text-slate-900">Account information</h3>
         <p className="mt-1 break-words font-semibold text-slate-800">{employee.full_name}</p>
         <p className="break-all text-xs text-slate-600">{employee.email}{employee.phone?` · ${employee.phone}`:''}</p>
-        <p className="mt-1 text-xs text-slate-600">Added {dateLabel(employee.created_at)}</p>
+        <p className="mt-1 text-xs text-slate-600">Added {(employee.created_at ? tenderDateLabel(employee.created_at) : '—')}</p>
       </div>
       <AccountStatus employee={employee} showLabel/>
     </section>
@@ -232,7 +227,7 @@ function Directory({id}:{id:string}) {
           </div>
           <div className="min-w-0 break-words text-xs text-slate-700"><span className="block font-semibold lg:sr-only">Phone</span>{employee.phone || '—'}</div>
           <AccountStatus employee={employee}/>
-          <div className="text-xs text-slate-700"><span className="block font-semibold lg:sr-only">Added</span>{dateLabel(employee.created_at)}</div>
+          <div className="text-xs text-slate-700"><span className="block font-semibold lg:sr-only">Added</span>{(employee.created_at ? tenderDateLabel(employee.created_at) : '—')}</div>
           <div className="text-xs tabular-nums text-slate-700 lg:text-center"><span className="block font-semibold lg:sr-only">Open work</span>{employee.outstanding_count}</div>
           <div className="col-span-2 lg:col-span-1 lg:text-right">
             <button className={`${secondary} whitespace-nowrap`} type="button" aria-expanded={selected===employee.id} onClick={()=>setSelected(selected===employee.id?'':employee.id)}>Manage Account</button>

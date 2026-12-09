@@ -68,3 +68,11 @@ The final 0A.3 correction gates Admin amendment approval on a current comparison
 Use the 0A.3 owner-approved build `phase0a3-amendments-7uQdab` as the baseline. Begin authorized 0A.4 numerical input, IST and countdown work after owner confirmation of the 0A.3 commit. Billing remains independently gated.
 
 Phase 9 includes a dedicated Admin Edit Auction page or structured editing interface. Prefer a dedicated page for complex multi-lot auctions and choose the layout during that phase. Show auction identity and status, prepopulate existing values, group specifications, schedule, commercial terms and supplier information, enforce existing state-based field restrictions, and provide clear save/cancel and consequential confirmations. Reuse Builder components and authorized backend operations. Phase 10 includes integrated browser and authorization verification for this editing journey.
+
+
+Checkpoint 0A.4 began from owner commit `7e8f846`. Use the isolated focused acceptance runner first, then provide the verified stage for owner manual testing via the existing launcher. Record the evidence and await explicit acceptance and the owner-run checkpoint commit before beginning billing.
+
+
+### Phase 1 entry gate
+
+All preliminary checkpoints are owner-approved. Use owner-accepted `phase0a4-schedule-Cd9NZk` as the baseline for verifying the additive billing foundation migration on disposable pre-billing fixtures. Start after owner confirmation of the 0A.4 commit. Use existing procurement behavior during Phase 1 and keep operational billing enforcement, customer billing screens and later financial workflows in their approved phases.

@@ -177,3 +177,38 @@ Owner retry `retry-xSIMuh` confirmed a browser failure at the pre-confirmation S
 | Owner acceptance | Owner confirmed remaining functionality and approved closure | Accepted at checkpoint level |
 
 The final suite logs record schedule boundaries, precise amendments, migration and legacy values, company-scoped history, actionable notifications, unread count, confirmation before application, tender revision and conversion, automatic launch and live extension. Earlier timeouts, the confirmed first-click application defect and their corrections remain documented. The owner-run Git checkpoint is pending. Add the deferred Phase 9 Edit Auction UI journey to Phase 10 integrated verification. Review the state-based field rules, prepopulation, save/cancel and consequential confirmations.
+
+
+### 0A.4 focused owner verification
+
+| Coverage | Evidence expected | Status |
+| --- | --- | --- |
+| P0-04 numeric inputs | Chromium clear/type/blur, leading zeros, decimal values, missing or invalid required fields, integer-only validity, preserved identifiers, exact SQLite values, required field rejection and optional omission through HTTP. CSV validation and persistence also run. | Pending |
+| P0-05 schedule and dates | IST preview in New York and consistent buyer display in Tokyo; date-boundary crossing, repeated unchanged edits without drift, revised approval preservation, approved conversion, and vendor PDF text. | Pending |
+| UI-02 countdown | Real observer and vendor wait at zero until server opens bidding, correct live effective end, extension, actual vendor decimal bid, reconnect/refresh, near-end urgency and terminal removal. | Pending |
+| Adjacent coverage | Existing 0A.3 tender, amendment and focused UI suites, event scoping, report generation and report access. | Pending |
+| Final checkpoint acceptance | Owner-run typechecks, clean stage builds and fingerprints followed by synthetic manual QA and explicit owner acceptance. | Pending |
+
+Owner stage `phase0a4-KFsM0f` verified the first 0A.4 build and all five commercial checks. The tender suite failed with a duplicate internal ID during two fixed-clock submissions. The corrected acceptance case forces the old suffix collision and requires two HTTP 201 responses and independent stored tenders with separate public tracking numbers. This case and the remaining suites await a fresh owner-run build. No current manual acceptance is recorded.
+
+### 0A.4 final scheduling input acceptance
+
+Earlier owner stage `phase0a4-6zmWMx` passed all 15 mandatory checks. Preserve the numeric, countdown, PDF, tender UUID, and other accepted evidence. Date input manual review identified the distinction between a correct IST interpretation and an ambiguous control.
+
+| Check | Required evidence for the refreshed frontend | Status |
+| --- | --- | --- |
+| Primary schedule controls | Named month, hours 01–12, minutes 00–59, AM/PM and explicit IST. No native datetime-local field or exposed seconds. Calendar select, keyboard and month/year navigation, invalid dates, outside and Escape dismissal. | Pending |
+| Precision and approvals | Noon/midnight, New York/Tokyo display, unchanged saves preserve seconds and milliseconds, amended schedule is minute-level, buyer approval unchanged for identical selected values and invalidated for a genuine revision. | Pending |
+| Integration | Amendment validation and approval, tender conversion, bounded calendar overlay inside the mobile amendment and buyer forms. Backend fingerprint verification, frontend typecheck and fresh frontend production build. | Pending |
+| Manual | Owner confirmation of the corrected inputs in the existing synthetic fixture. | Pending |
+
+
+### Final 0A.4 evidence and owner sign-off
+
+| Evidence | Result |
+| --- | --- |
+| `phase0a4-6zmWMx` and `PHASE_0A4_AUTOMATED_PASSED` | 15 named checks passed. Retains procurement input, CSV, UUID collision regression, elapsed scheduling, countdown, report and compatibility evidence. |
+| `phase0a4-schedule-Cd9NZk` and `PHASE_0A4_SCHEDULE_PASSED` | 10 named checks passed. Archive and extraction, backend fingerprint, frontend types, build and fingerprint, scheduling, tender, amendment and UI. |
+| Owner manual checks | Passed 8/8. Admin Builder picker, time selection, calendar, buyer tender wizard, Admin tender review/editing, amendment scheduling, date presentation/validation and overall acceptance. Zero failed, blocked or pending. No observations. |
+
+Checkpoint 0A.4 is verified and owner-approved. The owner-run Git checkpoint is pending.

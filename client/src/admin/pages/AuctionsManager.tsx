@@ -1,3 +1,5 @@
+import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
+import { procurementNumber } from '../../types/procurement-numbers';
 import { AmendmentReview } from './AmendmentReview';
 import { amendmentCategories, AmendmentStatus } from '../../components/AmendmentDetails';
 import { tenderTimeLabel } from '../../types/tender-schedule';
@@ -22,15 +24,20 @@ export const AuctionsManager: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
   const [activeInvitesAuction, setActiveInvitesAuction] = useState<{ id: string; title: string } | null>(null);
 
-  const [auctionControl, setAuctionControl] = useState<{id:string; action:'end'|'extend'|'cancel'; reason:string; minutes:number}|null>(null);
+  const [auctionControl, setAuctionControl] = useState<{id:string; action:'end'|'extend'|'cancel'; reason:string; minutes:string}|null>(null);
   const [auctionControlError, setAuctionControlError] = useState('');
   const [auctionControlBusy, setAuctionControlBusy] = useState(false);
   const submitAuctionControl = async (e: React.FormEvent) => {
     e.preventDefault(); if (!auctionControl) return;
+    const minutes = procurementNumber(auctionControl.minutes);
+    if (auctionControl.action === 'extend' && (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 120)) {
+      setAuctionControlError('Enter a whole-number extension between 1 and 120 minutes.');
+      return;
+    }
     setAuctionControlBusy(true); setAuctionControlError('');
     try {
       const r = await fetch(`/api/admin/auctions/${encodeURIComponent(auctionControl.id)}/control`, {
-        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(auctionControl)
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...auctionControl, minutes:auctionControl.action === 'extend' ? minutes : undefined})
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Action could not be applied');
@@ -362,7 +369,7 @@ export const AuctionsManager: React.FC = () => {
                     <div className="flex items-center justify-between text-[11px] bg-slate-50 p-2.5 rounded-xl text-slate-600 border border-slate-100">
                       <span><strong>{r.lots?.length || 0}</strong> Lots</span>
                       <span>Duration: <strong>{r.duration_minutes}m</strong></span>
-                      <span>Target: <strong>{new Date(r.target_date || '').toLocaleDateString()}</strong></span>
+                      <span>Target: <strong>{tenderTimeLabel(r.target_date)}</strong></span>
                     </div>
 
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -536,13 +543,13 @@ export const AuctionsManager: React.FC = () => {
                       </button>
 
                       {isLive && <>
-                        <button type="button" onClick={() => setAuctionControl({id:auc.id,action:'extend',reason:'',minutes:10})}
+                        <button type="button" onClick={() => setAuctionControl({id:auc.id,action:'extend',reason:'',minutes:'10'})}
                           className="px-3 py-2 rounded-lg border border-blue-300 text-blue-700 bg-blue-50 font-semibold">⏱ Extend</button>
-                        <button type="button" onClick={() => setAuctionControl({id:auc.id,action:'end',reason:'',minutes:0})}
+                        <button type="button" onClick={() => setAuctionControl({id:auc.id,action:'end',reason:'',minutes:''})}
                           className="px-3 py-2 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 font-semibold">■ End Now</button>
                       </>}
                       {(isLive || isScheduled) && <button type="button"
-                        onClick={() => setAuctionControl({id:auc.id,action:'cancel',reason:'',minutes:0})}
+                        onClick={() => setAuctionControl({id:auc.id,action:'cancel',reason:'',minutes:''})}
                         className="px-3 py-2 rounded-lg border border-red-300 text-red-700 bg-red-50 font-semibold">Cancel Auction</button>}
 
                       {/* Official Settlement Audit PDF: ONLY available once auction is ended */}
@@ -582,7 +589,7 @@ export const AuctionsManager: React.FC = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-100">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">Start Time</span>
-                      <strong className="text-slate-800">{new Date(auc.scheduled_start).toLocaleString()}</strong>
+                      <strong className="text-slate-800">{tenderTimeLabel(auc.scheduled_start)}</strong>
                     </div>
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">Duration</span>
@@ -609,8 +616,8 @@ export const AuctionsManager: React.FC = () => {
           <h2 className="font-bold text-lg">{auctionControl.action === 'end' ? 'End auction immediately?' : auctionControl.action === 'extend' ? 'Extend live auction' : 'Cancel auction'} — {auctionControl.id}</h2>
           <p className="text-xs text-slate-500">The action and reason will be stored in the audit log. Ending or cancelling stops further bidding; ending does not automatically award a contract.</p>
           {auctionControl.action === 'extend' && <label className="block text-xs font-semibold">Additional minutes (1–120)
-            <input type="number" min={1} max={120} required value={auctionControl.minutes}
-              onChange={e => setAuctionControl(c => c ? {...c,minutes:Number(e.target.value)} : c)}
+            <ProcurementNumberInput min={1} max={120} required value={auctionControl.minutes}
+              onValueChange={value => setAuctionControl(c => c ? {...c,minutes:value} : c)}
               className="block w-full border border-slate-300 rounded-lg p-2 mt-1" /></label>}
           <label className="block text-xs font-semibold">Reason (required, minimum 8 characters)
             <textarea rows={3} required minLength={8} maxLength={1000} value={auctionControl.reason}

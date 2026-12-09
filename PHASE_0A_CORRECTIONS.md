@@ -100,3 +100,19 @@ The amendment review confirmation defect was reproduced by the owner-run browser
 ### 0A.3 verified and accepted
 
 The confirmation repair and the adjacent tender regression passed on owner stage `phase0a3-amendments-7uQdab`. The owner approved closure after confirming remaining functionality. The detailed manual outcomes were not supplied. Preserve the earlier failure evidence and use this accepted stage as the 0A.4 baseline after the owner confirms the Git checkpoint. The current Admin Builder edit workflow is accepted. Its dedicated editing interface is a Phase 9 improvement with Phase 10 coverage.
+
+
+### 0A.4 procurement input and timing corrections
+
+Replaced on-change fallback and truncation in the covered procurement forms with editable drafts and on-blur leading-zero normalization. Explicit blank, malformed or non-finite required values fail validation. Optional tender ceiling and optional amendment values retain their established semantics. Older API callers may omit intentional creation defaults as before; supplied invalid values never receive those defaults. The UI always sends the explicitly displayed schedule and duration. Vendor manual bid input retains a blank draft and never submits a fallback value. Quick Bid remains a separate action with existing calculations.
+
+Schedule inputs use IST wall time and retain exact saved instants. Formatting recognizes offset-qualified ISO strings and UTC values from SQLite and the established legacy tender parser. No stored dates are rewritten. An externally supplied timestamp with unknown historical timezone cannot be inferred reliably. Observer and vendor timers use the server's scheduled-start or effective-end ticks, present a waiting state around zero, and suppress the clock for terminal or unrelated states. Existing auction transitions, cancellation rules and financial scope are unchanged.
+
+The mandatory 0A.4 verification exposed a tender ID collision in `phase0a4-KFsM0f/phase0a3-tender.log`. The trigger was two valid submissions generated within the same clock millisecond and random bucket. The creation path now uses UUID-based internal IDs and maintains the existing public tracking number format. A deterministic regression case is pending owner execution.
+
+The owner accepted the core 0A.4 automation in stage `phase0a4-6zmWMx` and reported that the actual native scheduling controls could still appear as MM/DD/YYYY and include seconds and milliseconds. The shared IST picker replaces those inputs across the five forms. It displays an abbreviated month and explicit AM/PM and communicates IST inside the controls. The implementation retains hidden precision on unchanged saves and uses a minute-level timestamp only after an actual schedule change. Existing approval rules, countdowns and numeric implementation stay in place. Targeted owner verification remains pending.
+
+
+### Final preliminary closure
+
+Checkpoint 0A.4 is verified and owner-approved. Stage `phase0a4-6zmWMx` passed all 15 original checks and the final schedule stage `phase0a4-schedule-Cd9NZk` passed all 10 targeted checks. All eight owner manual cases passed without observations. Prior failed evidence, the tender UUID fix and the calendar refinement are preserved. No preliminary acceptance work remains. The owner-run feature-branch commit gates Phase 1 application changes.

@@ -1,3 +1,4 @@
+import { auctionNumber } from './auction-validation.js';
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { tenderSchedule, TenderWorkflowError } from './tender-specifications.js';
@@ -9,8 +10,7 @@ type Change={key:string;label:string;before:Value;proposed:Value;kind?:'time'|'m
 export type Snapshot={changes:Change[];baseline:string};
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const present=(value:unknown)=>value!==undefined && value!==null;
-const positive=(value:unknown)=>(typeof value==='number'||(typeof value==='string' && !!value.trim())) &&
-  Number.isFinite(Number(value)) && Number(value)>0;
+const positive = (value: unknown) => auctionNumber(value) > 0;
 
 export function amendmentPlan(db:Database.Database,auction:any,type:string,details:any) {
   if (!details || typeof details!=='object' || Array.isArray(details)) throw new TenderWorkflowError('Provide valid amendment details.');

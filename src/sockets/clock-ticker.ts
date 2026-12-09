@@ -51,6 +51,7 @@ export function startAuctionTicker(io: SocketIOServer, db: Database.Database): N
 
       io.to(`auction:${auction.id}`).emit('clock_tick', {
         remainingSeconds: state.remainingSeconds,
+        scheduledStart: auction.scheduled_start,
         formattedTime,
         status: state.status === 'live' && auction.status === 'extended' ? 'extended' : state.status,
         isHardStopReached: state.isHardStopReached,

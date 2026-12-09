@@ -1,4 +1,4 @@
-import { validAuctionLots } from './auction-validation.js';
+import { auctionNumber, validSubmittedTenderLots } from './auction-validation.js';
 
 const textFields={
   title:'Tender title',category:'Procurement category',delivery_location:'Delivery site',special_terms:'Commercial terms',
@@ -26,8 +26,7 @@ function tenderStart(value:unknown,legacy:boolean) {
 
 export function tenderSchedule(start:unknown,duration:unknown,legacy=false) {
   const startTime=tenderStart(start,legacy);
-  if ((typeof duration!=='number' && typeof duration!=='string') || String(duration).trim()==='') return null;
-  const minutes=Number(duration);
+  const minutes=auctionNumber(duration);
   const end=new Date(startTime+minutes*60000);
   if (!Number.isFinite(minutes) || minutes<=0 || !Number.isFinite(end.getTime()) || end.getTime()<=startTime) return null;
   return {start:new Date(startTime),end,minutes};
@@ -82,7 +81,7 @@ export function specificationPatch(existing:any,body:any) {
     if (schedule.minutes!==Number(existing.duration_minutes)) change('duration_minutes','Auction duration',schedule.minutes);
   }
   if (body.lots!==undefined) {
-    if (!validAuctionLots(body.lots,true)) throw new TenderWorkflowError('Invalid lot specifications.');
+    if (!validSubmittedTenderLots(body.lots)) throw new TenderWorkflowError('Invalid lot specifications.');
     if (JSON.stringify(canonicalLots(readJson(existing.lots_json),existing.category))!==JSON.stringify(canonicalLots(body.lots,existing.category)))
       change('lots_json','Lot specifications',JSON.stringify(body.lots));
   }

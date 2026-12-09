@@ -1,3 +1,6 @@
+import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
+import { lotInputError, lotPayload, procurementNumber, type LotDraft } from '../../types/procurement-numbers';
+import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useState } from 'react';
 import { TenderRequest, Lot } from '../../types/procurement';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -23,7 +26,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
   const [now,setNow]=useState(Date.now);
   const [declineReason, setDeclineReason] = useState('Declined by NexTrade Operations Desk');
 
-  const [lots, setLots] = useState<Lot[]>([]);
+  const [lots, setLots] = useState<LotDraft[]>([]);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [deliveryLocation, setDeliveryLocation] = useState('');
@@ -37,7 +40,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
     setRequest(r);
     setTitle(r.title||'');setCategory(r.category??'');setDeliveryLocation(r.delivery_location??'');
     setStartInput(tenderStartInput(r.target_date));setDuration(String(r.duration_minutes??''));
-    setTerms(r.special_terms??'');setLots(r.lots||[]);
+    setTerms(r.special_terms??'');setLots((r.lots || []).map((lot: Lot) => ({...lot, bid_decrement: lot.bid_decrement ?? 5})));
     setExtraTerms({
       payment_terms:r.payment_terms??'',delivery_timeline:r.delivery_timeline??'',
       compliance_requirements:r.compliance_requirements??'',
@@ -121,6 +124,16 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
       setErrorMessage('Please define at least one procurement lot.');
       return;
     }
+    const start = tenderStartIso(startInput);
+    const minutes = procurementNumber(duration);
+    if (!start || !(minutes >= 0.001)) {
+      setErrorMessage(!start ? 'Enter a valid auction start in IST.' : 'Enter a positive duration of at least 0.001 minutes.');
+      return;
+    }
+    for (const [index, lot] of lots.entries()) {
+      const error = lotInputError(lot, index);
+      if (error) { setErrorMessage(error); return; }
+    }
     setSaving(true);
     setErrorMessage(null);
     setNotice('');
@@ -132,12 +145,12 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
           specification_version:request.specification_version,
           title,
           category,
-          target_date:tenderStartIso(startInput),
-          duration_minutes: duration,
+          target_date:start,
+          duration_minutes: minutes,
           delivery_location: deliveryLocation,
           special_terms: terms,
           ...extraTerms,
-          lots,
+          lots: lots.map(lotPayload),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -270,18 +283,14 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
 
                 <fieldset className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2" disabled={!pending || saving}>
                     <legend className="px-1 font-bold text-slate-900">Auction schedule</legend>
-                    <label className="font-bold text-slate-700">Auction start (IST)
-                      <input type="datetime-local" step="0.001" value={startInput} required
-                        onChange={e=>{setHasEdited(true);setStartInput(e.target.value);}}
-                        className="mt-1 block w-full rounded-lg border border-slate-300 p-2"/>
-                    </label>
+                    <IstScheduleInput label="Auction start (IST)" value={startInput}
+                      onChange={value=>{setHasEdited(true);setStartInput(value);}} />
                     <label className="font-bold text-slate-700">Duration (Minutes)
-                    <input
-                      type="number"
+                    <ProcurementNumberInput
                       min="0.001"
                       step="any"
                       value={duration}
-                      onChange={(e) => { setHasEdited(true); setDuration(e.target.value); }}
+                      onValueChange={value => { setHasEdited(true); setDuration(value); }}
                       className="mt-1 block w-full rounded-lg border border-slate-300 p-2 font-mono"
                     />
                     </label>
@@ -365,10 +374,9 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                                 className="min-w-32 rounded border border-slate-300 p-1"/>
                             </td>
                             <td className="p-2">
-                              <input
-                                type="number"
+                              <ProcurementNumberInput step="any"
                                 value={l.quantity}
-                                onChange={(e) => handleLotChange(idx, 'quantity', Number(e.target.value))}
+                                onValueChange={value => handleLotChange(idx, 'quantity', value)}
                                 className="w-20 border border-slate-300 p-1 rounded font-mono font-bold"
                               />
                             </td>
@@ -386,27 +394,24 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                               </select>
                             </td>
                             <td className="p-2">
-                              <input
-                                type="number"
+                              <ProcurementNumberInput step="any"
                                 value={l.reserve_price}
-                                onChange={(e) => handleLotChange(idx, 'reserve_price', Number(e.target.value))}
+                                onValueChange={value => handleLotChange(idx, 'reserve_price', value)}
                                 className="w-24 border border-slate-300 p-1 rounded font-mono font-bold"
                               />
                             </td>
                             <td className="p-2">
-                              <input
-                                type="number"
+                              <ProcurementNumberInput step="any"
                                 aria-label={`Lot ${idx+1} starting price`}
                                 value={l.start_price??''}
-                                onChange={e=>handleLotChange(idx,'start_price',e.target.value===''?undefined:Number(e.target.value))}
+                                onValueChange={value=>handleLotChange(idx,'start_price',value)}
                                 className="w-24 rounded border border-slate-300 p-1 font-mono"
                               />
                             </td>
                             <td className="p-2">
-                              <input
-                                type="number"
+                              <ProcurementNumberInput step="any"
                                 value={l.bid_decrement}
-                                onChange={(e) => handleLotChange(idx, 'bid_decrement', Number(e.target.value))}
+                                onValueChange={value => handleLotChange(idx, 'bid_decrement', value)}
                                 className="w-20 border border-slate-300 p-1 rounded font-mono"
                               />
                             </td>

@@ -50,3 +50,8 @@ The owner verified and accepted 0A.2. The accepted activity presentation starts 
 ### Accepted checkpoint and UI sequencing
 
 Checkpoint 0A.3 is owner-approved on stage `phase0a3-amendments-7uQdab`. The owner accepted the current Admin Builder edit flow and deferred its dedicated editing interface to Phase 9 under R16. Phase 10 integrated verification under R20 includes that journey. The change concerns delivery sequence and UI presentation. Existing auction permissions and scheduling rules continue to apply.
+
+
+### Preliminary checkpoint disposition
+
+All four 0A checkpoints are owner-approved. Scheduling controls present date, time and timezone unambiguously within the control and preserve the exact timestamp when the selection is unchanged. Apply the shared scheduling approach to future billing deadlines where applicable under R16. This records the accepted UI standard and leaves the approved commercial policies intact.

@@ -1,3 +1,6 @@
+import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
+import { lotInputError, lotPayload, procurementNumber, type LotDraft } from '../../types/procurement-numbers';
+import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useState } from 'react';
 import { tenderStartInput,tenderStartIso } from '../../types/tender-schedule';
 import { TenderRequest, Lot } from '../../types/procurement';
@@ -18,10 +21,10 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
     fetch('/api/customer/categories').then(r => r.ok ? r.json() : null).then(d => setAvailableCategories(d?.categories || [])).catch(() => {});
   }, []);
   const [targetDate, setTargetDate] = useState('');
-  const [duration, setDuration] = useState(45);
+  const [duration, setDuration] = useState('');
   const [deliveryLocation, setDeliveryLocation] = useState('');
   const [terms, setTerms] = useState('');
-  const [lots, setLots] = useState<Lot[]>([]);
+  const [lots, setLots] = useState<LotDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,10 +37,10 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
           setRequest(r);
           setTitle(r.title || '');
           setCategory(r.category || 'General Procurement');
-          setDuration(r.duration_minutes || 45);
+          setDuration(String(r.duration_minutes ?? ''));
           setDeliveryLocation(r.delivery_location || '');
           setTerms(r.special_terms || '');
-          setLots(r.lots || []);
+          setLots((r.lots || []).map((lot: Lot) => ({...lot, bid_decrement: lot.bid_decrement ?? 5})));
           setTargetDate(tenderStartInput(r.target_date));
         }
         setLoading(false);
@@ -81,6 +84,16 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
       return;
     }
 
+    const start = tenderStartIso(targetDate);
+    const minutes = procurementNumber(duration);
+    if (!start || !(Number.isInteger(minutes) && minutes >= 15 && minutes <= 240)) {
+      setError(!start ? 'Enter a valid auction start in IST.' : 'Enter a whole-number duration between 15 and 240 minutes.');
+      return;
+    }
+    for (const [index, lot] of lots.entries()) {
+      const error = lotInputError(lot, index);
+      if (error) { setError(error); return; }
+    }
     setSaving(true);
     setError(null);
     try {
@@ -91,11 +104,11 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
           specification_version:request?.specification_version,
           title: title.trim(),
           category,
-          target_date:tenderStartIso(targetDate),
-          duration_minutes: duration,
+          target_date:start,
+          duration_minutes: minutes,
           delivery_location: deliveryLocation,
           special_terms: terms,
-          lots,
+          lots: lots.map(lotPayload),
         }),
       });
       const data = await res.json();
@@ -164,23 +177,15 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Target Start Date & Time (IST)</label>
-                  <input
-                    type="datetime-local"
-                    step="0.001"
-                    value={targetDate}
-                    onChange={(e) => setTargetDate(e.target.value)}
-                    className="w-full border border-slate-300 p-2 rounded-lg"
-                  />
+                  <IstScheduleInput label="Target Start Date & Time (IST)" value={targetDate} onChange={setTargetDate} />
                 </div>
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Auction Duration (Mins)</label>
-                  <input
-                    type="number"
+                  <ProcurementNumberInput
                     min="15"
                     max="240"
                     value={duration}
-                    onChange={(e) => setDuration(Number(e.target.value))}
+                    onValueChange={setDuration}
                     className="w-full border border-slate-300 p-2 rounded-lg font-mono"
                   />
                 </div>
@@ -244,10 +249,9 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
                             />
                           </td>
                           <td className="p-2">
-                            <input
-                              type="number"
+                            <ProcurementNumberInput step="any"
                               value={l.quantity}
-                              onChange={(e) => handleLotChange(idx, 'quantity', Number(e.target.value))}
+                              onValueChange={value => handleLotChange(idx, 'quantity', value)}
                               className="w-20 border border-slate-300 p-1 rounded font-mono font-bold"
                             />
                           </td>
@@ -265,18 +269,16 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
                             </select>
                           </td>
                           <td className="p-2">
-                            <input
-                              type="number"
+                            <ProcurementNumberInput step="any"
                               value={l.reserve_price}
-                              onChange={(e) => handleLotChange(idx, 'reserve_price', Number(e.target.value))}
+                              onValueChange={value => handleLotChange(idx, 'reserve_price', value)}
                               className="w-24 border border-slate-300 p-1 rounded font-mono font-bold"
                             />
                           </td>
                           <td className="p-2">
-                            <input
-                              type="number"
+                            <ProcurementNumberInput step="any"
                               value={l.bid_decrement}
-                              onChange={(e) => handleLotChange(idx, 'bid_decrement', Number(e.target.value))}
+                              onValueChange={value => handleLotChange(idx, 'bid_decrement', value)}
                               className="w-20 border border-slate-300 p-1 rounded font-mono"
                             />
                           </td>

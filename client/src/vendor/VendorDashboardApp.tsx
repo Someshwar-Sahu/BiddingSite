@@ -1,3 +1,4 @@
+import { tenderTimeLabel } from '../types/tender-schedule';
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { SearchBar } from '../components/SearchBar';
@@ -448,7 +449,7 @@ export const VendorDashboardApp: React.FC = () => {
                           <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
                             <span>Buyer: <strong className="text-slate-200">{tender.customerName}</strong></span>
                             <span>•</span>
-                            <span>Starts: <strong className="text-amber-300 font-mono">{new Date(tender.scheduledStart).toLocaleString('en-IN')}</strong></span>
+                            <span>Starts: <strong className="text-amber-300 font-mono">{tenderTimeLabel(tender.scheduledStart)}</strong></span>
                             <span>•</span>
                             <span>Duration: {tender.durationMinutes} mins</span>
                             <span>•</span>
@@ -513,7 +514,7 @@ export const VendorDashboardApp: React.FC = () => {
                           <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
                             <span>Buyer: {tender.customerName}</span>
                             <span>•</span>
-                            <span>{tender.status === 'cancelled' ? 'Cancelled' : 'Concluded'}: {new Date(tender.currentEnd).toLocaleDateString('en-IN')}</span>
+                            <span>{tender.status === 'cancelled' ? 'Cancelled' : 'Concluded'}: {tenderTimeLabel(tender.currentEnd)}</span>
                             <span>•</span>
                             <span>Lots Evaluated: {tender.totalLots}</span>
                           </div>
