@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { Auction, TenderRequest, Facility, Vendor, Amendment, Organization } from '../../types/procurement';
+import { Auction, TenderRequest, Facility, Vendor, Organization } from '../../types/procurement';
 import { customerAuctionsUpdated } from '../../hooks/useNotifications';
 import { SearchBar } from '../../components/SearchBar';
 import { InspectRequestModal } from './InspectRequestModal';
 import { CustomerEditRequestModal } from './CustomerEditRequestModal';
 import { CustomerAmendmentModal } from './CustomerAmendmentModal';
+import { AmendmentHistory } from './AmendmentHistory';
 import { AddFacilityModal } from './AddFacilityModal';
 import { AddSupplierModal } from './AddSupplierModal';
 
@@ -18,7 +19,6 @@ export const CustomerDashboard: React.FC = () => {
   const [tenderRequests, setTenderRequests] = useState<TenderRequest[]>([]);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [suppliers, setSuppliers] = useState<Vendor[]>([]);
-  const [amendments, setAmendments] = useState<Amendment[]>([]);
   const [manageDirectory,setManageDirectory]=useState(false);
   const [activeTab, setActiveTab] = useState<'auctions' | 'facilities' | 'suppliers' | 'amendments'>('auctions');
 
@@ -27,7 +27,6 @@ export const CustomerDashboard: React.FC = () => {
   const [auctionSearch, setAuctionSearch] = useState('');
   const [facilitySearch, setFacilitySearch] = useState('');
   const [supplierSearch, setSupplierSearch] = useState('');
-  const [amendmentSearch, setAmendmentSearch] = useState('');
 
   // Modals state
   const [editReqId, setEditReqId] = useState<string | null>(null);
@@ -38,6 +37,8 @@ export const CustomerDashboard: React.FC = () => {
 
   const inspectReqId = searchParams.get('inspectRequest');
   const targetAuctionId = searchParams.get('auctionId');
+  const amendmentId=searchParams.get('amendmentId');
+  const requestedTab=searchParams.get('tab');
 
   const requestVersion = useRef(0);
   const loadDashboard = async () => {
@@ -58,7 +59,6 @@ export const CustomerDashboard: React.FC = () => {
       setTenderRequests(d.tenderRequests || []);
       setFacilities(d.facilities || []);
       setSuppliers(d.vendorPool || []);
-      setAmendments(d.amendments || []);
       setManageDirectory(d.manageCompanyDirectory === true);
     } catch (_) {}
   };
@@ -66,18 +66,19 @@ export const CustomerDashboard: React.FC = () => {
   useEffect(() => {
     window.addEventListener(customerAuctionsUpdated, loadDashboard);
     loadDashboard();
-    const tabParam = searchParams.get('tab') as any;
-    if (['auctions', 'facilities', 'suppliers', 'amendments'].includes(tabParam)) {
-      setActiveTab(tabParam);
-    }
     return () => {
       requestVersion.current++;
       window.removeEventListener(customerAuctionsUpdated, loadDashboard);
     };
   }, []);
 
+  useEffect(()=>{
+    setActiveTab(requestedTab==='facilities'||requestedTab==='suppliers'||requestedTab==='amendments'?requestedTab:'auctions');
+  },[requestedTab]);
+
   const handleTabChange = (t: 'auctions' | 'facilities' | 'suppliers' | 'amendments') => {
     setActiveTab(t);
+    if (t!=='amendments') searchParams.delete('amendmentId');
     if (t === 'auctions') {
       searchParams.delete('tab');
     } else {
@@ -147,19 +148,6 @@ export const CustomerDashboard: React.FC = () => {
     );
   });
 
-  // 4. Filtered Amendments
-  const filteredAmendments = amendments.filter((a) => {
-    if (!amendmentSearch.trim()) return true;
-    const q = amendmentSearch.toLowerCase();
-    return (
-      a.id.toLowerCase().includes(q) ||
-      (a.auction_title || '').toLowerCase().includes(q) ||
-      (a.auction_id || '').toLowerCase().includes(q) ||
-      (a.reason || '').toLowerCase().includes(q) ||
-      (a.admin_notes || '').toLowerCase().includes(q)
-    );
-  });
-
   return (
     <div className="space-y-6">
       {/* 1. KPI Spend Overview */}
@@ -201,7 +189,7 @@ export const CustomerDashboard: React.FC = () => {
             {tenderRequests
               .filter((r) => r.status === 'pending_review')
               .map((r) => {
-                const isRevised = r.admin_revised === 1;
+                const needsApproval = !r.workflow?.buyer_approved;
                 return (
                   <div
                     key={r.id}
@@ -214,12 +202,12 @@ export const CustomerDashboard: React.FC = () => {
                         </span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            isRevised
+                            needsApproval
                               ? 'bg-amber-100 text-amber-900 border border-amber-300'
                               : 'bg-blue-50 text-blue-800'
                           }`}
                         >
-                          {isRevised ? '⚡ REVISED • AWAITING BUYER' : '📋 INTAKE RECEIVED'}
+                          {needsApproval?'Buyer approval required':r.workflow?.admin_reviewed?'Admin review complete':'Buyer approved · Admin review pending'}
                         </span>
                       </div>
                       <strong className="block text-slate-900 text-xs mt-1.5">{r.title}</strong>
@@ -244,7 +232,7 @@ export const CustomerDashboard: React.FC = () => {
                         }}
                         className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-[11px] transition-colors shadow-xs cursor-pointer flex items-center gap-1"
                       >
-                        <span>🔍</span> Inspect / Sign Off
+                        <span aria-hidden="true">🔍</span> {needsApproval && r.can_modify!==false?'Inspect / Sign Off':'Inspect Specifications'}
                       </button>
                     </div>
                   </div>
@@ -255,18 +243,18 @@ export const CustomerDashboard: React.FC = () => {
       )}
 
       {/* 3. Navigation Tabs */}
-      <div className="border-b border-slate-200 flex items-center gap-2 text-xs font-bold">
+      <div className="grid grid-cols-2 gap-x-2 border-b border-slate-200 text-xs font-bold sm:flex sm:flex-wrap sm:items-center">
         {[
           { key: 'auctions', label: `Active & Scheduled Tenders (${activeAuctions.length})` },
           { key: 'facilities', label: `Delivery Plants (${facilities.length})` },
           { key: 'suppliers', label: `Authorized Suppliers (${suppliers.length})` },
-          { key: 'amendments', label: `Amendments History (${amendments.length})` },
+          { key: 'amendments', label: `Amendments History (${kpis.amendmentsCount||0})` },
         ].map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => handleTabChange(t.key as any)}
-            className={`py-3 px-4 border-b-2 transition-colors cursor-pointer ${
+            className={`min-w-0 border-b-2 px-2 py-3 text-left transition-colors sm:px-4 ${
               activeTab === t.key
                 ? 'border-blue-600 text-blue-600 font-bold'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -551,57 +539,11 @@ export const CustomerDashboard: React.FC = () => {
       )}
 
       {/* TAB 4: AMENDMENTS HISTORY */}
-      {activeTab === 'amendments' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200">
-            <div>
-              <h3 className="font-bold text-slate-800 text-xs">Tender Amendments History ({amendments.length})</h3>
-              <p className="text-[11px] text-slate-400">All governed specification and schedule revisions submitted to the desk.</p>
-            </div>
-            <SearchBar
-              value={amendmentSearch}
-              onChange={setAmendmentSearch}
-              placeholder="Search by amendment ID, tender title, reason..."
-              className="w-full sm:w-80"
-            />
-          </div>
-
-          {filteredAmendments.length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
-              No amendment requests found matching your query.
-            </div>
-          ) : (
-            filteredAmendments.map((a) => (
-              <div key={a.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-blue-600">{a.id}</span>
-                    <span className="text-slate-400">&rarr;</span>
-                    <strong className="text-slate-800">{a.auction_title || a.auction_id}</strong>
-                  </div>
-                  <span
-                    className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${
-                      a.status === 'approved'
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                        : a.status === 'rejected'
-                        ? 'bg-red-50 text-red-800 border border-red-200'
-                        : 'bg-amber-50 text-amber-800 border border-amber-200'
-                    }`}
-                  >
-                    {a.status}
-                  </span>
-                </div>
-                <p className="text-slate-800 font-medium">Business Justification: "{a.reason}"</p>
-                {a.admin_notes && (
-                  <p className="text-blue-700 bg-blue-50 p-2 rounded-lg text-[11px]">
-                    <strong>NexTrade Operations Desk Remark:</strong> {a.admin_notes}
-                  </p>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      )}
+      {activeTab==='amendments' && <AmendmentHistory detailId={amendmentId} onView={id=>{
+        const params=new URLSearchParams(searchParams);
+        if (id) params.set('amendmentId',id); else params.delete('amendmentId');
+        setSearchParams(params);
+      }}/>}
 
       {/* MODAL 1: Inspect & Sign Off (URL-Synchronized) */}
       {inspectReqId && (

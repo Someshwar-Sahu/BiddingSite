@@ -116,4 +116,64 @@ Final owner-run evidence is `NexTrade-QA/phase0a2-manual-corrections-MTbJhC`. Ar
 | Unassigned company work | Pass |
 | Overall UI acceptance | Pass |
 
-Final manual total is 8/8 passed, 0 failed, 0 blocked and 0 pending. Owner recorded no observations. The 0A.2 commit is pending owner execution. Preserve all prior evidence.
+Final manual total is 8/8 passed, 0 failed, 0 blocked and 0 pending. Owner recorded no observations and committed the accepted checkpoint as `3756df0`. Preserve all prior evidence.
+
+### 0A.3 · owner execution pending
+
+Entry gate completed with owner commit `3756df0`. Prior 0A.2 evidence is retained.
+
+| Check | Required evidence |
+| --- | --- |
+| Submission and review | No persisted draft before submission. Buyer approves initial revision on submit. Independent Admin review is mandatory. Opening, repeated unchanged saves, numeric and text normalization, and unrelated metadata preserve approval and review. |
+| Revision and authorization | Material lot, commercial and schedule updates archive the prior state. Buyers see which areas changed. Stale buyer and Admin decisions fail. Concurrent edit and sign-off never approve the wrong revision. Existing company, employee and session authorization persists. |
+| Schedule and conversion | Admin edits IST start and duration; invalid values fail. Exact approved start, end, duration and lot values persist. Conversion at or after start, including a clock change within conversion, leaves no partial auction or invitations. Concurrent conversion creates at most one auction. |
+| Operations and migration | Previously accepted 0A.2 schema upgrades without invented approvals or auction changes. Scheduled auctions launch through the ticker at their authorized start. Live extension, tender amendments, vendor access and invitation workflows retain existing browser coverage. |
+
+The owner-run initial stage `NexTrade-QA/phase0a2-manual-corrections-4NOvvb` passed archive, extraction, both typechecks, both builds and both fingerprints, with 3 tender and 20 browser checkpoints. The backend source matches that verified stage. This evidence is retained separately from the frontend refinements. Manual acceptance is pending.
+
+### 0A.3 manual UI refinements · pending verification
+
+| Area | Focused evidence required |
+| --- | --- |
+| Wizard | Connector geometry passes through each circle center at every stage on desktop and mobile. Labels remain centered. Completed marks and coloring advance and revert correctly. Forward, Previous Step and completed-step navigation retain draft input. |
+| Admin Builder | Shared company selector overlays the form without layout shift. Same-name companies are disambiguated, keyboard and outside dismissal work, and GSTIN search selects the immutable company ID. ID generation, regeneration, company vendor pool and edit lock still work. |
+| Amendment | Labelled date and duration align on desktop and stack on mobile. Form and footer fit the viewport. Existing justification validation, category changes and persisted amendment payload remain correct. |
+
+Owner runs `tests\run-phase0a3-ui.cmd` for the frontend typecheck, fresh frontend build, fingerprints and focused browser results. No new manual pass is recorded.
+
+Owner stage `phase0a3-ui-IZvKdF` passed the typecheck, frontend build and both fingerprints. All wizard geometry and navigation assertions passed. The Builder test read its ID before the asynchronous generation response. The corrected test verifies the response and waits for the exact rendered value. Builder completion, the amendment browser check and manual acceptance remain pending.
+
+Owner retry `retry-VIfDUL` reached Builder regeneration and timed out waiting for its response. Initial and selected-company ID checks had completed. The separate, explicitly named Regenerate control and its focused browser assertion remain pending verification on a fresh frontend build.
+
+Owner stage `phase0a3-ui-bQuRmi` passed both fingerprints, frontend typecheck and build, and the wizard and Builder checks, including regeneration. The modal itself fit the 390 px viewport, but the enclosing page overflowed. The dashboard tab strip is now responsive. The focused check retains page-wide overflow assertions and also checks the dashboard before opening the modal. Amendment submission and manual acceptance remain pending.
+
+
+### 0A.3 amendment and notification acceptance
+
+Earlier owner evidence remains passing for that source. The original 0A.3 stage is `phase0a2-manual-corrections-4NOvvb`. The later UI stage is `phase0a3-ui-cyLnXB`, with all seven checks at exit 0 and three browser journey results in `phase0a3-ui.log`. Manual acceptance stayed open after the owner reported the findings below.
+
+| Check | Required evidence for the amended source | Status |
+| --- | --- | --- |
+| Review and decision | Current/proposed values by supported category, confirmation before apply, stale review and repeat decision denial, recorded Admin remarks and resulting SQLite values. | Pending owner run |
+| Company history | Newest-first bounded results, page navigation and search/status, separately stored requested and applied values for successive amendments, legacy unknown values, and foreign-company exclusion. | Pending owner run |
+| Notification navigation | Admin amendment, tender submission and specification approval reach their records. Customer amendment decisions open authorized history details. Missing record fallback, read-on-click and repeat-count stability. | Pending owner run |
+| Reschedule | Reject invalid, current, elapsed and stale requests. Apply eligible future requests with exact submitted or preserved duration. Tender approval and conversion regressions remain covered by the focused tender suite. | Pending owner run |
+| Build and manual gate | Backend/frontend types, fresh builds and matching fingerprints. Then owner acceptance of responsive Admin and customer journeys with the backed-up synthetic fixture. | Pending |
+
+Owner command `tests\run-phase0a3-amendments.cmd`. Record the returned stage, logs, fingerprints and decisions after execution.
+
+Owner stage `phase0a3-amendments-9OUap7` passed both typechecks, builds and fingerprints. The focused HTTP/SQLite assertions passed. The browser timed out at the visible confirmation check after reopening the review from a read notification. Confirmation, later browser assertions and the subsequent tender suite remain unverified. The test-only retry uses the same staged build with explicit reopening checks and failure diagnostics. Manual acceptance remains pending.
+
+Owner retry `retry-xSIMuh` confirmed a browser failure at the pre-confirmation SQLite assertion. A single staged approval click changed duration from 75 to 90 and closed review. The correction removes implicit form submission, and the test requires both unchanged duration and pending status until explicit confirmation. The new application source, downstream tender regression and manual acceptance remain pending.
+
+
+### 0A.3 final verification and acceptance
+
+| Stage | Owner evidence | Result |
+| --- | --- | --- |
+| Tender workflow | `phase0a2-manual-corrections-4NOvvb`, `PHASE_0A3_AUTOMATED_PASSED` | 10 named checks passed |
+| UI refinement | `phase0a3-ui-cyLnXB`, `PHASE_0A3_UI_AUTOMATED_PASSED` | 7 named checks passed |
+| Amendment and tender correction | `phase0a3-amendments-7uQdab`, `PHASE_0A3_AMENDMENTS_AUTOMATED_PASSED` | 10 named checks passed, including typechecks, both builds, fingerprints, amendment and tender suites |
+| Owner acceptance | Owner confirmed remaining functionality and approved closure | Accepted at checkpoint level |
+
+The final suite logs record schedule boundaries, precise amendments, migration and legacy values, company-scoped history, actionable notifications, unread count, confirmation before application, tender revision and conversion, automatic launch and live extension. Earlier timeouts, the confirmed first-click application defect and their corrections remain documented. The owner-run Git checkpoint is pending. Add the deferred Phase 9 Edit Auction UI journey to Phase 10 integrated verification. Review the state-based field rules, prepopulation, save/cancel and consequential confirmations.

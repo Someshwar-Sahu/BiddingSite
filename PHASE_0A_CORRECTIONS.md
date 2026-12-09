@@ -78,3 +78,25 @@ Stage `phase0a2-manual-corrections-8f7aS4` passed the owner-run refinement. Manu
 ### Final 0A.2 closure
 
 The owner completed final automated verification on stage `phase0a2-manual-corrections-MTbJhC` and accepted all eight manual checks. Checkpoint 0A.2 is verified and owner-approved. The original missing-registration observation remains historically unconfirmed, and the revised registration workflow subsequently passed automated verification. Full employee responsibility assignment and transfer remain planned for Phase 2. The owner-run Git commit is the entry gate for 0A.3.
+
+### 0A.3 tender approval and scheduling
+
+The old conversion could start a room immediately for an elapsed or missing target time. This source path is confirmed. The historical manual observation remains unconfirmed. The repaired flow preserves the submitted buyer revision, uses explicit Admin operational review, rejects older approvals and requires the approved start to remain future until the scheduled auction commits. A missed start requires a replacement schedule, current buyer approval and current Admin review. No transfer of employee responsibility or changes to post-conversion controls are introduced. Owner execution is pending.
+
+The owner-run initial 0A.3 suite passed in `NexTrade-QA/phase0a2-manual-corrections-4NOvvb`. Manual UI findings concern the wizard connector, Builder selector and amendment presentation. The corrected wizard aligns its connector to the circular markers; Builder adopts the shared searchable selector without changing its default or locked selection; and the amendment dialog uses a bounded body and stable actions. The amendment payload and lifecycle rules are preserved. The focused UI run and final owner acceptance remain pending.
+
+
+### 0A.3 final amendment and notification review
+
+The owner passed the previous targeted UI stage `phase0a3-ui-cyLnXB`, then found missing requested values in Admin review, a low-density customer history without useful details, and an amendment notification that opened only the Admin auctions view. Source confirmed the generic destination and a past-start approval branch that could set the auction live. The historical potential immediate reschedule was an owner observation. The existing direct Admin edit already validates a changed ordinary start as future.
+
+Admin reviews the actual comparison and confirms before apply. Approval rechecks the eligible scheduled auction, future proposed start, relevant baseline and reviewed values in an immediate SQLite transaction. Duration is preserved when omitted. New submissions and decisions store what was requested and applied. Old rows retain their request data and display unavailable historical values explicitly. The customer history is company-scoped and paginated. New notifications open the authorized record. Old generic amendment notices link to the pending requests view because their metadata identifies only the auction.
+
+The ALL filter correctly includes concluded auctions and remains unchanged. Minimum scheduling notice is a future decision and the cancellation cutoff remains separate. Numeric input and platform-wide IST presentation remain in 0A.4. Employee responsibility transfer and individual-recipient notification architecture remain in Phase 2. The new focused automated and manual gates are pending.
+
+The amendment review confirmation defect was reproduced by the owner-run browser regression at `phase0a3-amendments-9OUap7/retry-xSIMuh`. The first approval click had already written the decision when the browser tried to confirm. The form submit handler has been replaced with an explicit action on the confirmation button. Owner verification is pending.
+
+
+### 0A.3 verified and accepted
+
+The confirmation repair and the adjacent tender regression passed on owner stage `phase0a3-amendments-7uQdab`. The owner approved closure after confirming remaining functionality. The detailed manual outcomes were not supplied. Preserve the earlier failure evidence and use this accepted stage as the 0A.4 baseline after the owner confirms the Git checkpoint. The current Admin Builder edit workflow is accepted. Its dedicated editing interface is a Phase 9 improvement with Phase 10 coverage.

@@ -27,6 +27,12 @@ export interface TenderRequest {
   duration_minutes: number;
   delivery_location: string;
   special_terms: string;
+  payment_terms?: string | null;
+  delivery_timeline?: string | null;
+  compliance_requirements?: string | null;
+  special_instructions?: string | null;
+  instructions_explicit?: number;
+  converted_auction_id?: string | null;
   lots: Lot[];
   suggested_vendors: any[];
   status: 'pending_review' | 'approved' | 'rejected';
@@ -35,6 +41,15 @@ export interface TenderRequest {
   admin_revised_at?: string;
   customer_approved?: number;
   customer_approved_at?: string;
+  specification_version: number;
+  workflow?: {
+    buyer_approved: boolean;
+    admin_reviewed: boolean;
+    schedule_state: 'invalid' | 'expired' | 'future';
+    conversion_block: string | null;
+    approved_end: string | null;
+    changed_fields: string[];
+  };
   created_at?: string;
 }
 
@@ -81,18 +96,32 @@ export interface Vendor {
   assigned_companies?: string;
 }
 
+export interface AmendmentChange {
+  key: string;
+  label: string;
+  before: string | number | null;
+  proposed: string | number | null;
+  kind?: 'time' | 'minutes' | 'money';
+}
+
 export interface Amendment {
   id: string;
   auction_id: string;
   auction_title?: string;
   customer_org_id: string;
   customer_org_name?: string;
-  amendment_type: 'reschedule' | 'quantity_ceiling' | 'delivery_terms' | 'comprehensive';
-  details: any;
+  amendment_type: 'reschedule' | 'quantity_ceiling' | 'delivery_terms' | 'comprehensive' | 'general';
   reason: string;
   status: 'pending_review' | 'approved' | 'rejected';
   admin_notes?: string;
   created_at: string;
+  decided_at?: string;
+  requested_by_name?: string;
+  summary: string[];
+  requested_changes: AmendmentChange[];
+  applied_changes?: AmendmentChange[] | null;
+  has_original: boolean;
+  review?: { changes: AmendmentChange[]; live: boolean; token: string | null; blocked: string | null };
 }
 
 export interface Organization {

@@ -30,3 +30,13 @@ Owner responses and final approval will be recorded verbatim with the date and a
 - **0A.2 final UI review.** Collections that grow with use must start with a bounded summary and provide access to the complete collection through pagination or an appropriately bounded detail view. Preserve all historical records. Carry this presentation principle into later billing and procurement work. Final 0A.2 acceptance depends on the targeted UI verification and owner review.
 
 - **0A.2 final owner approval.** Accepted stage `phase0a2-manual-corrections-MTbJhC` after all nine named automated checks exited 0 and all eight manual checks passed with no observations. Preserve historical evidence and the existing test ignore policy. The owner authorized 0A.3 after confirmation of the 0A.2 commit on `feature/billing-system`.
+
+- **0A.3 entry.** The owner confirmed commit `3756df0`. A submitted tender approves its initial buyer specification revision, Admin operational review requires an explicit current-revision action, and material changes invalidate both prior decisions. The start must remain future through conversion. These are independent of later financial authorization. Existing post-conversion operations and Phase 2 ownership scope remain as approved.
+
+- **0A.3 UI review.** Equivalent company-selection flows should reuse the established searchable picker where appropriate and preserve each workflow's own authorization and selection rules. Builder retains its initial selection and edit lock; registration still requires explicit selection. This refinement also addresses the wizard connector and amendment presentation. Owner manual acceptance remains pending.
+
+
+- **9 December 2026, 0A.3 final amendment review.** The owner requested explicit review and confirmation of actual proposed changes, bounded customer history and record-specific notification links. Preserve recorded history and disclose unavailable details. Ordinary rescheduling requires a future start at submission and approval, preservation of duration and stale-change protection. No minimum scheduling notice was approved. The existing cancellation cutoff is independent. ALL includes concluded auctions. Checkpoint acceptance stays open pending owner verification.
+
+
+- **9 December 2026, 0A.3 acceptance.** The owner accepted checkpoint closure after the final verified stage `phase0a3-amendments-7uQdab`. The owner authorized 0A.4 after the successful 0A.3 feature-branch commit is reported. The existing Builder edit workflow is accepted for now. Defer a dedicated or appropriately structured Admin Edit Auction interface to Phase 9 and verify it in Phase 10.

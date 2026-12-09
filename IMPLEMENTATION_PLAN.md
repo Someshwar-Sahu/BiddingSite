@@ -58,3 +58,13 @@ The manual follow-up keeps 0A.2 open. Verify the revised public registration and
 0A.2 final refinement separates reliable authorship-based responsibility from unassigned company work. Phase 2 will add explicit tender and auction assignments, preserve original creators, track current responsibility, and support transfer only to eligible active employees in the same company. Assignment history records the Admin actor, reason and time. Route individual notifications to the responsible employee. Support normal transfer before departure and post-emergency reassignment, with future billing-contact replacement and authorization integration. Validate the targeted 0A.2 correction before manual acceptance.
 
 0A.2 is verified and owner-approved. After the owner confirms its Git commit, begin 0A.3 tender approval and scheduling. Keep submission approval, Admin operational review, approved future schedule and conversion separate. Preserve authorized post-conversion operations and historical records. Financial authorization remains a future independent gate. 0A.4 and billing remain separately gated.
+
+
+The final 0A.3 correction gates Admin amendment approval on a current comparison and confirmation. Use an additive SQLite upgrade for historical evidence and a bounded history query. Preserve existing authorized emergency operations, procurement approvals and notification recipient rules. Run the focused production-build amendment and tender checks, then back up the synthetic manual fixture before owner testing. Minimum scheduling notice, 0A.4 presentation work, Phase 2 individual targeting and billing remain outside this checkpoint.
+
+
+### 0A.3 close and Phase 9 editing follow-up
+
+Use the 0A.3 owner-approved build `phase0a3-amendments-7uQdab` as the baseline. Begin authorized 0A.4 numerical input, IST and countdown work after owner confirmation of the 0A.3 commit. Billing remains independently gated.
+
+Phase 9 includes a dedicated Admin Edit Auction page or structured editing interface. Prefer a dedicated page for complex multi-lot auctions and choose the layout during that phase. Show auction identity and status, prepopulate existing values, group specifications, schedule, commercial terms and supplier information, enforce existing state-based field restrictions, and provide clear save/cancel and consequential confirmations. Reuse Builder components and authorized backend operations. Phase 10 includes integrated browser and authorization verification for this editing journey.

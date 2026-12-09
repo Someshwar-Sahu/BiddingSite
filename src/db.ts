@@ -182,6 +182,19 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     CREATE UNIQUE INDEX IF NOT EXISTS registration_one_pending_email
       ON customer_registration_requests(email) WHERE status='pending';
 
+    CREATE TABLE IF NOT EXISTS tender_specification_history (
+      tender_id TEXT NOT NULL,
+      specification_version INTEGER NOT NULL,
+      specification_json TEXT NOT NULL,
+      buyer_approved_version INTEGER,
+      buyer_approved_at TEXT,
+      admin_reviewed_version INTEGER,
+      admin_reviewed_at TEXT,
+      admin_reviewed_by TEXT,
+      archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(tender_id,specification_version)
+    );
+
     CREATE TABLE IF NOT EXISTS customer_registration_credentials (
       request_id TEXT PRIMARY KEY REFERENCES customer_registration_requests(id),
       password_hash TEXT,
@@ -222,6 +235,8 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
       applied_at DATETIME,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE INDEX IF NOT EXISTS tender_amendments_company_history
+      ON tender_amendments(customer_org_id,created_at DESC);
 
     CREATE TABLE IF NOT EXISTS user_sessions (
       session_id TEXT PRIMARY KEY,
@@ -285,6 +300,16 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
   for (const [table, name, type] of [
     ['platform_users', 'managed_employee', 'INTEGER NOT NULL DEFAULT 0'],
     ['tender_requests', 'created_by_user_id', 'TEXT'],
+    ['tender_requests', 'specification_version', 'INTEGER NOT NULL DEFAULT 1'],
+    ['tender_requests', 'buyer_approved_version', 'INTEGER'],
+    ['tender_requests', 'admin_reviewed_version', 'INTEGER'],
+    ['tender_requests', 'admin_reviewed_at', 'TEXT'],
+    ['tender_requests', 'admin_reviewed_by', 'TEXT'],
+    ['tender_requests', 'changed_specification_fields', "TEXT NOT NULL DEFAULT '[]'"],
+    ['tender_amendments', 'requested_by_name', 'TEXT'],
+    ['tender_amendments', 'requested_snapshot_json', 'TEXT'],
+    ['tender_amendments', 'applied_snapshot_json', 'TEXT'],
+    ['tender_amendments', 'decided_at', 'TEXT'],
     ['lots', 'specifications', 'TEXT'],
     ['tender_requests', 'payment_terms', 'TEXT'],
     ['tender_requests', 'delivery_timeline', 'TEXT'],

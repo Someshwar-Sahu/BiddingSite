@@ -22,7 +22,9 @@ export function CompanyIdentity({company}:{company:Company}) {
   return <><span className="block break-words font-semibold text-slate-900">{company.name}</span><span className="block break-all text-xs text-slate-600">{company.id}{company.gstin && ` · GSTIN ${company.gstin}`}</span></>;
 }
 
-export function CompanyPicker({directory,value,onChange}: {directory:Directory;value:string;onChange:(id:string)=>void}) {
+export function CompanyPicker({directory,value,onChange,label='Search all companies',disabled=false,allowClear=true}: {
+  directory:Directory;value:string;onChange:(id:string)=>void;label?:string;disabled?:boolean;allowClear?:boolean;
+}) {
   const id=useId();
   const anchor=useRef<HTMLInputElement>(null);
   const popup=useRef<HTMLDivElement>(null);
@@ -39,7 +41,7 @@ export function CompanyPicker({directory,value,onChange}: {directory:Directory;v
     onChange(company.id);setQuery('');setHighlight(-1);setOpen(false);
   }
   useLayoutEffect(()=>{
-    if (!open) return;
+    if (!open || disabled) return;
     const viewport=window.visualViewport;
     function place() {
       const input=anchor.current?.getBoundingClientRect();
@@ -79,7 +81,7 @@ export function CompanyPicker({directory,value,onChange}: {directory:Directory;v
       viewport?.removeEventListener('scroll',place);
       document.removeEventListener('pointerdown',outside);
     };
-  },[open]);
+  },[open,disabled]);
   useEffect(()=>{
     const results=list.current;
     const option=results?.children[highlight] as HTMLElement|undefined;
@@ -95,9 +97,9 @@ export function CompanyPicker({directory,value,onChange}: {directory:Directory;v
       <div className="grid gap-2 sm:grid-cols-2">{directory.suggestions.map(company=><button key={company.id} type="button" className="rounded-lg border border-blue-100 bg-white p-2 text-left hover:border-blue-400" onClick={()=>select(company)}><CompanyIdentity company={company}/></button>)}</div>
     </div>}
     <div className="max-w-xl">
-      <label htmlFor={id} className="text-sm font-semibold text-slate-800">Search all companies</label>
-      <input ref={anchor} id={id} role="combobox" type="search" autoComplete="off" value={query} placeholder="Company name, organization ID or GSTIN" className={field}
-        aria-expanded={open} aria-autocomplete="list" aria-controls={open?`${id}-matches`:undefined} aria-activedescendant={open && matches[highlight]?`${id}-${highlight}`:undefined}
+      <label htmlFor={id} className="text-sm font-semibold text-slate-800">{label}</label>
+      <input ref={anchor} id={id} role="combobox" type="search" disabled={disabled} autoComplete="off" value={query} placeholder="Company name, organization ID or GSTIN" className={field}
+        aria-expanded={open && !disabled} aria-autocomplete="list" aria-controls={open && !disabled?`${id}-matches`:undefined} aria-activedescendant={open && !disabled && matches[highlight]?`${id}-${highlight}`:undefined}
         onFocus={()=>setOpen(true)} onClick={()=>setOpen(true)} onChange={event=>{setQuery(event.target.value);setOpen(true);setHighlight(-1);}}
         onKeyDown={event=>{
           if (event.key==='Tab') {setOpen(false);setHighlight(-1);return;}
@@ -109,7 +111,7 @@ export function CompanyPicker({directory,value,onChange}: {directory:Directory;v
             event.preventDefault();if (matches[highlight]) select(matches[highlight]);
           }
         }} />
-      {open && position && createPortal(<div ref={popup} style={position} className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+      {open && !disabled && position && createPortal(<div ref={popup} style={position} className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
         <ul ref={list} id={`${id}-matches`} role="listbox" aria-label="Matching companies" className="relative overflow-y-auto overscroll-contain p-1">
           {matches.map((company,index)=><li key={company.id} id={`${id}-${index}`} role="option" aria-selected={value===company.id} onMouseDown={event=>event.preventDefault()} onClick={()=>select(company)} className={`cursor-pointer rounded-lg px-3 py-2 ${highlight===index?'bg-blue-100':'hover:bg-slate-50'}`}><CompanyIdentity company={company}/></li>)}
         </ul>
@@ -118,7 +120,7 @@ export function CompanyPicker({directory,value,onChange}: {directory:Directory;v
     </div>
     {selected && <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3" role="status">
       <div><span className="text-xs font-semibold text-emerald-900">Selected company</span><CompanyIdentity company={selected}/></div>
-      <button className={secondary} type="button" onClick={()=>onChange('')}>Clear selection</button>
+      {allowClear && !disabled && <button className={secondary} type="button" onClick={()=>onChange('')}>Clear selection</button>}
     </div>}
   </div>;
 }

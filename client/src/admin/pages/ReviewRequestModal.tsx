@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { TenderRequest, Lot } from '../../types/procurement';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { tenderStartInput, tenderStartIso, tenderTimeLabel } from '../../types/tender-schedule';
 
 interface Props {
   requestId: string;
@@ -15,50 +16,71 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
   const [hasEdited, setHasEdited] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
+  const [showConvert,setShowConvert]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [loadVersion,setLoadVersion]=useState(0);
+  const [stale,setStale]=useState(false);
+  const [now,setNow]=useState(Date.now);
   const [declineReason, setDeclineReason] = useState('Declined by NexTrade Operations Desk');
 
   const [lots, setLots] = useState<Lot[]>([]);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [deliveryLocation, setDeliveryLocation] = useState('');
-  const [duration, setDuration] = useState(60);
+  const [duration, setDuration] = useState('');
+  const [startInput,setStartInput]=useState('');
   const [terms, setTerms] = useState('');
+  const [extraTerms,setExtraTerms]=useState({payment_terms:'',delivery_timeline:'',compliance_requirements:'',special_instructions:''});
+  const termsLabels={payment_terms:'Payment terms',delivery_timeline:'Delivery timeline',compliance_requirements:'Compliance requirements',special_instructions:'Special instructions'};
+
+  function hydrate(r:TenderRequest) {
+    setRequest(r);
+    setTitle(r.title||'');setCategory(r.category??'');setDeliveryLocation(r.delivery_location??'');
+    setStartInput(tenderStartInput(r.target_date));setDuration(String(r.duration_minutes??''));
+    setTerms(r.special_terms??'');setLots(r.lots||[]);
+    setExtraTerms({
+      payment_terms:r.payment_terms??'',delivery_timeline:r.delivery_timeline??'',
+      compliance_requirements:r.compliance_requirements??'',
+      special_instructions:r.instructions_explicit?r.special_instructions??'':r.special_instructions||r.special_terms||'Standard Procurement Settlement',
+    });
+    setHasEdited(false);setStale(false);setNow(Date.now());
+  }
 
   useEffect(() => {
-    fetch(`/api/admin/tender-requests/${encodeURIComponent(requestId)}`)
+    const controller=new AbortController();
+    setLoading(true);setErrorMessage(null);setNotice('');
+    fetch(`/api/admin/tender-requests/${encodeURIComponent(requestId)}`,{signal:controller.signal})
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Failed to load tender request details.');
         return data;
       })
       .then((data) => {
-        if (data?.request) {
-          const r: TenderRequest = data.request;
-          setRequest(r);
-          setTitle(r.title || '');
-          setCategory(r.category || 'General Procurement');
-          setDeliveryLocation(r.delivery_location || '');
-          setDuration(r.duration_minutes || 60);
-          setTerms(r.special_terms || '');
-          setLots(r.lots || []);
-          setHasEdited(false);
-        }
+        if (controller.signal.aborted) return;
+        hydrate(data.request);
         setLoading(false);
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         setErrorMessage(err.message || 'Unable to fetch tender request.');
         setLoading(false);
       });
-  }, [requestId]);
+    return ()=>controller.abort();
+  }, [requestId,loadVersion]);
+
+  useEffect(()=>{
+    const timer=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>window.clearInterval(timer);
+  },[]);
 
   // Keyboard Esc listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showDeclineModal && !saving) onClose();
+      if (e.key === 'Escape' && !showDeclineModal && !showConvert && !saving) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, showDeclineModal, saving]);
+  }, [onClose, showDeclineModal,showConvert,saving]);
 
   const handleLotChange = (index: number, field: keyof Lot, value: any) => {
     setHasEdited(true);
@@ -78,6 +100,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
         quantity: 100,
         uom: 'Nos',
         reserve_price: 1000,
+        start_price: 1000,
         bid_decrement: 10,
       },
     ]);
@@ -89,30 +112,39 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
   };
 
   const handleSaveUpdates = async () => {
+    if (!request || stale || saving) return;
+    if (!startInput || !duration.trim()) {
+      setErrorMessage('Enter an auction start and duration before saving.');
+      return;
+    }
     if (lots.length === 0) {
       setErrorMessage('Please define at least one procurement lot.');
       return;
     }
     setSaving(true);
     setErrorMessage(null);
+    setNotice('');
     try {
       const res = await fetch(`/api/admin/tender-requests/${encodeURIComponent(requestId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          specification_version:request.specification_version,
           title,
           category,
+          target_date:tenderStartIso(startInput),
           duration_minutes: duration,
           delivery_location: deliveryLocation,
           special_terms: terms,
+          ...extraTerms,
           lots,
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status===409) setStale(true);
       if (!res.ok) throw new Error(data.error || 'Failed to save specifications');
-      setHasEdited(false);
+      hydrate(data.request);setNotice(data.message);
       onSuccess();
-      onClose();
     } catch (err: any) {
       setErrorMessage(err.message);
     } finally {
@@ -120,22 +152,31 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
     }
   };
 
-  const handleLaunchClick = async () => {
-    if (request?.customer_approved !== 1 || hasEdited) {
-      setErrorMessage('Save any edits and obtain corporate buyer approval before launching.');
-      return;
-    }
-    if (!lots.length) { setErrorMessage('Please define at least one procurement lot.'); return; }
+  const workflow=request?.workflow;
+  const savedStart=tenderStartIso(tenderStartInput(request?.target_date));
+  const expired=workflow?.schedule_state==='expired' || (savedStart!==undefined && Date.parse(savedStart)<=now);
+  const conversionBlock=stale?'Reload the current revision before converting.':
+    hasEdited?'Save specification changes before converting.':
+    expired?'The approved start time has passed. Set a revised future schedule.':workflow?.conversion_block;
+  const pending=request?.status==='pending_review' && !request.converted_auction_id;
+
+  const handleReviewAction = async (action:'review'|'convert') => {
+    if (!request || saving || stale || hasEdited) return;
     setSaving(true);
     setErrorMessage(null);
+    setNotice('');
     try {
-      const res = await fetch(`/api/admin/tender-requests/${encodeURIComponent(requestId)}/convert`, { method: 'POST' });
+      const res = await fetch(`/api/admin/tender-requests/${encodeURIComponent(requestId)}/${action}`,{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({specification_version:request.specification_version}),
+      });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Failed to convert to live auction');
+      if (res.status===409 && /reload|changed/i.test(data.error??'')) setStale(true);
+      if (!res.ok) throw new Error(data.error || 'Unable to complete this tender action.');
       onSuccess();
-      onClose();
+      if (action==='convert') onClose();
+      else {hydrate(data.request);setNotice(data.message);}
     } catch (err: any) { setErrorMessage(err.message); }
-    finally { setSaving(false); }
+    finally { setSaving(false);setShowConvert(false); }
   };
 
   const executeDecline = async () => {
@@ -183,7 +224,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
           {/* Content */}
           <div className="p-5 overflow-y-auto space-y-4 flex-1">
             {errorMessage && (
-              <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl flex items-center gap-2">
+              <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl flex items-center gap-2">
                 <span>⚠️</span>
                 <span className="font-semibold">{errorMessage}</span>
               </div>
@@ -191,38 +232,19 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
 
             {loading ? (
               <div className="p-8 text-center text-slate-400">Loading tender intake details...</div>
-            ) : (
+            ) : request ? (
               <>
-                {/* Approval Badge Banner */}
-                <div
-                  className={`p-3 rounded-xl border flex items-center justify-between ${
-                    request?.customer_approved === 1
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                      : request?.admin_revised === 1
-                      ? 'bg-amber-50 border-amber-300 text-amber-950'
-                      : 'bg-blue-50 border-blue-200 text-blue-950'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-lg">
-                      {request?.customer_approved === 1 ? '✅' : request?.admin_revised === 1 ? '⚡' : '📋'}
-                    </span>
-                    <div>
-                      <strong className="block">
-                        {request?.customer_approved === 1
-                          ? 'Corporate Buyer Approved'
-                          : request?.admin_revised === 1
-                          ? 'Awaiting Buyer Sign-Off (Admin Revised)'
-                          : 'Initial Intake Submission'}
-                      </strong>
-                      <span className="text-[11px] opacity-80">
-                        {request?.customer_approved === 1
-                          ? 'Authorized for immediate live auction room launch.'
-                          : 'Desk revisions require client sign-off before official launch.'}
-                      </span>
-                    </div>
+
+                <section aria-label="Tender workflow" className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-bold text-slate-900">Specification revision {request.specification_version}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <span className={`rounded-full px-2 py-1 font-semibold ${workflow?.buyer_approved?'bg-emerald-100 text-emerald-900':'bg-amber-100 text-amber-900'}`}>{workflow?.buyer_approved?'Buyer specifications approved':'Buyer approval required'}</span>
+                    <span className={`rounded-full px-2 py-1 font-semibold ${workflow?.admin_reviewed?'bg-emerald-100 text-emerald-900':'bg-blue-100 text-blue-900'}`}>{workflow?.admin_reviewed?'Admin review complete':'Admin review pending'}</span>
                   </div>
-                </div>
+                  <p className="mt-2 text-slate-700">{conversionBlock || 'Eligible to convert to a scheduled auction.'}</p>
+                  {notice && <p role="status" className="mt-2 rounded-lg bg-emerald-50 p-2 text-emerald-900">{notice}</p>}
+                  {(!hasEdited || stale) && <button type="button" disabled={saving} className="mt-2 font-bold text-blue-800 underline" onClick={()=>setLoadVersion(v=>v+1)}>Reload latest revision</button>}
+                </section>
 
                 {/* Form Fields */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -246,16 +268,27 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Duration (Minutes)</label>
+                <fieldset className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2" disabled={!pending || saving}>
+                    <legend className="px-1 font-bold text-slate-900">Auction schedule</legend>
+                    <label className="font-bold text-slate-700">Auction start (IST)
+                      <input type="datetime-local" step="0.001" value={startInput} required
+                        onChange={e=>{setHasEdited(true);setStartInput(e.target.value);}}
+                        className="mt-1 block w-full rounded-lg border border-slate-300 p-2"/>
+                    </label>
+                    <label className="font-bold text-slate-700">Duration (Minutes)
                     <input
                       type="number"
+                      min="0.001"
+                      step="any"
                       value={duration}
-                      onChange={(e) => { setHasEdited(true); setDuration(Number(e.target.value)); }}
-                      className="w-full border border-slate-300 p-2 rounded-lg font-mono"
+                      onChange={(e) => { setHasEdited(true); setDuration(e.target.value); }}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 p-2 font-mono"
                     />
-                  </div>
+                    </label>
+                    <p className="text-slate-700 sm:col-span-2">
+                      {workflow?.buyer_approved?'Buyer-approved schedule':'Saved proposal'} · {tenderTimeLabel(request.target_date)} to {tenderTimeLabel(workflow?.approved_end)}
+                    </p>
+                  </fieldset>
                   <div>
                     <label className="font-bold text-slate-700 block mb-1">Target Delivery Facility</label>
                     <input
@@ -265,7 +298,6 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                       className="w-full border border-slate-300 p-2 rounded-lg"
                     />
                   </div>
-                </div>
 
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Commercial Instructions / Terms</label>
@@ -275,6 +307,15 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                     onChange={(e) => { setHasEdited(true); setTerms(e.target.value); }}
                     className="w-full border border-slate-300 p-2 rounded-lg"
                   />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {Object.entries(termsLabels).map(([key,label])=>{
+                    const field=key as keyof typeof extraTerms;
+                    return <label key={key} className="block font-bold text-slate-700">{label}
+                      <textarea className="mt-1 block w-full rounded-lg border border-slate-300 p-2 font-normal" rows={2}
+                        value={extraTerms[field]} onChange={e=>{setHasEdited(true);setExtraTerms(current=>({...current,[field]:e.target.value}));}}/>
+                    </label>;
+                  })}
                 </div>
 
                 {/* Lots Editor */}
@@ -296,9 +337,11 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                         <tr>
                           <th className="p-2">#</th>
                           <th className="p-2">Product Description *</th>
+                          <th className="p-2">Specifications</th>
                           <th className="p-2">Quantity *</th>
                           <th className="p-2">UOM</th>
                           <th className="p-2 font-mono">Reserve Ceiling (₹) *</th>
+                          <th className="p-2 font-mono">Starting price (₹)</th>
                           <th className="p-2 font-mono">Min Decrement (₹)</th>
                           <th className="p-2 text-center">Action</th>
                         </tr>
@@ -310,10 +353,16 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                             <td className="p-2">
                               <input
                                 type="text"
+                                aria-label={`Lot ${idx+1} product`}
                                 value={l.product_name}
                                 onChange={(e) => handleLotChange(idx, 'product_name', e.target.value)}
                                 className="w-full border border-slate-300 p-1 rounded font-semibold"
                               />
+                            </td>
+                            <td className="p-2">
+                              <textarea aria-label={`Lot ${idx+1} specifications`} rows={2} value={l.specifications??''}
+                                onChange={e=>handleLotChange(idx,'specifications',e.target.value)}
+                                className="min-w-32 rounded border border-slate-300 p-1"/>
                             </td>
                             <td className="p-2">
                               <input
@@ -347,6 +396,15 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                             <td className="p-2">
                               <input
                                 type="number"
+                                aria-label={`Lot ${idx+1} starting price`}
+                                value={l.start_price??''}
+                                onChange={e=>handleLotChange(idx,'start_price',e.target.value===''?undefined:Number(e.target.value))}
+                                className="w-24 rounded border border-slate-300 p-1 font-mono"
+                              />
+                            </td>
+                            <td className="p-2">
+                              <input
+                                type="number"
                                 value={l.bid_decrement}
                                 onChange={(e) => handleLotChange(idx, 'bid_decrement', Number(e.target.value))}
                                 className="w-20 border border-slate-300 p-1 rounded font-mono"
@@ -368,50 +426,30 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                   </div>
                 </div>
               </>
-            )}
+            ) : null}
           </div>
 
-          {/* Footer */}
-          <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg cursor-pointer transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setShowDeclineModal(true)}
-                className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold rounded-lg cursor-pointer transition-colors"
-              >
-                ✕ Decline / Dismiss
-              </button>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={onClose} className="rounded-lg bg-slate-200 px-4 py-2 font-bold text-slate-700 hover:bg-slate-300">Close</button>
+              <button type="button" disabled={saving || !pending} onClick={()=>setShowDeclineModal(true)} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-bold text-red-800 disabled:opacity-50">Decline / Dismiss</button>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSaveUpdates}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg shadow-xs cursor-pointer disabled:opacity-50 transition-colors"
-              >
-                💾 Save Updates & Send for Buyer Review
-              </button>
-              <button
-                type="button"
-                disabled={saving || hasEdited || request?.customer_approved !== 1}
-                title={hasEdited ? 'Save changes and obtain fresh buyer approval' : request?.customer_approved !== 1 ? 'Awaiting buyer approval' : 'Launch approved auction'}
-                onClick={handleLaunchClick}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-xs cursor-pointer disabled:opacity-50 transition-colors"
-              >
-                {hasEdited ? 'Save & Obtain Approval First' : request?.customer_approved !== 1 ? 'Awaiting Buyer Approval' : '⚡ Launch Live Auction'}
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" disabled={saving || stale || !pending} onClick={()=>void handleSaveUpdates()} className="rounded-lg bg-slate-800 px-4 py-2 font-bold text-white disabled:opacity-50">Save Updates</button>
+              <button type="button" disabled={saving || stale || !pending || hasEdited || workflow?.admin_reviewed || workflow?.schedule_state==='invalid'}
+                onClick={()=>void handleReviewAction('review')} className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 font-bold text-blue-900 disabled:opacity-50">Complete Admin Review</button>
+              <button type="button" disabled={saving || !pending || !workflow || !!conversionBlock} onClick={()=>setShowConvert(true)}
+                className="rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white disabled:opacity-50">Convert to Scheduled Auction</button>
             </div>
           </div>
         </div>
       </div>
+
+      <ConfirmModal isOpen={showConvert} title="Convert to Scheduled Auction" variant="success"
+        message={`Convert specification revision ${request?.specification_version??''} and issue invitations for the approved start at ${tenderTimeLabel(request?.target_date)}?`}
+        confirmText="Confirm Scheduled Conversion" isLoading={saving}
+        onConfirm={()=>void handleReviewAction('convert')} onCancel={()=>setShowConvert(false)}/>
 
       {/* Decline Confirmation Modal */}
       <ConfirmModal

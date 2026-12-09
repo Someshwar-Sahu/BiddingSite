@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { tenderStartInput,tenderStartIso } from '../../types/tender-schedule';
 import { TenderRequest, Lot } from '../../types/procurement';
 
 interface Props {
@@ -37,11 +38,7 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
           setDeliveryLocation(r.delivery_location || '');
           setTerms(r.special_terms || '');
           setLots(r.lots || []);
-          if (r.target_date) {
-            const d = new Date(r.target_date);
-            d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-            setTargetDate(d.toISOString().slice(0, 16));
-          }
+          setTargetDate(tenderStartInput(r.target_date));
         }
         setLoading(false);
       })
@@ -91,9 +88,10 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          specification_version:request?.specification_version,
           title: title.trim(),
           category,
-          target_date: targetDate ? new Date(targetDate).toISOString() : undefined,
+          target_date:tenderStartIso(targetDate),
           duration_minutes: duration,
           delivery_location: deliveryLocation,
           special_terms: terms,
@@ -166,9 +164,10 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Target Start Date & Time</label>
+                  <label className="font-bold text-slate-700 block mb-1">Target Start Date & Time (IST)</label>
                   <input
                     type="datetime-local"
+                    step="0.001"
                     value={targetDate}
                     onChange={(e) => setTargetDate(e.target.value)}
                     className="w-full border border-slate-300 p-2 rounded-lg"

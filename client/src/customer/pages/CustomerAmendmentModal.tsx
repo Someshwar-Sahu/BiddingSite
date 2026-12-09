@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Auction, Facility } from '../../types/procurement';
 
 interface Props {
@@ -9,10 +9,12 @@ interface Props {
 }
 
 export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, onClose, onSuccess }) => {
+  const id=useId();
+  const field='block w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500';
   const [amendmentType, setAmendmentType] = useState<'reschedule' | 'quantity_ceiling' | 'delivery_terms' | 'comprehensive'>('reschedule');
   const [reason, setReason] = useState('');
   const [newStart, setNewStart] = useState('');
-  const [newDuration, setNewDuration] = useState(auction.duration_minutes || 60);
+  const [newDuration, setNewDuration] = useState(auction.duration_minutes == null ? '' : String(auction.duration_minutes));
   const [facilitySelect, setFacilitySelect] = useState('current');
   const [customLocation, setCustomLocation] = useState('');
   const [specialInstructions, setSpecialInstructions] = useState(auction.special_instructions || '');
@@ -44,9 +46,21 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
 
     if (includeReschedule) {
       if (newStart) {
-        details.new_scheduled_start = new Date(newStart).toISOString();
+        const proposedStart = new Date(newStart);
+        if (!Number.isFinite(proposedStart.getTime()) || proposedStart.getTime() <= Date.now()) {
+          setError('Choose a proposed start date and time in the future.');
+          return;
+        }
+        details.new_scheduled_start = proposedStart.toISOString();
       }
-      details.duration_minutes = Number(newDuration) || 60;
+      if (newDuration !== '') {
+        const minutes = Number(newDuration);
+        if (!Number.isFinite(minutes) || minutes <= 0) {
+          setError('Enter a positive duration, or leave it blank to keep the current duration.');
+          return;
+        }
+        details.duration_minutes = minutes;
+      }
     }
 
     if (includeQuantity) {
@@ -102,16 +116,18 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
   const isDelivery = amendmentType === 'delivery_terms' || amendmentType === 'comprehensive';
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-slate-200 text-xs overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
+        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm shadow-2xl">
         {/* Header */}
-        <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <span className="font-mono font-bold text-blue-600">{auction.id}</span>
-            <h3 className="text-sm font-bold text-slate-900">Request Tender Parameter Amendment</h3>
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
+          <div className="min-w-0">
+            <span className="break-all font-mono text-xs font-bold text-blue-700">{auction.id}</span>
+            <h3 id={`${id}-title`} className="font-bold text-slate-900">Request Tender Parameter Amendment</h3>
           </div>
           <button
             type="button"
+            aria-label="Close amendment request"
             onClick={onClose}
             className="text-slate-400 hover:text-slate-700 font-bold p-1 text-base rounded hover:bg-slate-200 cursor-pointer"
           >
@@ -120,26 +136,27 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 flex-1">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl font-medium">
-              ⚠️ {error}
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">
+              {error}
             </div>
           )}
 
-          <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl">
-            <strong className="block text-xs font-bold">Governed Amendment Protocol</strong>
-            <p className="text-[11px] opacity-80 mt-0.5">
-              Changes requested here are submitted directly to the NexTrade Operations Desk. Once approved, updated terms and magic link reminders are dispatched to authorized vendors.
+          <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-blue-950">
+            <p className="text-xs leading-relaxed">
+              NexTrade Operations reviews your request. After approval, authorized vendors receive the updated terms and link reminders.
             </p>
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Amendment Category *</label>
+            <label htmlFor={`${id}-category`} className="mb-1 block font-semibold text-slate-800">Amendment category</label>
             <select
+              id={`${id}-category`}
               value={amendmentType}
               onChange={(e) => setAmendmentType(e.target.value as any)}
-              className="w-full border border-slate-300 p-2 rounded-lg bg-white font-medium"
+              className={field}
             >
               <option value="reschedule">Reschedule Date & Auction Duration</option>
               <option value="quantity_ceiling">Quantity & Reserve Price Ceilings</option>
@@ -150,31 +167,34 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
 
           {/* Section: Reschedule */}
           {isReschedule && (
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-              <h4 className="font-bold text-slate-800">1. Reschedule Event</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-600 block mb-1">Proposed Start Date & Time</label>
+            <fieldset className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+              <legend className="px-1 font-bold text-slate-900">Proposed schedule</legend>
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <label htmlFor={`${id}-start`} className="mb-1 block text-xs font-semibold text-slate-700">Proposed start date and time</label>
                   <input
+                    id={`${id}-start`}
                     type="datetime-local"
                     value={newStart}
                     onChange={(e) => setNewStart(e.target.value)}
-                    className="w-full border border-slate-300 p-2 rounded-lg"
+                    className={field}
                   />
                 </div>
-                <div>
-                  <label className="font-semibold text-slate-600 block mb-1">Duration (Minutes)</label>
+                <div className="min-w-0">
+                  <label htmlFor={`${id}-duration`} className="mb-1 block text-xs font-semibold text-slate-700">Duration (minutes)</label>
                   <input
+                    id={`${id}-duration`}
                     type="number"
                     min="15"
                     max="240"
+                    placeholder="Keep current duration"
                     value={newDuration}
-                    onChange={(e) => setNewDuration(Number(e.target.value))}
-                    className="w-full border border-slate-300 p-2 rounded-lg font-mono"
+                    onChange={(e) => setNewDuration(e.target.value)}
+                    className={`${field} tabular-nums`}
                   />
                 </div>
               </div>
-            </div>
+            </fieldset>
           )}
 
           {/* Section: Quantities & Ceilings */}
@@ -271,30 +291,32 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
 
           {/* Business Justification */}
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Business Justification / Reason *</label>
+            <label htmlFor={`${id}-reason`} className="mb-1 block font-semibold text-slate-800">Business justification (required)</label>
             <textarea
+              id={`${id}-reason`}
               required
               rows={3}
               placeholder="Provide context for NexTrade Desk (e.g. Supplier request for delayed delivery, demand surge requiring higher quantity)..."
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full border border-slate-300 p-2.5 rounded-lg text-xs"
+              className={`${field} resize-y`}
             ></textarea>
+          </div>
           </div>
 
           {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer"
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-800 hover:bg-slate-100"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow transition-colors cursor-pointer disabled:opacity-50"
+              className="rounded-lg bg-blue-600 px-5 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {submitting ? 'Submitting...' : 'Submit Amendment Request'}
             </button>

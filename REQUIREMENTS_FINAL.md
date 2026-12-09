@@ -45,3 +45,8 @@ The client directory prioritizes search and management, with separately opened c
 The 9 December refinement supersedes the broad unassigned-work restriction. Company work without a recorded employee belongs in a separate list. Normal deactivation protects individual open responsibility and the last active buyer authorized to handle unassigned work. Historical or another employee’s work does not become the departing employee’s responsibility. The shared searchable selector remains explicit and keyboard-operable, with results overlaying the form.
 
 The owner verified and accepted 0A.2. The accepted activity presentation starts with a bounded summary and offers all historical records through a paginated detail view. Individual and unassigned company work use bounded detail as well. This also applies to later growing billing and procurement collections.
+
+
+### Accepted checkpoint and UI sequencing
+
+Checkpoint 0A.3 is owner-approved on stage `phase0a3-amendments-7uQdab`. The owner accepted the current Admin Builder edit flow and deferred its dedicated editing interface to Phase 9 under R16. Phase 10 integrated verification under R20 includes that journey. The change concerns delivery sequence and UI presentation. Existing auction permissions and scheduling rules continue to apply.

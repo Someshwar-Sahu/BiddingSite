@@ -1,11 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { SearchBar } from '../../components/SearchBar';
-
-interface Company {
-  id: string;
-  name: string;
-}
+import { CompanyPicker, type Company } from './CompanyPeople';
 
 interface LotItem {
   product_name: string;
@@ -91,6 +87,8 @@ export const AuctionBuilder: React.FC = () => {
   const [masterApprovedVendors, setMasterApprovedVendors] = useState<PoolVendor[]>([]);
   const [selectedPoolVendorIds, setSelectedPoolVendorIds] = useState<Set<string>>(new Set());
   const [poolVendorSearch, setPoolVendorSearch] = useState('');
+  const auctionIdRequest=useRef(0);
+  const vendorPoolRequest=useRef(0);
 
   const showAlert = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setAlert({ message, type });
@@ -101,11 +99,12 @@ export const AuctionBuilder: React.FC = () => {
 
   const autoFetchNextId = async (orgId: string) => {
     if (!orgId) return;
+    const request=++auctionIdRequest.current;
     try {
       const res = await fetch(`/api/admin/next-auction-id?orgId=${encodeURIComponent(orgId)}`);
       if (res.ok) {
         const data = await res.json();
-        if (data.nextId) {
+        if (data.nextId && request===auctionIdRequest.current) {
           setAuctionId(data.nextId);
         }
       }
@@ -114,14 +113,15 @@ export const AuctionBuilder: React.FC = () => {
 
   const loadCompanyVendorPool = async (orgId: string) => {
     if (!orgId) return;
+    const request=++vendorPoolRequest.current;
     try {
-      const res = await fetch(`/api/admin/companies/${orgId}/vendors`);
+      const res = await fetch(`/api/admin/companies/${encodeURIComponent(orgId)}/vendors`);
       if (res.ok) {
         const pool = await res.json();
-        setCompanyPool(Array.isArray(pool) ? pool : []);
+        if (request===vendorPoolRequest.current) setCompanyPool(Array.isArray(pool) ? pool : []);
       }
     } catch (_) {
-      setCompanyPool([]);
+      if (request===vendorPoolRequest.current) setCompanyPool([]);
     }
   };
 
@@ -235,11 +235,11 @@ export const AuctionBuilder: React.FC = () => {
 
   // Handle client change in create mode
   const handleClientChange = async (newOrgId: string) => {
+    if (isEditing || isAuctionLocked || newOrgId===customerOrgId) return;
     setCustomerOrgId(newOrgId);
-    if (!isEditing) {
-      await autoFetchNextId(newOrgId);
-    }
-    await loadCompanyVendorPool(newOrgId);
+    setAuctionId('');
+    setCompanyPool([]);
+    await Promise.all([autoFetchNextId(newOrgId),loadCompanyVendorPool(newOrgId)]);
   };
 
   // Lots Helpers
@@ -551,38 +551,28 @@ export const AuctionBuilder: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-6 text-xs">
           {/* 1. CORPORATE CLIENT & AUCTION ID */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="font-bold text-slate-700 block mb-1">Corporate Client (Buyer) *</label>
-              <select
-                value={customerOrgId}
-                onChange={(e) => handleClientChange(e.target.value)}
-                disabled={isEditing || isAuctionLocked}
-                required
-                className="w-full border border-slate-300 p-2.5 rounded-xl bg-slate-50 font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
-              >
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.id})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <CompanyPicker directory={{companies,suggestions:[]}} value={customerOrgId}
+              label="Corporate Client (Buyer)" allowClear={false} disabled={isEditing || isAuctionLocked}
+              onChange={id=>void handleClientChange(id)}/>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1 flex items-center justify-between">
-                <span>Auction ID (Auto-Generated) *</span>
+              <div className="mb-1 flex items-center justify-between gap-2 font-bold text-slate-700">
+                <label htmlFor="builder-auction-id">Auction ID (Auto-Generated) *</label>
                 {!isEditing && (
                   <button
                     type="button"
+                    aria-label="Regenerate auction ID"
                     onClick={() => autoFetchNextId(customerOrgId)}
                     className="text-blue-600 hover:text-blue-800 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
                   >
-                    <span>🔄</span> Regenerate
+                    <span aria-hidden="true">🔄</span> Regenerate
                   </button>
                 )}
-              </label>
+              </div>
               <input
+                id="builder-auction-id"
                 type="text"
+                aria-label="Auction ID"
                 required
                 value={auctionId}
                 readOnly={isEditing}

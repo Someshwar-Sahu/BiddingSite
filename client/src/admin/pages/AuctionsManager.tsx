@@ -1,3 +1,6 @@
+import { AmendmentReview } from './AmendmentReview';
+import { amendmentCategories, AmendmentStatus } from '../../components/AmendmentDetails';
+import { tenderTimeLabel } from '../../types/tender-schedule';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { io as socketIo, Socket } from 'socket.io-client';
@@ -41,17 +44,16 @@ export const AuctionsManager: React.FC = () => {
   const [isDecliningRequest, setIsDecliningRequest] = useState(false);
   const [deletePermanently, setDeletePermanently] = useState(false);
 
-  // Amendment Decision Modal (Replaces native window.prompt)
-  const [amendmentDecision, setAmendmentDecision] = useState<{
-    id: string;
-    action: 'approve' | 'reject';
-    note: string;
-  } | null>(null);
-  const [isSubmittingAmendmentDecision, setIsSubmittingAmendmentDecision] = useState(false);
-  const [amendmentDecisionError, setAmendmentDecisionError] = useState<string | null>(null);
-
   // URL Deep Links
-  const reviewReqId = searchParams.get('reviewRequest');
+  const reviewReqId=searchParams.get('reviewRequest');
+  const reviewAmendmentId=searchParams.get('reviewAmendment');
+  const requestedTab=searchParams.get('tab');
+  useEffect(()=>{
+    if (reviewReqId||reviewAmendmentId||requestedTab==='requests') setActiveTab('requests');
+  },[reviewReqId,reviewAmendmentId,requestedTab]);
+  function openAmendment(id:string) {
+    const params=new URLSearchParams(searchParams);params.delete('reviewRequest');params.set('reviewAmendment',id);setSearchParams(params);
+  }
 
   const loadData = async () => {
     try {
@@ -71,7 +73,7 @@ export const AuctionsManager: React.FC = () => {
       }
 
       // 3. Amendments
-      const amdRes = await fetch('/api/admin/amendments');
+      const amdRes = await fetch('/api/admin/amendments?status=pending_review');
       if (amdRes.ok) {
         const d = await amdRes.json();
         setAmendments((d.amendments || []).filter((a: any) => a.status === 'pending_review'));
@@ -113,53 +115,6 @@ export const AuctionsManager: React.FC = () => {
   const handleOpenReviewModal = (id: string) => {
     searchParams.set('reviewRequest', id);
     setSearchParams(searchParams);
-  };
-
-  const handleApproveAmendment = (id: string) => {
-    setAmendmentDecisionError(null);
-    setAmendmentDecision({
-      id,
-      action: 'approve',
-      note: 'Approved and auto-applied to reverse auction schedule.',
-    });
-  };
-
-  const handleRejectAmendment = (id: string) => {
-    setAmendmentDecisionError(null);
-    setAmendmentDecision({
-      id,
-      action: 'reject',
-      note: 'Tender schedule cannot be modified within current window.',
-    });
-  };
-
-  const handleSubmitAmendmentDecision = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!amendmentDecision) return;
-    setIsSubmittingAmendmentDecision(true);
-    setAmendmentDecisionError(null);
-    try {
-      const endpoint =
-        amendmentDecision.action === 'approve'
-          ? `/api/admin/amendments/${amendmentDecision.id}/approve`
-          : `/api/admin/amendments/${amendmentDecision.id}/reject`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ admin_notes: amendmentDecision.note }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setAmendmentDecisionError(data.error || 'Failed to record amendment decision.');
-        return;
-      }
-      setAmendmentDecision(null);
-      loadData();
-    } catch (err: any) {
-      setAmendmentDecisionError(err.message || 'Network error while updating amendment.');
-    } finally {
-      setIsSubmittingAmendmentDecision(false);
-    }
   };
 
   const handleConfirmDeclineRequest = async () => {
@@ -354,30 +309,17 @@ export const AuctionsManager: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {amendments.map((amd) => (
                   <div key={amd.id} className="bg-white p-4 rounded-xl border border-blue-200 shadow-2xs space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between font-mono text-[11px]">
-                      <span className="font-bold text-blue-700">{amd.id} &rarr; {amd.auction_id}</span>
-                      <span className="text-slate-400">{new Date(amd.created_at).toLocaleDateString()}</span>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0"><strong className="block break-words text-slate-900">{amd.auction_title||amd.auction_id}</strong>
+                        <p className="break-all text-xs text-slate-600">{amd.auction_id} · {amendmentCategories[amd.amendment_type]}</p></div>
+                      <AmendmentStatus status={amd.status}/>
                     </div>
-                    <div>
-                      <strong className="text-slate-900 font-bold block">{amd.auction_title || amd.auction_id}</strong>
-                      <span className="text-slate-500 text-[11px] block">Corporate Buyer: {amd.customer_org_name}</span>
-                      <p className="text-slate-700 italic bg-blue-50/70 p-2 rounded-lg mt-1 text-[11px]">Reason: "{amd.reason}"</p>
-                    </div>
-                    <div className="pt-2 border-t flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleRejectAmendment(amd.id)}
-                        className="px-3 py-1.5 text-xs bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-700 rounded-lg font-bold border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Decline
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApproveAmendment(amd.id)}
-                        className="px-3.5 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Approve & Auto-Apply
-                      </button>
+                    <p className="text-xs text-slate-700">{amd.customer_org_name}{amd.requested_by_name?' · '+amd.requested_by_name:''}</p>
+                    <p className="text-xs text-slate-600">{tenderTimeLabel(amd.created_at)}</p>
+                    <p className="line-clamp-2 break-words text-slate-700">{amd.reason}</p>
+                    <p className="line-clamp-2 text-slate-600">{amd.summary.slice(0,3).join(', ')||'General request'}</p>
+                    <div className="flex justify-end border-t pt-2">
+                      <button type="button" className="rounded-lg bg-blue-600 px-3 py-1.5 font-bold text-white hover:bg-blue-700" onClick={()=>openAmendment(amd.id)}>Review Amendment</button>
                     </div>
                   </div>
                 ))}
@@ -407,7 +349,8 @@ export const AuctionsManager: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-bold text-blue-600 text-xs">{r.request_number}</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-300 bg-amber-50 text-amber-900 font-mono">
-                        {r.customer_approved === 1 ? '🟢 BUYER SIGNED OFF' : r.admin_revised === 1 ? '🟡 REVISED • AWAITING SIGN-OFF' : '📋 INTAKE RECEIVED'}
+                    {r.workflow?.schedule_state==='expired'?'Schedule expired':
+                      !r.workflow?.buyer_approved?'Buyer approval required':r.workflow?.admin_reviewed?'Ready for conversion':'Admin review pending'}
                       </span>
                     </div>
 
@@ -704,72 +647,9 @@ export const AuctionsManager: React.FC = () => {
       )}
 
       {/* AMENDMENT DECISION MODAL */}
-      {amendmentDecision && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSubmitAmendmentDecision}
-            className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 text-xs"
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900">
-                {amendmentDecision.action === 'approve' ? 'Approve & Apply Tender Amendment' : 'Decline Tender Amendment'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setAmendmentDecision(null)}
-                className="text-slate-400 hover:text-slate-700 font-bold text-base cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            {amendmentDecisionError && (
-              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 font-semibold">
-                {amendmentDecisionError}
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <label className="font-bold text-slate-700 block">
-                {amendmentDecision.action === 'approve'
-                  ? 'Optional approval remark for corporate buyer'
-                  : 'Reason for declining this amendment request'}
-              </label>
-              <textarea
-                rows={3}
-                value={amendmentDecision.note}
-                onChange={(e) =>
-                  setAmendmentDecision((prev) => (prev ? { ...prev, note: e.target.value } : null))
-                }
-                className="w-full border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                disabled={isSubmittingAmendmentDecision}
-                onClick={() => setAmendmentDecision(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmittingAmendmentDecision}
-                className={`px-4 py-2 text-white font-bold rounded-xl cursor-pointer shadow-xs disabled:opacity-50 ${
-                  amendmentDecision.action === 'approve'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-red-600 hover:bg-red-700'
-                }`}
-              >
-                {isSubmittingAmendmentDecision
-                  ? 'Saving...'
-                  : amendmentDecision.action === 'approve'
-                  ? 'Confirm & Apply'
-                  : 'Decline Request'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      {reviewAmendmentId && <AmendmentReview key={reviewAmendmentId} id={reviewAmendmentId} onDecided={loadData} onClose={()=>{
+        const params=new URLSearchParams(searchParams);params.delete('reviewAmendment');params.set('tab','requests');setSearchParams(params);
+      }}/>}
 
       {/* DECLINE / REMOVE REQUEST MODAL */}
       <ConfirmModal

@@ -511,29 +511,21 @@ export const TenderCreationWizard: React.FC = () => {
 
       {/* 5-STEP PROGRESS TRACKER BAR */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
-        <div className="flex items-center justify-between relative max-w-3xl mx-auto px-2">
-          {/* Connector Line */}
-          <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-1 bg-slate-100 z-0"></div>
-          <div
-            className="absolute left-6 top-1/2 -translate-y-1/2 h-1 bg-blue-600 transition-all duration-300 z-0"
-            style={{ width: `${((currentStep - 1) / 4) * 88}%` }}
-          ></div>
-
-          {stepsList.map((st) => {
+        <ol aria-label="Tender creation progress" className="mx-auto grid max-w-3xl grid-cols-5">
+          {stepsList.map((st,index) => {
             const isCompleted = currentStep > st.num;
             const isCurrent = currentStep === st.num;
             return (
-              <div
-                key={st.num}
-                onClick={() => {
-                  if (st.num < currentStep) setCurrentStep(st.num as any);
-                }}
-                className={`relative z-10 flex flex-col items-center select-none ${
-                  st.num < currentStep ? 'cursor-pointer' : ''
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs transition-all shadow-xs ${
+              <li key={st.num} className="relative min-w-0">
+                {index<stepsList.length-1 && <span aria-hidden="true" data-step-connector={isCompleted?'complete':'upcoming'}
+                  className={`pointer-events-none absolute left-1/2 top-4 h-1 w-full -translate-y-1/2 transition-colors ${isCompleted?'bg-blue-600':'bg-slate-100'}`}/>}
+                <button type="button" disabled={!isCompleted} aria-current={isCurrent?'step':undefined}
+                  aria-label={`${st.label}${isCompleted?', completed':''}`}
+                  onClick={()=>setCurrentStep(st.num as 1|2|3|4|5)}
+                  className="flex w-full select-none flex-col items-center rounded-sm text-center enabled:cursor-pointer focus-visible:outline-blue-700">
+                <span
+                  data-step-indicator
+                  className={`relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold shadow-xs transition-colors ${
                     isCurrent
                       ? 'bg-blue-600 text-white ring-4 ring-blue-100'
                       : isCompleted
@@ -542,18 +534,19 @@ export const TenderCreationWizard: React.FC = () => {
                   }`}
                 >
                   {isCompleted ? '✓' : st.num}
-                </div>
+                </span>
                 <span
-                  className={`text-[10px] font-bold mt-1.5 hidden sm:block ${
+                  className={`mt-1.5 w-full break-words px-0.5 text-[10px] font-bold leading-tight sm:px-1 ${
                     isCurrent ? 'text-blue-700' : isCompleted ? 'text-emerald-700' : 'text-slate-400'
                   }`}
                 >
                   {st.label}
                 </span>
-              </div>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ol>
       </div>
 
       {/* ERROR ALERT */}
@@ -1288,8 +1281,8 @@ export const TenderCreationWizard: React.FC = () => {
                   className="mt-0.5 rounded"
                 />
                 <span className="text-[11px] text-blue-950 font-semibold leading-relaxed">
-                  I confirm these procurement parameters represent authorized corporate requirements for{' '}
-                  <strong>{org?.name}</strong>. Upon submission, NexTrade Operations Desk will review and prepare the live bidding room.
+                  I approve these specifications on behalf of <strong>{org?.name}</strong> by submitting this tender.
+                  NexTrade Operations must complete its review before the tender can be converted to a scheduled auction.
                 </span>
               </label>
             </div>

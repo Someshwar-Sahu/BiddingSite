@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { TenderRequest } from '../../types/procurement';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { tenderTimeLabel } from '../../types/tender-schedule';
 
 interface Props {
   requestId: string;
@@ -14,18 +15,20 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
   const [approving, setApproving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [stale,setStale]=useState(false);
+  const [refresh,setRefresh]=useState(0);
 
   useEffect(() => {
-    fetch(`/api/customer/tender-requests/${requestId}`)
-      .then((res) => (res.ok ? res.json() : null))
+    const controller=new AbortController();
+    setLoading(true);setErrorMessage(null);
+    fetch(`/api/customer/tender-requests/${encodeURIComponent(requestId)}`,{signal:controller.signal})
+      .then(async res=>{const data=await res.json();if (!res.ok) throw new Error(data.error||'Unable to load tender specifications.');return data;})
       .then((data) => {
-        if (data?.request) {
-          setRequest(data.request);
-        }
-        setLoading(false);
+        if (!controller.signal.aborted) {setRequest(data.request);setStale(false);setLoading(false);}
       })
-      .catch(() => setLoading(false));
-  }, [requestId]);
+      .catch(error=>{if (!controller.signal.aborted) {setErrorMessage(error.message);setLoading(false);}});
+    return ()=>controller.abort();
+  }, [requestId,refresh]);
 
   // Esc key listener
   useEffect(() => {
@@ -37,14 +40,17 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
   }, [onClose, showConfirmModal]);
 
   const executeSignOff = async () => {
+    if (!request || stale || approving) return;
     setApproving(true);
     setErrorMessage(null);
     try {
       const res = await fetch(`/api/customer/tender-requests/${requestId}/approve-specs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body:JSON.stringify({specification_version:request.specification_version}),
       });
       const data = await res.json();
+      if (res.status===409) setStale(true);
       if (!res.ok) throw new Error(data.error || 'Failed to approve tender specifications');
       setShowConfirmModal(false);
       onSuccess();
@@ -56,6 +62,9 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
       setApproving(false);
     }
   };
+
+  const workflow=request?.workflow;
+  const pending=request?.status==='pending_review' && !request.converted_auction_id;
 
   const totalBudgetCeiling = (request?.lots || []).reduce(
     (acc, l) => acc + (Number(l.quantity) || 0) * (Number(l.reserve_price) || 0),
@@ -92,37 +101,34 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
 
             {loading ? (
               <div className="p-8 text-center text-slate-400">Loading tender specifications...</div>
-            ) : (
+            ) : request ? (
               <>
                 {/* Status Alert Banner */}
                 <div
                   className={`p-3.5 rounded-xl border flex items-center gap-3 ${
-                    request?.admin_revised === 1
-                      ? 'bg-amber-50 border-amber-300 text-amber-950'
-                      : request?.customer_approved === 1
+                    workflow?.buyer_approved
                       ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                      : 'bg-slate-100 border-slate-200 text-slate-800'
+                      : 'bg-amber-50 border-amber-300 text-amber-950'
                   }`}
                 >
                   <span className="text-xl">
-                    {request?.customer_approved === 1 ? '✅' : request?.admin_revised === 1 ? '⚡' : '📋'}
+                    {workflow?.buyer_approved ? '✅' : '📋'}
                   </span>
                   <div>
                     <strong className="block text-xs">
-                      {request?.customer_approved === 1
-                        ? 'Specifications Signed Off by Corporate Buyer'
-                        : request?.admin_revised === 1
-                        ? 'Updated Specifications Proposed by NexTrade Operations Desk'
-                        : 'Original Buyer Intake Specifications'}
+                      {workflow?.buyer_approved?'Specifications Signed Off by Corporate Buyer':pending?'Review and approve the current specifications':'Tender specifications'}
                     </strong>
                     <p className="text-[11px] opacity-80 mt-0.5">
-                      {request?.customer_approved === 1
-                        ? 'Tender is approved and ready for live desk launch.'
-                        : request?.admin_revised === 1
-                        ? 'The auction desk has reviewed and adjusted the lots, reserve ceilings, or schedule. Review below and sign off to authorize the auction event.'
-                        : 'Initial specifications submitted to desk.'}
+                      Specification revision {request.specification_version} · {pending?(workflow?.admin_reviewed?'Admin review complete':'Admin review pending'):request.status==='approved'?'Converted':'Declined'}
                     </p>
+                    {workflow?.schedule_state==='expired' && pending && <p className="mt-1">The saved start has passed. A revised schedule is required before conversion.</p>}
+                    {!!workflow?.changed_fields.length && <p className="mt-1">Changes in this revision · {workflow.changed_fields.join(', ')}</p>}
                   </div>
+                </div>
+                {stale && <button type="button" className="font-bold text-blue-800 underline" onClick={()=>setRefresh(value=>value+1)}>Load latest specifications</button>}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <h3 className="font-bold text-slate-900">{workflow?.buyer_approved?'Buyer-approved schedule':'Proposed auction schedule'}</h3>
+                  <p className="mt-1 text-slate-700">{tenderTimeLabel(request.target_date)} to {tenderTimeLabel(workflow?.approved_end)}</p>
                 </div>
 
                 {/* Spec Overview Grid */}
@@ -152,6 +158,23 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                     <p className="text-slate-700 italic mt-0.5 font-medium">{request.special_terms}</p>
                   </div>
                 )}
+                <dl className="grid gap-2 sm:grid-cols-2">
+                  {[
+                    ['Payment terms',request.payment_terms],['Delivery timeline',request.delivery_timeline],
+                    ['Compliance requirements',request.compliance_requirements],
+                    ['Special instructions',request.instructions_explicit?request.special_instructions:request.special_instructions||request.special_terms||'Standard Procurement Settlement'],
+                  ].filter(([,value])=>Boolean(value)).map(([label,value])=><div key={label} className="rounded-lg bg-slate-50 p-2">
+                    <dt className="font-bold text-slate-800">{label}</dt><dd className="whitespace-pre-wrap break-words text-slate-700">{value}</dd>
+                  </div>)}
+                </dl>
+                {!!request.suggested_vendors?.length && <details className="rounded-xl border border-slate-200 p-3">
+                  <summary className="cursor-pointer font-bold text-slate-800">Suggested suppliers · {request.suggested_vendors.length}</summary>
+                  <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-slate-700">
+                    {request.suggested_vendors.map((vendor,index)=><li key={index} className="break-words">
+                      {vendor.company_name||vendor.email||'Selected supplier'}
+                    </li>)}
+                  </ul>
+                </details>}
 
                 {/* Lots Table */}
                 <div className="space-y-2 pt-2">
@@ -173,6 +196,7 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                           <th className="p-2">Product Description / Lot</th>
                           <th className="p-2">Quantity</th>
                           <th className="p-2">Reserve Ceiling (₹)</th>
+                          <th className="p-2">Starting price (₹)</th>
                           <th className="p-2">Min Decrement (₹)</th>
                           <th className="p-2 text-right">Extended Value (₹)</th>
                         </tr>
@@ -181,7 +205,9 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                         {(request?.lots || []).map((l, idx) => (
                           <tr key={idx} className="hover:bg-slate-50">
                             <td className="p-2 font-mono text-slate-400">{idx + 1}</td>
-                            <td className="p-2 font-semibold text-slate-900">{l.product_name}</td>
+                            <td className="p-2 font-semibold text-slate-900">{l.product_name}
+                              {l.specifications && <p className="whitespace-pre-wrap break-words font-normal text-slate-600">{l.specifications}</p>}
+                            </td>
                             <td className="p-2">
                               {l.quantity} {l.uom}
                             </td>
@@ -189,7 +215,10 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                               ₹{Number(l.reserve_price).toLocaleString('en-IN')}
                             </td>
                             <td className="p-2 font-mono text-slate-500">
-                              ₹{Number(l.bid_decrement || 10).toLocaleString('en-IN')}
+                              ₹{Number(l.start_price??l.reserve_price).toLocaleString('en-IN')}
+                            </td>
+                            <td className="p-2 font-mono text-slate-500">
+                              ₹{Number(l.bid_decrement??5).toLocaleString('en-IN')}
                             </td>
                             <td className="p-2 font-mono font-bold text-slate-900 text-right">
                               ₹{((Number(l.quantity) || 0) * (Number(l.reserve_price) || 0)).toLocaleString('en-IN')}
@@ -201,7 +230,7 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                   </div>
                 </div>
               </>
-            )}
+            ) : null}
           </div>
 
           {/* Footer */}
@@ -216,9 +245,10 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                 Close
               </button>
               {request?.can_modify === false && <span>Specification approval is limited to the responsible buyer.</span>}
-              {request && request.can_modify !== false && request.customer_approved !== 1 && (
+              {pending && request?.can_modify !== false && !workflow?.buyer_approved && !stale && workflow?.schedule_state!=='invalid' && (
                 <button
                   type="button"
+                  disabled={approving}
                   onClick={() => setShowConfirmModal(true)}
                   className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
@@ -235,7 +265,7 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
         isOpen={showConfirmModal}
         variant="success"
         title="Sign Off Tender Specifications"
-        message="Are you sure you want to sign off and approve these tender specifications?&#10;&#10;Once approved, NexTrade Operations Desk will be authorized to launch the live reverse auction room."
+        message={`Approve specification revision ${request?.specification_version??''}? Admin review and a valid schedule are still required for conversion.`}
         confirmText="Sign Off & Approve Specifications"
         cancelText="Cancel"
         isLoading={approving}

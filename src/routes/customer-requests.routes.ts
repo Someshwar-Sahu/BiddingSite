@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { generateMagicToken, buildAccessUrl } from '../magic-link.js';
-import { validAuctionLots, isTerminalAuction, optionalTextUpdate } from '../auction-validation.js';
+import { validAuctionLots, isTerminalAuction } from '../auction-validation.js';
+import { specificationPatch, tenderSchedule, tenderWorkflow, TenderWorkflowError } from '../tender-specifications.js';
+import { registerAmendmentRoutes } from './amendments.routes.js';
 import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-invitations.js';
 import { processAuctionVendors, SupplierSuspendedError } from './admin-auctions.routes.js';
 import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
@@ -22,24 +24,6 @@ function safeJsonParse<T>(val: any, fallback: T): T {
   } catch {
     return fallback;
   }
-}
-
-function validTenderSchedule(start: unknown, duration: unknown): boolean {
-  if (typeof start !== 'string' || (typeof duration !== 'number' && typeof duration !== 'string')) return false;
-  const minutes = Number(duration);
-  const startTime = Date.parse(start);
-  const endTime = new Date(startTime + minutes * 60000).getTime();
-  return Number.isFinite(minutes) && minutes > 0 && Number.isFinite(endTime) && endTime > startTime;
-}
-
-class InvalidAmendment extends Error {}
-
-function hasAmendmentChanges(type: string, details: any): boolean {
-  if (!details || typeof details !== 'object' || Array.isArray(details)) return false;
-  const schedule = details.new_scheduled_start != null || details.duration_minutes != null;
-  const lots = Array.isArray(details.lots) && details.lots.length > 0;
-  const delivery = typeof details.delivery_location === 'string' || typeof details.special_instructions === 'string';
-  return type === 'general' || (type === 'reschedule' && schedule) || (type === 'quantity_ceiling' && lots) || (type === 'delivery_terms' && delivery) || (type === 'comprehensive' && (schedule || lots || delivery));
 }
 
 function getNextSequenceSuffix(ids: string[]): number {
@@ -95,6 +79,39 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
   const canAmendAuction = (req: any, auctionId: string) => !req.customerUser?.managedEmployee ||
     Boolean(db.prepare(`SELECT 1 FROM tender_requests WHERE converted_auction_id=? AND customer_org_id=?
       AND created_by_user_id=?`).get(auctionId, req.customerOrgId, req.customerUser.userId));
+
+  const byTenderId=db.prepare('SELECT * FROM tender_requests WHERE id = ? OR request_number = ?');
+  const byBuyerTenderId=db.prepare('SELECT * FROM tender_requests WHERE (id = ? OR request_number = ?) AND customer_org_id = ?');
+  function presentTender(request:any) {
+    const {admin_reviewed_by,...fields}=request;
+    return {...fields,lots:safeJsonParse(request.lots_json,[]),suggested_vendors:safeJsonParse(request.suggested_vendors_json,[]),
+      workflow:tenderWorkflow(request)};
+  }
+  function requirePendingTender(request:any) {
+    if (!request) throw new TenderWorkflowError('Tender request not found.',404);
+    if (request.status!=='pending_review' || request.converted_auction_id)
+      throw new TenderWorkflowError('This tender is no longer awaiting review.',409);
+  }
+  function requireTenderVersion(request:any,version:unknown) {
+    if (typeof version!=='number' || !Number.isSafeInteger(version)) throw new TenderWorkflowError('Open the current tender revision before taking this action.',409);
+    if (request.specification_version!==version) throw new TenderWorkflowError('The tender specifications changed. Reload and review the latest revision.',409);
+  }
+  function saveTenderRevision(existing:any,body:any) {
+    const {changes,fields}=specificationPatch(existing,body);
+    if (!fields.length) return false;
+    const snapshotKeys=['title','category','target_date','duration_minutes','delivery_location','special_terms','payment_terms',
+      'delivery_timeline','compliance_requirements','special_instructions','instructions_explicit','lots_json','suggested_vendors_json'];
+    const snapshot=Object.fromEntries(snapshotKeys.map(key=>[key,existing[key]]));
+    db.prepare(`INSERT INTO tender_specification_history
+      (tender_id,specification_version,specification_json,buyer_approved_version,buyer_approved_at,admin_reviewed_version,admin_reviewed_at,admin_reviewed_by)
+      VALUES (?,?,?,?,?,?,?,?)`).run(existing.id,existing.specification_version,JSON.stringify(snapshot),existing.buyer_approved_version,
+      existing.customer_approved_at,existing.admin_reviewed_version,existing.admin_reviewed_at,existing.admin_reviewed_by);
+    const assignments=Object.keys(changes).map(key=>`${key} = ?`).join(', ');
+    db.prepare(`UPDATE tender_requests SET ${assignments},specification_version=specification_version+1,changed_specification_fields=?,
+      customer_approved=0,customer_approved_at=NULL,buyer_approved_version=NULL,admin_reviewed_version=NULL,
+      admin_reviewed_at=NULL,admin_reviewed_by=NULL WHERE id=?`).run(...Object.values(changes),JSON.stringify(fields),existing.id);
+    return true;
+  }
 
   router.use(['/customer/categories','/customer/facilities','/customer/vendors'], (req,res,next)=>{
     if (!['GET','HEAD','OPTIONS'].includes(req.method) && (req as any).customerUser?.managedEmployee) {
@@ -406,23 +423,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         ORDER BY v.company_name ASC
       `).all(org.id) as any[];
 
-      // 5. Tender Amendment Requests
-      let amendments: any[] = [];
-      try {
-        amendments = db.prepare(`
-          SELECT ta.*, a.title as auction_title, a.status as auction_status,
-                 a.scheduled_start, a.duration_minutes, a.delivery_location
-          FROM tender_amendments ta
-          LEFT JOIN auctions a ON ta.auction_id = a.id
-          WHERE ta.customer_org_id = ?
-          ORDER BY ta.created_at DESC
-        `).all(org.id).map((a: any) => ({
-          ...a,
-          details: safeJsonParse(a.details_json, {})
-        }));
-      } catch (amdErr) {
-        console.warn('Amendments query fallback:', amdErr);
-      }
+      const amendmentCounts=db.prepare(`SELECT COUNT(*) AS total,
+        COUNT(CASE WHEN status='pending_review' THEN 1 END) AS pending
+        FROM tender_amendments WHERE customer_org_id=?`).get(org.id) as {total:number;pending:number};
 
       const savingsPercent = totalBaselineBudget > 0 ? ((totalSavings / totalBaselineBudget) * 100).toFixed(1) : '0.0';
 
@@ -438,16 +441,15 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           pendingRequestsCount: tenderRequests.filter((r) => r.status === 'pending_review').length,
           facilityCount: facilities.length,
           vendorCount: vendorPool.length,
-          amendmentsCount: amendments.length,
-          pendingAmendmentsCount: amendments.filter((a) => a.status === 'pending_review').length
+          amendmentsCount: amendmentCounts.total,
+          pendingAmendmentsCount: amendmentCounts.pending
         },
         manageCompanyDirectory: !(req as any).customerUser?.managedEmployee,
         activeAuctions: activeAuctions.map(a=>({...a,can_amend:canAmendAuction(req,a.id)})),
         concludedAuctions,
-        tenderRequests: tenderRequests.map(r=>({...r,can_modify:canEditTender(req,r.created_by_user_id)})),
+        tenderRequests: tenderRequests.map(({admin_reviewed_by,...r})=>({...r,workflow:tenderWorkflow(r),can_modify:canEditTender(req,r.created_by_user_id)})),
         facilities,
-        vendorPool,
-        amendments
+        vendorPool
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -734,272 +736,14 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
     }
   });
 
-  // Customer: List submitted tender amendments
-  router.get('/customer/amendments', (req, res) => {
-    try {
-      const orgId = (req as any).customerOrgId;
-      if (!orgId) return res.status(401).json({ error: 'Customer session required.' });
-
-      const amendments = db.prepare(`
-        SELECT ta.*, a.title as auction_title, a.status as auction_status,
-               a.scheduled_start, a.duration_minutes, a.delivery_location
-        FROM tender_amendments ta
-        JOIN auctions a ON ta.auction_id = a.id
-        WHERE ta.customer_org_id = ?
-        ORDER BY ta.created_at DESC
-      `).all(orgId).map((a: any) => ({
-        ...a,
-        details: safeJsonParse(a.details_json, {})
-      }));
-
-      res.json({ amendments });
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
-  });
-
-  // Customer: Submit a Tender Amendment Request
-  router.post('/customer/auctions/:id/amendments', (req, res) => {
-    try {
-      const orgId = (req as any).customerOrgId;
-      if (!orgId) return res.status(401).json({ error: 'Customer session required.' });
-
-      const auctionId = req.params.id;
-      const auction = db.prepare('SELECT * FROM auctions WHERE id = ? AND customer_org_id = ?').get(auctionId, orgId) as any;
-      if (!auction) {
-        return res.status(404).json({ error: 'Auction not found or unauthorized for this company.' });
-      }
-      if (!canAmendAuction(req,auctionId)) return res.status(403).json({error:'Only the responsible buyer may request an amendment.'});
-
-      if (auction.status === 'live' || auction.status === 'extended') {
-        return res.status(400).json({
-          error: 'Cannot amend tender parameters while auction is actively LIVE. Lots, reserve ceilings, and rules are locked to protect live bidding.',
-        });
-      }
-
-      if (auction.status === 'ended' || auction.status === 'cancelled') {
-        return res.status(400).json({ error: 'Cannot amend a concluded or cancelled auction.' });
-      }
-
-      if (parseUtcTimestamp(auction.scheduled_start).getTime() <= Date.now()) return res.status(409).json({error:'Auction has reached its scheduled start; amendments are locked.'});
-      const { amendment_type, details, reason } = req.body;
-      if (!['reschedule','quantity_ceiling','delivery_terms','comprehensive','general'].includes(amendment_type) || !hasAmendmentChanges(amendment_type, details) || typeof reason !== 'string' || !reason.trim()) {
-        return res.status(400).json({ error: 'Amendment category, specifications, and business justification are required.' });
-      }
-
-      const id = `amd_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      db.prepare(`
-        INSERT INTO tender_amendments (id, auction_id, customer_org_id, amendment_type, details_json, reason, status)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending_review')
-      `).run(id, auctionId, orgId, amendment_type, JSON.stringify(details), reason.trim());
-
-      createNotification(db, io || null, {
-        recipient_role: 'admin',
-        title: `New Tender Amendment Request: ${auctionId}`,
-        message: `Corporate buyer requested an amendment (${amendment_type}) for auction ${auction.title || auctionId}.`,
-        type: 'amendment_request',
-        reference_id: auctionId,
-        target_url: '/admin/auctions',
-      });
-
-      res.status(201).json({
-        success: true,
-        amendmentId: id,
-        message: 'Tender amendment request submitted to NexTrade Operations Desk.'
-      });
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
-  });
-
-  // Admin: List all pending and historical tender amendments
-  router.get('/admin/amendments', (_req, res) => {
-    try {
-      const amendments = db.prepare(`
-        SELECT ta.*, a.title as auction_title, a.status as auction_status,
-               a.scheduled_start as current_scheduled_start, a.duration_minutes as current_duration,
-               a.delivery_location as current_delivery_location,
-               o.name as customer_org_name
-        FROM tender_amendments ta
-        JOIN auctions a ON ta.auction_id = a.id
-        JOIN organizations o ON ta.customer_org_id = o.id
-        ORDER BY ta.created_at DESC
-      `).all().map((a: any) => ({
-        ...a,
-        details: safeJsonParse(a.details_json, {})
-      }));
-
-      res.json({ amendments });
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
-  });
-
-  // Admin: Approve and Auto-Apply Tender Amendment to DB
-  router.post('/admin/amendments/:id/approve', (req, res) => {
-    try {
-      const amd = db.prepare('SELECT * FROM tender_amendments WHERE id = ?').get(req.params.id) as any;
-      if (!amd) return res.status(404).json({ error: 'Amendment request not found.' });
-      if (amd.status !== 'pending_review') {
-        return res.status(400).json({ error: `Amendment has already been ${amd.status}.` });
-      }
-
-      const auction = db.prepare('SELECT * FROM auctions WHERE id = ?').get(amd.auction_id) as any;
-      if (!auction) {
-        return res.status(404).json({ error: 'Linked auction no longer exists.' });
-      }
-
-      const currentEnd = parseUtcTimestamp(auction.current_end);
-      if ((auction.status === 'live' || auction.status === 'extended') && currentEnd && currentEnd <= new Date()) {
-        closeExpiredAuction(db, auction.id);
-        auction.status = 'ended';
-      }
-
-      if (auction.status === 'ended' || auction.status === 'cancelled') {
-        return res.status(400).json({ error: `Cannot approve amendment for an auction with status '${auction.status}'.` });
-      }
-      if (auction.status === 'live' || auction.status === 'extended') {
-        return res.status(400).json({
-          error: 'Cannot approve and mutate tender parameters while the auction is actively LIVE or EXTENDED.',
-        });
-      }
-
-      if (parseUtcTimestamp(auction.scheduled_start).getTime() <= Date.now()) return res.status(409).json({error:'Auction has reached its scheduled start; amendments are locked.'});
-      const details = safeJsonParse<any>(amd.details_json, {});
-      const notes = req.body.admin_notes || 'Approved by NexTrade Operations Desk';
-
-      if (!hasAmendmentChanges(amd.amendment_type, details)) return res.status(400).json({error:'Unsupported amendment type.'});
-      const applyTx = db.transaction(() => {
-        if (amd.amendment_type === 'reschedule' || amd.amendment_type === 'comprehensive') {
-          if (details.new_scheduled_start != null || details.duration_minutes != null) {
-            const newStart = details.new_scheduled_start != null
-              ? new Date(details.new_scheduled_start)
-              : (parseUtcTimestamp(auction.scheduled_start) || new Date(auction.scheduled_start));
-            if (isNaN(newStart.getTime())) {
-              throw new InvalidAmendment('Invalid scheduled start date in amendment details.');
-            }
-            const requestedDuration = details.duration_minutes != null && details.duration_minutes !== ''
-              ? Number(details.duration_minutes)
-              : Number(auction.duration_minutes) || 60;
-            if (!Number.isFinite(requestedDuration) || requestedDuration <= 0) {
-              throw new InvalidAmendment('Amendment duration_minutes must be a positive number.');
-            }
-            const newEnd = new Date(newStart.getTime() + requestedDuration * 60 * 1000);
-            const now = new Date();
-            if (newEnd <= now) throw new InvalidAmendment('Rescheduled auction must end in the future.');
-            const newStatus = newStart <= now ? 'live' : 'scheduled';
-
-            db.prepare(`
-              UPDATE auctions 
-              SET scheduled_start = ?, scheduled_end = ?, current_end = ?, duration_minutes = ?, status = ?
-              WHERE id = ?
-            `).run(newStart.toISOString(), newEnd.toISOString(), newEnd.toISOString(), requestedDuration, newStatus, amd.auction_id);
-            refreshActiveInvitations(db, amd.auction_id);
-          }
-        }
-
-        if (amd.amendment_type === 'quantity_ceiling' || amd.amendment_type === 'comprehensive') {
-          if (Array.isArray(details.lots) && details.lots.length > 0) {
-            for (const lot of details.lots) {
-              if (!lot?.id) throw new InvalidAmendment('Amendment lot ID is required.');
-              if (!lot || typeof lot.id !== 'string' || !lot.id.trim()) throw new InvalidAmendment('A lot identifier is required for each lot change.');
-              {
-                const existingLot = db.prepare('SELECT * FROM lots WHERE id = ? AND auction_id = ?').get(lot.id, amd.auction_id) as any;
-                if (!existingLot) throw new InvalidAmendment('Amendment lot no longer exists in this auction.');
-                const qty = lot.quantity != null && lot.quantity !== '' ? Number(lot.quantity) : null;
-                const reserve = lot.reserve_price != null && lot.reserve_price !== '' ? Number(lot.reserve_price) : null;
-                const dec = lot.bid_decrement != null && lot.bid_decrement !== '' ? Number(lot.bid_decrement) : null;
-                if ((qty !== null && (!Number.isFinite(qty) || qty <= 0)) ||
-                    (reserve !== null && (!Number.isFinite(reserve) || reserve <= 0)) ||
-                    (dec !== null && (!Number.isFinite(dec) || dec <= 0))) {
-                  throw new InvalidAmendment('Lot amendment quantity, reserve_price, and bid_decrement must be positive numbers.');
-                }
-                if (qty === null && reserve === null && dec === null) throw new InvalidAmendment('Lot amendment contains no change.');
-                if (reserve !== null && reserve > Number(existingLot.start_price)) throw new InvalidAmendment('Reserve cannot exceed the starting price.');
-                db.prepare(`
-                  UPDATE lots 
-                  SET quantity = COALESCE(?, quantity),
-                      reserve_price = COALESCE(?, reserve_price),
-                      bid_decrement = COALESCE(?, bid_decrement)
-                  WHERE id = ? AND auction_id = ?
-                `).run(qty, reserve, dec, lot.id, amd.auction_id);
-              }
-            }
-          }
-        }
-
-        if (amd.amendment_type === 'delivery_terms' || amd.amendment_type === 'comprehensive') {
-          if (details.delivery_location != null || details.special_instructions != null) {
-            db.prepare(`
-              UPDATE auctions 
-              SET delivery_location = COALESCE(?, delivery_location),
-                  special_instructions = COALESCE(?, special_instructions)
-              WHERE id = ?
-            `).run(details.delivery_location ?? null, details.special_instructions ?? null, amd.auction_id);
-          }
-        }
-
-        db.prepare(`
-          UPDATE tender_amendments 
-          SET status = 'approved', admin_notes = ?, applied_at = CURRENT_TIMESTAMP
-          WHERE id = ?
-        `).run(notes, amd.id);
-      });
-
-      applyTx();
-
-      createNotification(db, io || null, {
-        recipient_role: 'customer',
-        recipient_org_id: amd.customer_org_id,
-        title: `Amendment Approved & Applied: ${amd.auction_id}`,
-        message: `Your amendment request for tender ${amd.auction_id} was approved by NexTrade Desk and auto-applied to the schedule.`,
-        type: 'amendment_decision',
-        reference_id: amd.auction_id,
-        target_url: '/customer/dashboard?tab=amendments',
-      });
-
-      res.json({ success: true, message: 'Amendment approved and auto-applied to auction records.' });
-    } catch (err: any) {
-      res.status(err instanceof InvalidAmendment ? 400 : 500).json({ error: err.message });
-    }
-  });
-
-  // Admin: Reject Tender Amendment
-  router.post('/admin/amendments/:id/reject', (req, res) => {
-    try {
-      const amd = db.prepare('SELECT * FROM tender_amendments WHERE id = ?').get(req.params.id) as any;
-      if (!amd) return res.status(404).json({ error: 'Amendment request not found.' });
-      if (amd.status !== 'pending_review') {
-        return res.status(400).json({ error: `Amendment has already been ${amd.status}.` });
-      }
-
-      const notes = req.body.admin_notes || 'Declined per standard procurement terms.';
-      db.prepare(`
-        UPDATE tender_amendments 
-        SET status = 'rejected', admin_notes = ?
-        WHERE id = ?
-      `).run(notes, amd.id);
-
-      createNotification(db, io || null, {
-        recipient_role: 'customer',
-        recipient_org_id: amd.customer_org_id,
-        title: `Amendment Declined: ${amd.auction_id}`,
-        message: `Your amendment request for tender ${amd.auction_id} was declined: ${notes}`,
-        type: 'amendment_decision',
-        reference_id: amd.auction_id,
-        target_url: '/customer/dashboard?tab=amendments',
-      });
-
-      res.json({ success: true, message: 'Amendment request rejected.' });
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
-  });
+  registerAmendmentRoutes(router,db,io,canAmendAuction);
 
   // 1. Submit Customer Tender Request
   router.post('/customer/tender-requests', (req, res) => {
     const orgId = requireSessionOrgId(req, res);
     if (!orgId) return;
+    if (!req.body || typeof req.body!=='object' || Array.isArray(req.body))
+      return res.status(400).json({error:'Provide the tender submission details.'});
 
     const {
       company_name,
@@ -1020,14 +764,16 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       suggested_vendors,
     } = req.body;
 
-    if (!contact_person || !email || !phone || !title) {
+    if (!contact_person || !email || !phone || typeof title!=='string' || !title.trim() || req.body.status!==undefined) {
       return res.status(400).json({ error: 'Please provide all required organization and tender details.' });
     }
 
     if (!validAuctionLots(lots, true)) {
       return res.status(400).json({ error: 'Valid lot name, quantity, reserve, ceiling and decrement required.' });
     }
-    if (!validTenderSchedule(target_date ?? new Date(Date.now() + 48 * 3600000).toISOString(), duration_minutes ?? 45)) {
+    const schedule=tenderSchedule(target_date===undefined?new Date(Date.now()+48*3600000).toISOString():target_date,
+      duration_minutes===undefined?45:duration_minutes);
+    if (!schedule) {
       return res.status(400).json({error:'Invalid tender start date or duration.'});
     }
 
@@ -1052,9 +798,10 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           id, request_number, customer_org_id, company_name, contact_person, 
           email, phone, title, category, target_date, duration_minutes, 
           delivery_location, special_terms, lots_json, suggested_vendors_json, status,
-          payment_terms, delivery_timeline, compliance_requirements, special_instructions, instructions_explicit, created_by_user_id
+          payment_terms, delivery_timeline, compliance_requirements, special_instructions, instructions_explicit, created_by_user_id,
+          customer_approved,customer_approved_at,buyer_approved_version
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, 1)
       `).run(
         requestId,
         requestNumber,
@@ -1065,8 +812,8 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         org.phone || phone,
         title,
         category || 'Industrial Procurement',
-        target_date || new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
-        duration_minutes ? Number(duration_minutes) : 45,
+        schedule.start.toISOString(),
+        schedule.minutes,
         delivery_location || 'Customer Facility',
         special_terms || 'Standard commercial settlement',
         JSON.stringify(lots),
@@ -1099,98 +846,29 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
     }
   });
 
-  // Customer: Direct Edit for Pending Tender Request (Request Phase)
+// Customer: Direct Edit for Pending Tender Request (Request Phase)
   router.put('/customer/tender-requests/:id', (req, res) => {
     try {
-      const orgId = requireSessionOrgId(req, res);
+      const orgId=requireSessionOrgId(req,res);
       if (!orgId) return;
-
-      const existing = db
-        .prepare(`
-          SELECT * FROM tender_requests 
-          WHERE (id = ? OR request_number = ?) AND customer_org_id = ?
-        `)
-        .get(req.params.id, req.params.id, orgId) as any;
-
-      if (!existing) {
-        return res.status(404).json({ error: 'Tender request not found or unauthorized for your company.' });
-      }
-      if (!canEditTender(req,existing.created_by_user_id)) return res.status(403).json({error:'Only the responsible buyer may edit this tender.'});
-
-      if (existing.status === 'approved' || existing.status === 'rejected') {
-        return res.status(400).json({ error: `Cannot edit a tender request that is already '${existing.status}'.` });
-      }
-
-      const {
-        title,
-        category,
-        target_date,
-        duration_minutes,
-        delivery_location,
-        special_terms,
-        payment_terms,
-        delivery_timeline,
-        compliance_requirements,
-        special_instructions,
-        lots,
-        suggested_vendors,
-      } = req.body;
-
-      if (lots !== undefined && !validAuctionLots(lots, true)) return res.status(400).json({error:'Invalid lot specifications.'});
-      if ((duration_minutes !== undefined || target_date !== undefined) &&
-          !validTenderSchedule(target_date === undefined ? (existing.target_date ?? new Date().toISOString()) : target_date,
-            duration_minutes === undefined ? existing.duration_minutes : duration_minutes)) {
-        return res.status(400).json({error:'Invalid tender start date or duration.'});
-      }
-      db.prepare(`
-        UPDATE tender_requests 
-        SET title = COALESCE(?, title),
-            category = COALESCE(?, category),
-            target_date = COALESCE(?, target_date),
-            duration_minutes = COALESCE(?, duration_minutes),
-            delivery_location = COALESCE(?, delivery_location),
-            special_terms = COALESCE(?, special_terms),
-            payment_terms = COALESCE(?, payment_terms),
-            delivery_timeline = COALESCE(?, delivery_timeline),
-            compliance_requirements = COALESCE(?, compliance_requirements),
-            special_instructions = COALESCE(?, special_instructions),
-            instructions_explicit = MAX(instructions_explicit, ?),
-            lots_json = COALESCE(?, lots_json),
-            suggested_vendors_json = COALESCE(?, suggested_vendors_json),
-            admin_revised = 0,
-            customer_approved = 0,
-            customer_approved_at = NULL
-        WHERE id = ?
-      `).run(
-        title || null,
-        optionalTextUpdate(category),
-        target_date || null,
-        duration_minutes ? Number(duration_minutes) : null,
-        optionalTextUpdate(delivery_location),
-        optionalTextUpdate(special_terms),
-        optionalTextUpdate(payment_terms),
-        optionalTextUpdate(delivery_timeline),
-        optionalTextUpdate(compliance_requirements),
-        optionalTextUpdate(special_instructions),
-        Number(special_instructions !== undefined),
-        lots ? JSON.stringify(lots) : null,
-        suggested_vendors ? JSON.stringify(suggested_vendors) : null,
-        existing.id
-      );
-
-      createNotification(db, io || null, {
-        recipient_role: 'admin',
-        title: `Tender Request Updated by Buyer: ${existing.request_number}`,
-        message: `${existing.company_name} updated specifications for "${title || existing.title}".`,
-        type: 'tender_request_revised',
-        reference_id: existing.id,
-        target_url: `/admin/auctions?reviewRequest=${existing.id}`,
+      const {request,modified}=db.transaction(()=>{
+        const current=byBuyerTenderId.get(req.params.id,req.params.id,orgId) as any;
+        requirePendingTender(current);
+        if (!canEditTender(req,current.created_by_user_id)) throw new TenderWorkflowError('Only the responsible buyer may edit this tender.',403);
+        if (!req.body || typeof req.body!=='object' || Array.isArray(req.body))
+          throw new TenderWorkflowError('Provide the tender changes.');
+        if (req.body.specification_version!==undefined) requireTenderVersion(current,req.body.specification_version);
+        const modified=saveTenderRevision(current,req.body);
+        if (modified) db.prepare('UPDATE tender_requests SET admin_revised=0,admin_revised_at=NULL WHERE id=?').run(current.id);
+        return {request:byTenderId.get(current.id,current.id) as any,modified};
+      }).immediate();
+      if (modified) createNotification(db,io||null,{
+        recipient_role:'admin',title:`Tender Request Updated by Buyer: ${request.request_number}`,
+        message:`${request.company_name} updated specifications for "${request.title}".`,
+        type:'tender_request_revised',reference_id:request.id,target_url:`/admin/auctions?reviewRequest=${request.id}`,
       });
-
-      res.json({ success: true, message: 'Tender request updated successfully and desk notified.' });
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
+      res.json({success:true,request:presentTender(request),message:modified?'Tender revision saved. Review and approve the new specifications.':'Tender specifications are unchanged.'});
+    } catch(err:any) {res.status(err instanceof TenderWorkflowError?err.status:500).json({error:err.message});}
   });
 
   // 2. Retrieve Specific Tender Request (Strictly Scoped to Authenticated Customer Organization)
@@ -1213,10 +891,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         return res.status(404).json({ error: 'Tender request not found or unauthorized for your company.' });
       }
 
-      request.lots = safeJsonParse(request.lots_json, []);
-      request.suggested_vendors = safeJsonParse(request.suggested_vendors_json, []);
-
-      res.json({ request: {...request,can_modify:canEditTender(req,request.created_by_user_id)} });
+      res.json({ request: {...presentTender(request),can_modify:canEditTender(req,request.created_by_user_id)} });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -1237,11 +912,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       query += ' ORDER BY created_at DESC';
       const requests = db.prepare(query).all(...params) as any[];
 
-      const parsed = requests.map((r) => ({
-        ...r,
-        lots: safeJsonParse(r.lots_json, []),
-        suggested_vendors: safeJsonParse(r.suggested_vendors_json, []),
-      }));
+      const parsed = requests.map(presentTender);
 
       res.json({ requests: parsed });
     } catch (err: any) {
@@ -1266,145 +937,79 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         return res.status(404).json({ error: 'Tender request not found.' });
       }
 
-      request.lots = safeJsonParse(request.lots_json, []);
-      request.suggested_vendors = safeJsonParse(request.suggested_vendors_json, []);
-
-      res.json({ request });
+      res.json({ request:presentTender(request) });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
   });
 
-  // Admin: Update / Edit Tender Request Details before approval
+// Admin: Save a specification revision without implicitly completing operational review.
   router.put('/admin/tender-requests/:id', (req, res) => {
     try {
-      const {
-        title,
-        category,
-        target_date,
-        duration_minutes,
-        delivery_location,
-        special_terms,
-        payment_terms,
-        delivery_timeline,
-        compliance_requirements,
-        special_instructions,
-        lots,
-        suggested_vendors,
-      } = req.body;
-
-      const existing = db.prepare('SELECT * FROM tender_requests WHERE id = ? OR request_number = ?').get(req.params.id, req.params.id) as any;
-      if (!existing) return res.status(404).json({ error: 'Tender request not found.' });
-      if (existing.status === 'approved' || existing.converted_auction_id || existing.status === 'rejected') {
-        return res.status(400).json({ error: `Cannot modify a tender request that is already '${existing.status}'.` });
-      }
-
-      if (lots !== undefined && !validAuctionLots(lots, true)) return res.status(400).json({error:'Invalid lot specifications.'});
-      if ((duration_minutes !== undefined || target_date !== undefined) &&
-          !validTenderSchedule(target_date === undefined ? (existing.target_date ?? new Date().toISOString()) : target_date,
-            duration_minutes === undefined ? existing.duration_minutes : duration_minutes)) {
-        return res.status(400).json({error:'Invalid tender start date or duration.'});
-      }
-      db.prepare(`
-        UPDATE tender_requests 
-        SET title = COALESCE(?, title),
-            category = COALESCE(?, category),
-            target_date = COALESCE(?, target_date),
-            duration_minutes = COALESCE(?, duration_minutes),
-            delivery_location = COALESCE(?, delivery_location),
-            special_terms = COALESCE(?, special_terms),
-            payment_terms = COALESCE(?, payment_terms),
-            delivery_timeline = COALESCE(?, delivery_timeline),
-            compliance_requirements = COALESCE(?, compliance_requirements),
-            special_instructions = COALESCE(?, special_instructions),
-            instructions_explicit = MAX(instructions_explicit, ?),
-            lots_json = COALESCE(?, lots_json),
-            suggested_vendors_json = COALESCE(?, suggested_vendors_json),
-            admin_revised = 1,
-            admin_revised_at = CURRENT_TIMESTAMP,
-            customer_approved = 0,
-            customer_approved_at = NULL
-        WHERE id = ?
-      `).run(
-        title || null,
-        optionalTextUpdate(category),
-        target_date || null,
-        duration_minutes ? Number(duration_minutes) : null,
-        optionalTextUpdate(delivery_location),
-        optionalTextUpdate(special_terms),
-        optionalTextUpdate(payment_terms),
-        optionalTextUpdate(delivery_timeline),
-        optionalTextUpdate(compliance_requirements),
-        optionalTextUpdate(special_instructions),
-        Number(special_instructions !== undefined),
-        lots ? JSON.stringify(lots) : null,
-        suggested_vendors ? JSON.stringify(suggested_vendors) : null,
-        existing.id
-      );
-
-      createNotification(db, io || null, {
-        recipient_role: 'customer',
-        recipient_org_id: existing.customer_org_id,
-        title: `Tender Specifications Revised: ${existing.request_number}`,
-        message: `NexTrade Operations Desk revised specifications for "${title || existing.title}". Please inspect and sign off.`,
-        type: 'tender_request_revised',
-        reference_id: existing.id,
-        target_url: `/customer/dashboard?inspectRequest=${existing.id}`,
+      const {request,modified}=db.transaction(()=>{
+        const current=byTenderId.get(req.params.id,req.params.id) as any;
+        requirePendingTender(current);
+        requireTenderVersion(current,req.body?.specification_version);
+        const modified=saveTenderRevision(current,req.body);
+        if (modified) db.prepare('UPDATE tender_requests SET admin_revised=1,admin_revised_at=CURRENT_TIMESTAMP WHERE id=?').run(current.id);
+        return {request:byTenderId.get(current.id,current.id) as any,modified};
+      }).immediate();
+      if (modified) createNotification(db,io||null,{
+        recipient_role:'customer',recipient_org_id:request.customer_org_id,
+        title:`Tender Specifications Revised: ${request.request_number}`,
+        message:`NexTrade Operations Desk revised specifications for "${request.title}". Review and approve the new revision.`,
+        type:'tender_request_revised',reference_id:request.id,target_url:`/customer/dashboard?inspectRequest=${request.id}`,
       });
-
-      res.json({ success: true, message: 'Tender request details updated and transmitted to Corporate Buyer for review.' });
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
+      res.json({success:true,request:presentTender(request),message:modified?'Revision saved. Renewed buyer approval is required.':'No material changes. Existing approvals are preserved.'});
+    } catch(err:any) {res.status(err instanceof TenderWorkflowError?err.status:500).json({error:err.message});}
   });
 
-  // Customer: Sign off & Approve Tender Specifications
-  router.post('/customer/tender-requests/:id/approve-specs', (req, res) => {
+  router.post('/admin/tender-requests/:id/review', (req,res)=>{
     try {
-      const orgId = requireSessionOrgId(req, res);
+      const request=db.transaction(()=>{
+        const current=byTenderId.get(req.params.id,req.params.id) as any;
+        requirePendingTender(current);
+        requireTenderVersion(current,req.body?.specification_version);
+        if (!validAuctionLots(safeJsonParse(current.lots_json,[]),true))
+          throw new TenderWorkflowError('Cannot review invalid lot specifications.');
+        if (!tenderSchedule(current.target_date,current.duration_minutes,true))
+          throw new TenderWorkflowError('Set a valid auction start and duration before completing review.');
+        if (!tenderWorkflow(current).admin_reviewed) {
+          db.prepare(`UPDATE tender_requests SET admin_reviewed_version=specification_version,
+            admin_reviewed_at=CURRENT_TIMESTAMP,admin_reviewed_by=? WHERE id=?`).run((req as any).adminUser.userId,current.id);
+        }
+        return byTenderId.get(current.id,current.id) as any;
+      }).immediate();
+      res.json({success:true,request:presentTender(request),message:'Admin operational review complete.'});
+    } catch(err:any) {res.status(err instanceof TenderWorkflowError?err.status:500).json({error:err.message});}
+  });
+
+  // Customer: Approve only the persisted revision the buyer actually viewed.
+  router.post('/customer/tender-requests/:id/approve-specs', (req,res)=>{
+    try {
+      const orgId=requireSessionOrgId(req,res);
       if (!orgId) return;
-
-      const org = db.prepare('SELECT name FROM organizations WHERE id = ?').get(orgId) as any;
-      const request = db
-        .prepare(`
-          SELECT * FROM tender_requests 
-          WHERE (id = ? OR request_number = ?) AND customer_org_id = ?
-        `)
-        .get(req.params.id, req.params.id, orgId) as any;
-
-      if (!request) {
-        return res.status(404).json({ error: 'Tender request not found or unauthorized for your company.' });
-      }
-      if (!canEditTender(req,request.created_by_user_id)) return res.status(403).json({error:'Only the responsible buyer may approve this tender.'});
-
-      if (request.status === 'approved' || request.status === 'rejected') {
-        return res.status(400).json({ error: `Cannot sign off on a request with status '${request.status}'.` });
-      }
-
-      if (!validAuctionLots(safeJsonParse(request.lots_json, []), true)) return res.status(400).json({error:'Cannot approve invalid lot specifications.'});
-      db.prepare(`
-        UPDATE tender_requests 
-        SET customer_approved = 1,
-             customer_approved_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(request.id);
-
-      createNotification(db, io || null, {
-        recipient_role: 'admin',
-        title: `Tender Specs Approved: ${request.request_number}`,
-        message: `${org?.name || 'Corporate Buyer'} approved & signed off on specifications for "${request.title}". Authorized to launch live reverse auction.`,
-        type: 'tender_request_approved',
-        reference_id: request.id,
-        target_url: `/admin/auctions?reviewRequest=${request.id}`,
+      const {request,approved}=db.transaction(()=>{
+        const current=byBuyerTenderId.get(req.params.id,req.params.id,orgId) as any;
+        requirePendingTender(current);
+        if (!canEditTender(req,current.created_by_user_id)) throw new TenderWorkflowError('Only the responsible buyer may approve this tender.',403);
+        requireTenderVersion(current,req.body?.specification_version);
+        if (!validAuctionLots(safeJsonParse(current.lots_json,[]),true))
+          throw new TenderWorkflowError('Cannot approve invalid lot specifications.');
+        if (!tenderSchedule(current.target_date,current.duration_minutes,true))
+          throw new TenderWorkflowError('A valid auction start and duration are required before approval.');
+        const approved=!tenderWorkflow(current).buyer_approved;
+        if (approved) db.prepare(`UPDATE tender_requests SET customer_approved=1,
+          customer_approved_at=CURRENT_TIMESTAMP,buyer_approved_version=specification_version WHERE id=?`).run(current.id);
+        return {request:byTenderId.get(current.id,current.id) as any,approved};
+      }).immediate();
+      if (approved) createNotification(db,io||null,{
+        recipient_role:'admin',title:`Tender Specs Approved: ${request.request_number}`,
+        message:`The corporate buyer approved the current specifications for "${request.title}".`,
+        type:'tender_request_approved',reference_id:request.id,target_url:`/admin/auctions?reviewRequest=${request.id}`,
       });
-
-      res.json({
-        success: true,
-        message: 'Tender specifications approved and signed off. NexTrade Operations Desk has been notified to launch the live auction room.'
-      });
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
+      res.json({success:true,request:presentTender(request),message:'Current tender specifications approved.'});
+    } catch(err:any) {res.status(err instanceof TenderWorkflowError?err.status:500).json({error:err.message});}
   });
 
   // Admin: Reject / Decline a Tender Request
@@ -1457,53 +1062,24 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
     }
   });
 
-  // 4. Admin: Convert Tender Request Directly into an Active/Scheduled Auction
-  router.post('/admin/tender-requests/:id/convert', (req, res) => {
+  // Conversion reads and validates the current tender while holding the write lock.
+  router.post('/admin/tender-requests/:id/convert', (req,res)=>{
     try {
-      const request = db
-        .prepare('SELECT * FROM tender_requests WHERE id = ? OR request_number = ?')
-        .get(req.params.id, req.params.id) as any;
-
-      if (!request) return res.status(404).json({ error: 'Tender request not found.' });
-      if (request.status === 'rejected') {
-        return res.status(400).json({ error: 'Cannot convert a rejected tender request.' });
-      }
-      if (Number(request.customer_approved) !== 1) {
-        return res.status(409).json({ error: 'The corporate buyer must approve the tender specifications before conversion.' });
-      }
-      if (request.status === 'approved' || request.converted_auction_id) {
-        return res.status(400).json({
-          error: `This request is already converted to auction ${request.converted_auction_id || request.id}.`,
-        });
-      }
-
-      const lots = safeJsonParse<any[]>(request.lots_json, []);
-      if (!Array.isArray(lots) || lots.length === 0) {
-        return res.status(400).json({ error: 'Tender request has no valid lots to convert.' });
-      }
-
-      if (!validAuctionLots(lots, true)) return res.status(400).json({error:'Invalid lot specifications: ceiling must be at least reserve.'});
-
-      const org = db.prepare('SELECT * FROM organizations WHERE id = ?').get(request.customer_org_id) as any;
-      if (!org) {
-        return res.status(404).json({ error: 'Linked corporate organization does not exist.' });
-      }
-      const orgCode = (org.name || request.company_name || 'CORP')
-        .replace(/[^a-zA-Z0-9]/g, '')
-        .slice(0, 10) || 'CORP';
-
-      const baseUrl = (process.env.APP_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
-      const now = new Date();
-      const scheduledStart = request.target_date ? new Date(request.target_date) : now;
-      if (isNaN(scheduledStart.getTime())) {
-        return res.status(400).json({ error: 'Tender request has an invalid target_date.' });
-      }
-      const durationMins = Number(request.duration_minutes) > 0 ? Number(request.duration_minutes) : 45;
-      const scheduledEnd = new Date(scheduledStart.getTime() + durationMins * 60 * 1000);
-      if (!Number.isFinite(scheduledEnd.getTime()) || scheduledEnd <= now) return res.status(400).json({error:'Auction end must be in the future; revise the tender schedule.'});
-      const status = scheduledStart <= now ? 'live' : 'scheduled';
-
-      const convertTx = db.transaction(() => {
+      const baseUrl=(process.env.APP_BASE_URL||'http://localhost:3000').replace(/\/+$/,'');
+      const convertTx=db.transaction(()=>{
+        const request=byTenderId.get(req.params.id,req.params.id) as any;
+        requirePendingTender(request);
+        requireTenderVersion(request,req.body?.specification_version);
+        const workflow=tenderWorkflow(request);
+        if (workflow.conversion_block) throw new TenderWorkflowError(workflow.conversion_block,409);
+        const schedule=tenderSchedule(request.target_date,request.duration_minutes,true);
+        if (!schedule) throw new TenderWorkflowError('Set a valid future auction schedule before conversion.',409);
+        const {start:scheduledStart,end:scheduledEnd,minutes:durationMins}=schedule;
+        const lots=safeJsonParse<any[]>(request.lots_json,[]);
+        if (!validAuctionLots(lots,true)) throw new TenderWorkflowError('Invalid lot specifications: ceiling must be at least reserve.');
+        const org=db.prepare('SELECT name FROM organizations WHERE id=?').get(request.customer_org_id) as {name:string}|undefined;
+        if (!org) throw new TenderWorkflowError('Linked corporate organization does not exist.',404);
+        const orgCode=(org.name||request.company_name||'CORP').replace(/[^a-zA-Z0-9]/g,'').slice(0,10)||'CORP';
         const existingAuctionIds = db
           .prepare('SELECT id FROM auctions WHERE id LIKE ?')
           .all(`NTA-${orgCode}-%`) as { id: string }[];
@@ -1527,7 +1103,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           scheduledEnd.toISOString(),
           durationMins,
           scheduledEnd.toISOString(),
-          status,
+          'scheduled',
           request.category ?? 'Industrial Procurement',
           request.delivery_location ?? 'Corporate Facility',
           request.instructions_explicit ? request.special_instructions :
@@ -1579,11 +1155,12 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         const reqUpdate = db.prepare(`
           UPDATE tender_requests 
           SET status = 'approved', converted_auction_id = ? 
-          WHERE id = ? AND status NOT IN ('approved', 'rejected') AND converted_auction_id IS NULL
-        `).run(auctionId, request.id);
+          WHERE id=? AND status='pending_review' AND converted_auction_id IS NULL AND specification_version=?
+            AND buyer_approved_version=specification_version AND admin_reviewed_version=specification_version
+        `).run(auctionId,request.id,request.specification_version);
 
         if (reqUpdate.changes === 0) {
-          throw new Error('Tender request state changed concurrently and could not be converted.');
+          throw new TenderWorkflowError('Tender request state changed concurrently. Reload and review the latest revision.',409);
         }
 
         const observerUrl = buildAccessUrl(baseUrl, auctionId, observerToken, 'customer_observer');
@@ -1597,16 +1174,19 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           magicUrl: buildAccessUrl(baseUrl, auctionId, v.token, 'vendor')
         }));
 
-        return { auctionId, observerUrl, vendorInvites, pendingOnboarding };
+        if (scheduledStart.getTime()<=Date.now()) {
+          throw new TenderWorkflowError('The approved start time has passed. Set a revised future schedule and obtain the required approvals.',409);
+        }
+        return { auctionId, observerUrl, vendorInvites, pendingOnboarding, request, scheduledStart };
       });
 
-      const { auctionId, observerUrl, vendorInvites, pendingOnboarding } = convertTx();
+      const { auctionId, observerUrl, vendorInvites, pendingOnboarding, request, scheduledStart } = convertTx.immediate();
 
       createNotification(db, io || null, {
         recipient_role: 'customer',
         recipient_org_id: request.customer_org_id,
         title: `Reverse Auction Room Generated: ${auctionId}`,
-        message: `Tender "${request.title}" converted into auction ${auctionId}. Your Executive Observer screen and supplier invites are active.`,
+        message: `Tender "${request.title}" converted into scheduled auction ${auctionId}. The observer screen and eligible supplier invitations are available.`,
         type: 'auction_live',
         reference_id: auctionId,
         target_url: `/customer/dashboard?auctionId=${auctionId}`,
@@ -1618,7 +1198,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         );
       }
 
-      // Automatically dispatch live auction invitations to all assigned suppliers
+      // Dispatch eligible invitations after committing the scheduled auction.
       for (const vi of vendorInvites) {
         if (vi.email && !isPlaceholderVendorEmail(vi.email) && vi.status === 'approved' && vi.has_pin) {
           sendAuctionInvitationEmail(
@@ -1640,7 +1220,8 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         message: `Tender request converted to auction ${auctionId} with ${vendorInvites.length} supplier invites generated.`,
       });
     } catch (err: any) {
-      res.status(err instanceof SupplierSuspendedError ? 409 : 500).json({ error: err.message || 'Failed to convert tender request.' });
+      res.status(err instanceof TenderWorkflowError ? err.status : err instanceof SupplierSuspendedError ? 409 : 500)
+        .json({ error: err.message || 'Failed to convert tender request.' });
     }
   });
 

@@ -28,11 +28,13 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
   const handleNotificationClick = async (notif: NotificationItem) => {
     if (!notif.is_read && !(await saveRead(notif.id))) return;
     setIsOpen(false);
-    if (notif.target_url) {
+    const target=realm==='admin' && notif.type==='amendment_request' && notif.target_url==='/admin/auctions'
+      ? '/admin/auctions?tab=requests' : notif.target_url;
+    if (target?.startsWith(`/${realm}/`)) {
       if (onNavigate) {
-        onNavigate(notif.target_url);
+        onNavigate(target);
       } else {
-        window.location.href = notif.target_url;
+        window.location.href = target;
       }
     }
   };
@@ -44,6 +46,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
         onClick={() => setIsOpen(!isOpen)}
         className="relative p-2 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors focus:outline-none flex items-center justify-center cursor-pointer"
         title="Notifications"
+        aria-label="Notifications"
       >
         <span className="text-base select-none">🔔</span>
         {unreadCount > 0 && (
@@ -54,7 +57,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden text-xs text-slate-800">
+        <div className="fixed left-3 right-3 top-16 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white text-xs text-slate-800 shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96">
           <div className="p-3 bg-[#1e2238] text-white flex items-center justify-between border-b border-slate-800">
             <div className="flex items-center gap-2 font-bold text-xs">
               <span>🔔</span> {realm === 'admin' ? 'Desk Operations Feed' : 'Official Notifications'}
