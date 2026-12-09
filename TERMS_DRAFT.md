@@ -17,3 +17,10 @@ The external observer behavior above passed owner verification in 0A.1.
 ### Corporate buyer account access
 
 A public applicant chooses a password, verifies ownership of their work email and awaits NexTrade Operations approval. Signing in before both requirements are satisfied provides access to the registration status only. NexTrade Operations verifies the company relationship before granting membership. Employees invited directly by Operations use the secure activation link sent to their work address. Safeguard passwords and verification or invitation links. Report lost credentials or a suspected compromise promptly. Deactivating an employee restricts their account access and retains procurement records and original authorship. In a security emergency, Operations may revoke access before responsibility for open work is resolved. Commercial agreement and auction authorization requirements apply separately once implemented.
+
+
+### Quotations, payment instructions and historical documents
+
+NexTrade quotes its auction and procurement facilitation service fee. The quotation describes the actual provider and corporate billing customer, identifies the relevant tender or auction and states the fee, applicable tax treatment, validity and governing service terms. A quotation is distinct from proof of payment. Review tax wording against the issuer's actual effective registration and the applicable professional advice.
+
+Pay only after an authorized person accepts the quotation and NexTrade makes valid bank instructions available. Follow the current authorized instructions for that accepted version. Previously accepted documents may show historical instructions, which can differ from the current receiving instructions. Expired or superseded quotations do not accept new payments. Keep the approved process for resolving transfers made against outdated instructions and use applicable receipts as settlement evidence. Issued documents retain their original issuer, customer and tax information when current settings change.

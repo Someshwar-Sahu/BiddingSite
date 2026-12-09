@@ -157,3 +157,21 @@ Backend source and backend configuration match the accepted stage byte for byte.
 The owner confirmed all 15 original automated checks in `NexTrade-QA/phase0a4-6zmWMx` and all 10 final scheduling checks in `NexTrade-QA/phase0a4-schedule-Cd9NZk`. The final marker was `PHASE_0A4_SCHEDULE_PASSED`. The scheduling, tender, amendment and UI logs were inspected. All 112 working files across the staged source, client, scripts, manifests and build configuration match the accepted stage byte for byte. The tender ID collision, UUID correction and deterministic regression remain documented.
 
 The owner accepted all eight manual checks with no failures, blockers, pending checks or observations. All four preliminary checkpoints are owner-approved. The owner-run 0A.4 Git checkpoint on `feature/billing-system` is pending. After the owner reports the successful commit, begin the authorized Phase 1 foundation only, using this accepted build for pre-billing schema verification.
+
+
+### Phase 1 Billing Foundation implementation
+
+The owner confirmed 0A.4 commit `95cad29` on `feature/billing-system`. This completes the preliminary Git gates. The accepted pre-billing schema comes from `NexTrade-QA/phase0a4-schedule-Cd9NZk`.
+
+Added the versioned, additive billing migration inside the existing SQLite startup transaction. New storage covers policy settings, accepted fee snapshots, obligation identity, quotation revisions and acceptance evidence, ledger entries and obligation audit events. No default rows, obligations, agreements, payments or approvals are backfilled. New amount utilities parse ungrouped rupee strings through integer arithmetic and use whole paise up to JavaScript's safe-integer limit. Billing draft creation and revision are internal-only operations, guarded by a revalidated active Admin session and company IDs. They write a quote version and audit row atomically and enforce idempotent retry and stale-version checks. There are no billing HTTP routes, procurement authorization changes, activation changes or billing screens.
+
+The owner runs `tests\run-phase1.cmd`. The runner checks both typechecks, builds and fingerprints on an isolated stage, tests fresh and accepted-schema migration, rollback, money, native SQLite integrity, two-connection concurrency and authorization, then runs the focused company isolation and tender regression suites. Expected marker `PHASE_1_BILLING_FOUNDATION_PASSED`. All Phase 1 execution evidence is pending. The persistent manual fixture was untouched. After the automated gate passes, provide the verified build startup and manual checklist, with a native SQLite backup before startup. Await owner acceptance before checkpoint Git commands or any Phase 2 application edits.
+
+
+### Phase 1 verified and owner-accepted
+
+Owner stage `NexTrade-QA/phase1-billing-LBfiUD` passed all 11 named checks and reported `PHASE_1_BILLING_FOUNDATION_PASSED`. Inspected the billing, isolation and tender suite logs and the backend fingerprint. All 115 working application and build-input files match that stage byte for byte. The owner accepted the existing Phase 1 implementation. No individual manual results were supplied.
+
+The narrow schema review confirmed that versioned issuer and company billing profiles, immutable quotation snapshots, controlled tax-status changes and accepted-only payment instructions can be added in their designated phases. Recorded the owner-approved quotation supplement and acceptance tests. No change to the tested application source or persistent manual fixture was needed. No repeat execution was required for the documentation update.
+
+Await the owner-run Phase 1 commit on `feature/billing-system`. After its confirmation, begin authorized Phase 2 employee responsibility and notification targeting, using the accepted Phase 1 stage for disposable migration verification. Phase 3 and later workflows remain separately gated.

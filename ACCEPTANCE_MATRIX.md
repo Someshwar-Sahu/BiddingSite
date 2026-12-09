@@ -212,3 +212,28 @@ Earlier owner stage `phase0a4-6zmWMx` passed all 15 mandatory checks. Preserve t
 | Owner manual checks | Passed 8/8. Admin Builder picker, time selection, calendar, buyer tender wizard, Admin tender review/editing, amendment scheduling, date presentation/validation and overall acceptance. Zero failed, blocked or pending. No observations. |
 
 Checkpoint 0A.4 is verified and owner-approved. The owner-run Git checkpoint is pending.
+
+
+### Phase 1 foundation owner gate
+
+| Acceptance scope | Evidence required | Status |
+| --- | --- | --- |
+| A01 and R19 | Fresh and accepted-schema upgrade, repeated startup, native backup restore, failure rollback, SQLite integrity and foreign keys, unchanged procurement snapshot and empty new financial tables. | Pending |
+| R04 and R08 money primitives | Integer paise conversion and INR display, positive fees and legal zeros, strict precision and safe bound validation, distinct cash and withholding, one-time reversals and transfer-reference uniqueness. | Pending |
+| R06 and R19 draft storage | Company-scoped anchors, immutable versions, no ledger entry on an unaccepted revision, atomic rollback when audit fails, race-proof retry and stale-revision rejection across two SQLite connections. | Pending |
+| A03 and procurement compatibility | Active Admin revalidation, rejected ordinary vendor/customer/restricted and deactivated principals, no billing endpoints, existing Admin and buyer data remains available. Run focused company isolation and tender/auction regressions. The later financial authority and launch gates require their own acceptance. | Pending |
+| Owner manual acceptance | Start the verified build against the existing backed-up synthetic fixture and confirm existing accounts, companies, employees and procurement operations remain available. | Pending |
+
+
+### Phase 1 close and quotation supplement
+
+The owner reported all 11 gates passed on `phase1-billing-LBfiUD`. Inspected evidence covers exact paise, fresh/upgrade/reopen and rollback, active Admin authorization, same-name tenant constraints, idempotency and races across connections, immutable versions and ledger references, procurement availability, and the adjacent isolation and tender workflows. The owner accepted Phase 1 as a whole. Individual manual results were not supplied.
+
+| Later gate | Approved quotation coverage |
+| --- | --- |
+| A21 / Phase 3 | Admin manages versioned issuer settings and separate company billing data. Changes preserve procurement contacts and facilities. Verify employee departure, organization boundaries, legal/tax effective configuration and no GST activation from GSTIN alone. |
+| A06, A19 / Phase 5 | Original NexTrade facilitation quotation uses real issuer/customer data and agreed fee. Review draft and awaiting-acceptance PDFs and retrieval paths for absence of bank details, active links and payment prompts. Verify issued snapshots survive profile, terms and logo changes. |
+| A08, A10, A11 / Phase 6 | Accepted-only authorized instructions and scoped links. Assert server-side absence or refusal for draft/awaiting, expired, superseded, fully paid, unprivileged and foreign-company scenarios as applicable. Verify bank rotation, historical instructions, late-credit reconciliation and no unauthorized extra payment. |
+| A19–A22 / Phases 9–10 | Verify all applicable PDFs and historical regen after issuer/customer updates and future legally approved tax-status changes. Confirm non-GST quotations retain original wording and amounts, and documents remain appropriately scoped. |
+
+The new quotation acceptance cases are scheduled for their designated phases.

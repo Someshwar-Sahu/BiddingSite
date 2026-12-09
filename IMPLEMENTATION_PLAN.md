@@ -76,3 +76,26 @@ Checkpoint 0A.4 began from owner commit `7e8f846`. Use the isolated focused acce
 ### Phase 1 entry gate
 
 All preliminary checkpoints are owner-approved. Use owner-accepted `phase0a4-schedule-Cd9NZk` as the baseline for verifying the additive billing foundation migration on disposable pre-billing fixtures. Start after owner confirmation of the 0A.4 commit. Use existing procurement behavior during Phase 1 and keep operational billing enforcement, customer billing screens and later financial workflows in their approved phases.
+
+
+### Phase 1 storage and recovery
+
+The startup transaction records `billing-foundation-v1` after applying all additive DDL. SQLite foreign keys and recursive triggers are enabled on initialized connections. Organization IDs scope obligation, quote and ledger joins. Optional pending procurement anchors let future direct-auction work build a non-operational draft before an auction exists. The unique tender and auction anchors reserve one billing lineage each, and a populated anchor cannot be changed. Draft revisions are immutable rows. Acceptances reference exact revisions, and verified ledger structures reference an accepted version. This preserves a separate state boundary for later financial authorization. Place the future workflow checks, bank evidence, refund eligibility, credit reservations and pass issuance in their approved phases. No launch gate or workflow is active in Phase 1.
+
+Monetary input reaches the foundation as integer paise. Convert supported rupee text with integer arithmetic. Case-insensitive unique references distinguish inbound from outbound financial records. Typed records distinguish cash, withholding and reversals. A reversal references and matches an existing same-quote receipt or withholding entry, and cannot be applied twice. Draft mutations append a version and its audit row in the same write transaction. Operation replay compares the original business payload digest, not mutable record attributes. Keep session credentials and tokens out of the audit.
+
+The first upgrade test uses a disposable fixture created by the accepted 0A.4 backend. Phase 1 DDL and migration marker roll back together if startup fails. For manual QA, stop the fixture server and use the existing launcher after the automated gate. The launcher creates a consistent native SQLite backup before opening the fixture with the new build. If recovery is needed, preserve the upgraded snapshot, restore a separate copy of the pre-upgrade backup and open that copy with the matching accepted 0A.4 build. Validate integrity and record counts before switching any fixture. No down migration drops financial records. Bring any future rollback after commercial writes to explicit reconciliation.
+
+
+### Financial document roadmap after Phase 1
+
+| Phase | Approved deliverable |
+| --- | --- |
+| 1 | Preserve the accepted obligation, version, acceptance and ledger foundation. Confirm additive compatibility with the quotation supplement. |
+| 3 | Admin issuer and separate company billing profiles, controlled legal/tax effective configuration and review, protected versioned receiving bank settings. |
+| 5 | Original NexTrade quotations, issue/expiry and acceptance lifecycle, immutable issuer/customer and financial snapshots, and bank-free draft or awaiting-acceptance document generation and retrieval. |
+| 6 | Authorized instructions linked to the exact accepted quotation and approved bank version, secure finance links, payment gates, rotation and historical instructions, manual reconciliation and receipt evidence. |
+| 9 | Final original financial document design, dashboards and dedicated Admin Edit Auction interface. |
+| 10 | Integrated checks for accurate issued and historical documents, payment eligibility, bank changes, tax transitions and preserved authorization. |
+
+Use separate additive snapshot tables referenced to the exact organization-scoped quotation revision. Use the exact acceptance key for accepted payment instruction history. Keep bank account data out of issuances awaiting acceptance. Profile revisions and immutable logo assets can be linked or copied into the snapshot; artifact generation and regeneration read the frozen document data, while current payment eligibility is determined separately. No Phase 1 schema changes were needed for these extension points.

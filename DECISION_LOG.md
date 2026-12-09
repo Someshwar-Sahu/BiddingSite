@@ -48,3 +48,11 @@ Owner responses and final approval will be recorded verbatim with the date and a
 
 
 - **10 December 2026, 0A.4 acceptance.** Owner accepted all automated checkpoints and all eight manual checks, with no observations. All preliminary checkpoints are approved. Phase 1 Billing Foundation is authorized after the owner confirms the 0A.4 feature-branch commit. The dedicated Admin Edit Auction interface remains deferred to Phase 9.
+
+
+- **10 December 2026, Phase 1 entry.** The owner confirmed 0A.4 commit `95cad29`. Proceed with the approved Billing Foundation scope. No financial launch gate, payment workflow or billing UI is enabled by the foundation. The dedicated Admin Edit Auction interface remains deferred to Phase 9.
+
+
+- **10 December 2026, quotation supplement.** The owner approved an original NexTrade service quotation and Admin-managed issuer and organization billing profiles. The reference quotation informs content fields. NexTrade uses its own branding, identity, tax treatment and commercial terms. The issuer profile records actual legal and tax status. A GSTIN entry alone cannot activate GST. The customer billing profile remains organization-scoped and separate from procurement and employee data.
+- **Approved Option B and document history.** Eligible authorized payment instructions become available only after acceptance. Drafts and versions awaiting acceptance omit bank details and offer no payment submission or finance link. Invalid versions are nonpayable. Previously accepted instructions may remain visible as historical to authorized readers. Issuance and acceptance retain immutable document data and applicable versioned bank instructions. Updated profiles affect subsequent documents. Keep the approved bank rotation and stale-transfer reconciliation rules.
+- **Phase 1 acceptance.** The owner accepted the existing Billing Foundation on `phase1-billing-LBfiUD`, reporting all 11 automated checks passed. Acceptance was supplied at phase level. No individual manual check outcomes were supplied. A focused review found the quotation supplement fits later additive migrations. Phase 2 is authorized after the owner confirms the Phase 1 feature-branch commit.

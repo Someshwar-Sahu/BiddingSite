@@ -78,3 +78,11 @@ Tender approval and schedule conversion, focused UI refinements, and amendment r
 
 
 The owner accepted 0A.4 on `phase0a4-schedule-Cd9NZk`, closing the four preliminary compatibility checkpoints. That accepted source and build are the pre-billing baseline. The existing scheduler, approval flow and procurement operation continue unchanged by billing during the foundation phase. The owner-run 0A.4 commit gates Phase 1 application edits.
+
+
+The owner confirmed `95cad29` as the final 0A.4 checkpoint. Phase 1 extends the same SQLite startup transaction with new company-scoped billing storage. Procurement tables gain supporting organization-key indexes, and existing rows are left intact. Billing draft changes use the existing session validator plus explicit active Admin revalidation within the write transaction. Customer billing authority, notification targeting and all externally accessible financial workflows remain in their approved phases.
+
+
+### Phase 1 quotation supplement compatibility
+
+The accepted foundation supports the new requirements through additive extensions. `billing_obligations` owns immutable organization identity. `billing_quote_versions` provides a unique obligation, organization and revision key for issuance snapshots. `billing_quote_acceptances` references that exact key and supplies a separate acceptance relation for versioned bank instruction history. A bank-free issuance snapshot and an accepted-document variant can coexist without updating existing quote rows. Independent issuer and company billing revisions can be referenced by future snapshots without modifying organizations, employees or procurement contacts. Explicit effective legal/tax settings apply prospectively, and historical documents use frozen values. No foundational schema change or procedure re-run was needed.
