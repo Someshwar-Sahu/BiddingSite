@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 
 interface Props {
   isOpen: boolean;
@@ -23,13 +23,27 @@ export const ConfirmModal: React.FC<Props> = ({
   onConfirm,
   onCancel,
 }) => {
+  const titleId=useId();
+  const messageId=useId();
+  const cancelRef=useRef<HTMLButtonElement>(null);
+  const confirmRef=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if (!isOpen) return;
+    const previous=document.activeElement;
+    cancelRef.current?.focus();
+    return ()=>{if (previous instanceof HTMLElement && previous.isConnected) previous.focus();};
+  },[isOpen]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isLoading) onCancel();
-      if (e.key === 'Enter' && !isLoading && !e.shiftKey) {
-        e.preventDefault();
-        onConfirm();
+      if (e.key==='Tab' && !isLoading) {
+        if (e.shiftKey && document.activeElement===cancelRef.current) {
+          e.preventDefault();confirmRef.current?.focus();
+        } else if (!e.shiftKey && document.activeElement===confirmRef.current) {
+          e.preventDefault();cancelRef.current?.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -63,19 +77,20 @@ export const ConfirmModal: React.FC<Props> = ({
         if (e.target === e.currentTarget && !isLoading) onCancel();
       }}
     >
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 text-xs">
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={messageId} className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 text-xs">
         <div className="flex items-start gap-3.5">
           <div className={`w-10 h-10 rounded-xl border flex items-center justify-center text-lg flex-shrink-0 select-none ${iconBg}`}>
             {icon}
           </div>
           <div className="flex-1 space-y-1">
-            <h3 className="text-sm font-bold text-slate-900 tracking-tight leading-snug">{title}</h3>
-            <p className="text-slate-600 text-xs leading-relaxed whitespace-pre-line">{message}</p>
+            <h3 id={titleId} className="text-sm font-bold text-slate-900 tracking-tight leading-snug">{title}</h3>
+            <p id={messageId} className="text-slate-600 text-xs leading-relaxed whitespace-pre-line break-words">{message}</p>
           </div>
         </div>
 
         <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
           <button
+            ref={cancelRef}
             type="button"
             disabled={isLoading}
             onClick={onCancel}
@@ -84,6 +99,7 @@ export const ConfirmModal: React.FC<Props> = ({
             {cancelText}
           </button>
           <button
+            ref={confirmRef}
             type="button"
             disabled={isLoading}
             onClick={onConfirm}

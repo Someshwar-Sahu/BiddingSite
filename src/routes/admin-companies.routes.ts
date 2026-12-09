@@ -1,11 +1,15 @@
 import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { generateMagicToken } from '../magic-link.js';
+import { emailField, fields, provisionCompany, ProvisioningError, textField } from '../customer-provisioning.js';
 import { sendCustomerActivationEmail } from '../email-service.js';
 import { upsertAndLinkVendor, dispatchVendorOnboardingEmails } from '../vendor-onboarding.js';
 
 export function createAdminCompaniesRouter(db: Database.Database): Router {
   const router = Router();
+  const canIssueCompanyInvite = (id:string) => !db.prepare(`SELECT 1 FROM organizations o JOIN platform_users u
+    ON u.organization_id=o.id AND lower(u.email)=lower(o.email) WHERE o.id=? AND u.role='customer'
+    AND u.status IN ('pending_registration','deactivated')`).get(id);
 
   const buildCustomerSetupUrl = (token: string) => {
     const baseUrl = (process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
@@ -16,14 +20,19 @@ export function createAdminCompaniesRouter(db: Database.Database): Router {
   router.get('/companies', (_req, res) => {
     const companies = db
       .prepare(`
-        SELECT o.*,
+        SELECT o.id,o.name,o.gstin,o.email,o.phone,o.created_at,
+          (SELECT COUNT(*) FROM platform_users u WHERE u.organization_id=o.id AND u.role='customer') AS employee_count,
+          NOT EXISTS (SELECT 1 FROM platform_users u WHERE u.organization_id=o.id AND lower(u.email)=lower(o.email)
+            AND u.role='customer' AND u.status IN ('pending_registration','deactivated')) AS can_issue_company_invite,
           CASE WHEN EXISTS (
             SELECT 1 FROM platform_users u
             WHERE u.organization_id = o.id
               AND u.role = 'customer'
               AND u.password_hash != ''
               AND u.status = 'active'
-          ) THEN 'active' ELSE 'pending_activation' END AS account_status
+          ) THEN 'active' WHEN EXISTS (SELECT 1 FROM platform_users u WHERE u.organization_id=o.id AND u.role='customer')
+          AND NOT EXISTS (SELECT 1 FROM platform_users u WHERE u.organization_id=o.id AND u.role='customer' AND u.status<>'deactivated')
+          THEN 'deactivated' ELSE 'pending_activation' END AS account_status
         FROM organizations o
         ORDER BY o.name ASC
       `)
@@ -33,64 +42,22 @@ export function createAdminCompaniesRouter(db: Database.Database): Router {
 
   // Create a new corporate client company & dispatch self-activation email
   router.post('/companies', async (req, res) => {
-    const { name, gstin, email, phone, shortCode } = req.body;
-    if (!name || !email) return res.status(400).json({ error: 'Name and email are required.' });
-
-    const cleanName = String(name).trim();
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanGstin = gstin ? String(gstin).trim().toUpperCase() : null;
-    const cleanPhone = phone ? String(phone).trim() : null;
-
-    const existingUser = db
-      .prepare('SELECT id, role FROM platform_users WHERE LOWER(email) = LOWER(?)')
-      .get(cleanEmail) as any;
-    if (existingUser) {
-      return res.status(400).json({ error: `A user account with email ${cleanEmail} already exists.` });
-    }
-
-    const existingOrgEmail = db
-      .prepare('SELECT id FROM organizations WHERE LOWER(email) = LOWER(?)')
-      .get(cleanEmail) as any;
-    if (existingOrgEmail) {
-      return res.status(400).json({ error: `A corporate client with email ${cleanEmail} is already registered.` });
-    }
-
-    const slug = (shortCode || cleanName).toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 8) || 'corp';
-    let id = `org_${slug}`;
-    if (db.prepare('SELECT id FROM organizations WHERE id = ?').get(id)) {
-      id = `org_${slug.substring(0, 6)}_${Date.now().toString(36).slice(-4)}`;
-    }
-
-    const setupToken = `ctok_${generateMagicToken()}`;
-    const setupExpiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
-
     try {
-      db.prepare(`
-        INSERT INTO organizations (id, name, gstin, email, phone, setup_token, setup_token_expires_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(id, cleanName, cleanGstin, cleanEmail, cleanPhone, setupToken, setupExpiresAt);
-
-      const setupUrl = buildCustomerSetupUrl(setupToken);
-      const emailResult = await sendCustomerActivationEmail(cleanEmail, cleanName, cleanName, setupUrl, false);
-
-      res.json({
-        success: true,
-        company: {
-          id,
-          name: cleanName,
-          email: cleanEmail,
-          gstin: cleanGstin,
-          phone: cleanPhone,
-          setup_token: setupToken,
-          setup_token_expires_at: setupExpiresAt,
-          account_status: 'pending_activation',
-        },
-        setupUrl,
-        emailSent: emailResult.success,
-        emailError: emailResult.error || null,
-      });
-    } catch (err: any) {
-      res.status(400).json({ error: err.message });
+      const input = fields(req.body, ['name','gstin','email','phone','shortCode']);
+      const profile = {
+        name: textField(input.name,'company name',160), email: emailField(input.email),
+        gstin: textField(input.gstin,'GSTIN',15,false).toUpperCase(),
+        phone: textField(input.phone,'phone number',40,false),
+        shortCode: textField(input.shortCode,'short code',16,false),
+      };
+      const company = db.transaction(()=>provisionCompany(db,profile)).immediate();
+      const setupUrl = buildCustomerSetupUrl(company.setup_token);
+      const emailResult = await sendCustomerActivationEmail(company.email,company.name,company.name,setupUrl,false)
+        .catch(()=>({success:false,error:'Unable to send activation email.'}));
+      res.json({success:true,company,setupUrl,emailSent:emailResult.success,emailError:emailResult.error||null});
+    } catch (err) {
+      if (err instanceof ProvisioningError) return res.status(err.status).json({error:err.message});
+      return res.status(500).json({error:'Unable to create the corporate company.'});
     }
   });
 
@@ -100,6 +67,7 @@ export function createAdminCompaniesRouter(db: Database.Database): Router {
     try {
       const company = db.prepare('SELECT * FROM organizations WHERE id = ?').get(req.params.id) as any;
       if (!company) return res.status(404).json({error:'Corporate client organization not found.'});
+      if (!canIssueCompanyInvite(company.id)) return res.status(409).json({error:'Manage this account through its registration or employee record.'});
       const activated = db.prepare(`SELECT id FROM platform_users
         WHERE organization_id = ? AND role = 'customer' AND password_hash != '' AND status = 'active' LIMIT 1`)
         .get(company.id);
@@ -125,6 +93,7 @@ export function createAdminCompaniesRouter(db: Database.Database): Router {
       if (!company) {
         return res.status(404).json({ error: 'Corporate client organization not found.' });
       }
+      if (!canIssueCompanyInvite(company.id)) return res.status(409).json({error:'Manage this account through its registration or employee record.'});
 
       const activeUser = db
         .prepare(

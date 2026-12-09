@@ -6,6 +6,8 @@ import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-inv
 import { processAuctionVendors, SupplierSuspendedError } from './admin-auctions.routes.js';
 import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
 import { requireCustomerAuth, requireAdminAuth } from '../auth.js';
+import { revokeEmployeeAccess } from '../employee-access.js';
+import { ProvisioningError } from '../customer-provisioning.js';
 import { parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
 import { Server as SocketIOServer } from 'socket.io';
 import { createNotification } from '../notifications.js';
@@ -88,6 +90,19 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
   router.use('/customer', custAuth);
   router.use('/admin', adminAuth);
 
+  const canEditTender = (req: any, creator: string|null) =>
+    !req.customerUser?.managedEmployee || creator === req.customerUser.userId;
+  const canAmendAuction = (req: any, auctionId: string) => !req.customerUser?.managedEmployee ||
+    Boolean(db.prepare(`SELECT 1 FROM tender_requests WHERE converted_auction_id=? AND customer_org_id=?
+      AND created_by_user_id=?`).get(auctionId, req.customerOrgId, req.customerUser.userId));
+
+  router.use(['/customer/categories','/customer/facilities','/customer/vendors'], (req,res,next)=>{
+    if (!['GET','HEAD','OPTIONS'].includes(req.method) && (req as any).customerUser?.managedEmployee) {
+      return res.status(403).json({error:'Company directory changes require the company account.'});
+    }
+    next();
+  });
+
   router.get('/customer/categories', (req, res) => {
     const orgId = requireSessionOrgId(req, res); if (!orgId) return;
     const own = db.prepare('SELECT name FROM organization_categories WHERE org_id = ? ORDER BY name COLLATE NOCASE')
@@ -154,6 +169,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
       res.json({
         organization: (({setup_token, setup_token_expires_at, ...safe}) => safe)(org),
+        manageCompanyDirectory: !(req as any).customerUser?.managedEmployee,
         facilities,
         vendorPool,
         recentRequests,
@@ -277,12 +293,11 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         return res.status(403).json({ error: 'Only the primary corporate account can remove team members.' });
       }
 
-      db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(user.id);
-      db.prepare('DELETE FROM platform_users WHERE id = ?').run(user.id);
+      revokeEmployeeAccess(db,io,orgId,user.id,currentUserId,'Company account removed procurement access.',false);
 
       res.json({ success: true, message: 'Team member removed from organization.' });
     } catch (err: any) {
-      res.status(400).json({ error: err.message });
+      res.status(err instanceof ProvisioningError?err.status:400).json({ error: err.message });
     }
   });
 
@@ -426,9 +441,10 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           amendmentsCount: amendments.length,
           pendingAmendmentsCount: amendments.filter((a) => a.status === 'pending_review').length
         },
-        activeAuctions,
+        manageCompanyDirectory: !(req as any).customerUser?.managedEmployee,
+        activeAuctions: activeAuctions.map(a=>({...a,can_amend:canAmendAuction(req,a.id)})),
         concludedAuctions,
-        tenderRequests,
+        tenderRequests: tenderRequests.map(r=>({...r,can_modify:canEditTender(req,r.created_by_user_id)})),
         facilities,
         vendorPool,
         amendments
@@ -753,6 +769,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       if (!auction) {
         return res.status(404).json({ error: 'Auction not found or unauthorized for this company.' });
       }
+      if (!canAmendAuction(req,auctionId)) return res.status(403).json({error:'Only the responsible buyer may request an amendment.'});
 
       if (auction.status === 'live' || auction.status === 'extended') {
         return res.status(400).json({
@@ -1035,9 +1052,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           id, request_number, customer_org_id, company_name, contact_person, 
           email, phone, title, category, target_date, duration_minutes, 
           delivery_location, special_terms, lots_json, suggested_vendors_json, status,
-          payment_terms, delivery_timeline, compliance_requirements, special_instructions, instructions_explicit
+          payment_terms, delivery_timeline, compliance_requirements, special_instructions, instructions_explicit, created_by_user_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?)
       `).run(
         requestId,
         requestNumber,
@@ -1058,7 +1075,8 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         String(delivery_timeline || '').slice(0, 2000),
         String(compliance_requirements || '').slice(0, 2000),
         special_instructions === undefined ? null : String(special_instructions ?? '').slice(0, 5000),
-        Number(special_instructions !== undefined)
+        Number(special_instructions !== undefined),
+        (req as any).customerUser?.userId ?? null
       );
 
       createNotification(db, io || null, {
@@ -1097,6 +1115,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       if (!existing) {
         return res.status(404).json({ error: 'Tender request not found or unauthorized for your company.' });
       }
+      if (!canEditTender(req,existing.created_by_user_id)) return res.status(403).json({error:'Only the responsible buyer may edit this tender.'});
 
       if (existing.status === 'approved' || existing.status === 'rejected') {
         return res.status(400).json({ error: `Cannot edit a tender request that is already '${existing.status}'.` });
@@ -1197,7 +1216,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       request.lots = safeJsonParse(request.lots_json, []);
       request.suggested_vendors = safeJsonParse(request.suggested_vendors_json, []);
 
-      res.json({ request });
+      res.json({ request: {...request,can_modify:canEditTender(req,request.created_by_user_id)} });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -1356,6 +1375,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       if (!request) {
         return res.status(404).json({ error: 'Tender request not found or unauthorized for your company.' });
       }
+      if (!canEditTender(req,request.created_by_user_id)) return res.status(403).json({error:'Only the responsible buyer may approve this tender.'});
 
       if (request.status === 'approved' || request.status === 'rejected') {
         return res.status(400).json({ error: `Cannot sign off on a request with status '${request.status}'.` });

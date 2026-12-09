@@ -2,6 +2,8 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuctionsManager } from './pages/AuctionsManager';
 import { ClientsManager } from './pages/ClientsManager';
+import { RegistrationManager } from './pages/RegistrationManager';
+import { CompanyEmployees } from './pages/CompanyEmployees';
 import { VendorsManager } from './pages/VendorsManager';
 import { AuctionBuilder } from './pages/AuctionBuilder';
 import { NotificationBell } from '../components/NotificationBell';
@@ -20,14 +22,14 @@ const AdminLayout: React.FC = () => {
   };
 
   const isNavActive = (path: string) => {
-    return location.pathname === path;
+    return location.pathname === path || location.pathname.startsWith(`${path}/`);
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
       {/* TOP ENTERPRISE DESK NAV */}
       <header className="bg-[#1e2238] border-b border-slate-800 text-white sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-y-2">
           <div className="flex items-center gap-3">
             <Link to="/admin/auctions" className="flex items-center gap-2.5 hover:opacity-90">
               <span className="bg-blue-600 text-white font-black text-xs px-2.5 py-1 rounded tracking-wider shadow-xs">NTA</span>
@@ -38,7 +40,7 @@ const AdminLayout: React.FC = () => {
             </Link>
           </div>
 
-          <nav className="hidden md:flex items-center gap-1.5 bg-slate-800/80 p-1.5 rounded-xl text-xs font-semibold border border-slate-700/60">
+          <nav aria-label="Admin navigation" className="order-last flex w-full items-center gap-1.5 overflow-x-auto whitespace-nowrap bg-slate-800/80 p-1.5 rounded-xl text-xs font-semibold border border-slate-700/60 lg:order-none lg:w-auto">
             <Link
               to="/admin/auctions"
               className={`px-3.5 py-1.5 rounded-lg transition-all font-bold flex items-center gap-1.5 ${
@@ -68,6 +70,13 @@ const AdminLayout: React.FC = () => {
               }`}
             >
               <span>🏢</span> Clients
+            </Link>
+            <Link
+              to="/admin/registrations"
+              aria-current={isNavActive('/admin/registrations')?'page':undefined}
+              className={`px-3.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 ${isNavActive('/admin/registrations')?'bg-blue-600 text-white shadow-sm':'text-slate-300 hover:text-white hover:bg-slate-700/60'}`}
+            >
+              <span aria-hidden="true">📝</span> Registrations
             </Link>
             <Link
               to="/admin/vendors"
@@ -100,6 +109,8 @@ const AdminLayout: React.FC = () => {
           <Route path="/admin/auctions" element={<AuctionsManager />} />
           <Route path="/admin/auction-editor" element={<AuctionBuilder />} />
           <Route path="/admin/clients" element={<ClientsManager />} />
+          <Route path="/admin/clients/:id/employees" element={<CompanyEmployees />} />
+          <Route path="/admin/registrations" element={<RegistrationManager />} />
           <Route path="/admin/vendors" element={<VendorsManager />} />
           <Route path="/admin/*" element={<Navigate to="/admin/auctions" replace />} />
         </Routes>

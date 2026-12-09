@@ -6,6 +6,7 @@ import { CustomerAuctionDetail } from './pages/CustomerAuctionDetail';
 import { NotificationBell } from '../components/NotificationBell';
 import { Organization } from '../types/procurement';
 import { CustomerLogin } from './CustomerLogin';
+import { CustomerRegistration, CustomerRegistrationStatus } from './CustomerRegistration';
 import { CustomerSetupPassword } from './pages/CustomerSetupPassword';
 import { customerSessionInvalidated } from '../hooks/useNotifications';
 
@@ -156,6 +157,9 @@ export const CustomerApp: React.FC = () => {
   if (pathname === '/customer/login') {
     return <CustomerLogin />;
   }
+  if (pathname === '/customer/register') return <CustomerRegistration />;
+  if (pathname === '/customer/account-status') return <CustomerRegistrationStatus />;
+  if (pathname === '/customer/verify-email') return <CustomerRegistrationStatus verification />;
   if (pathname === '/customer/setup-password') {
     return <CustomerSetupPassword />;
   }

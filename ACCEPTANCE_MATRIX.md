@@ -46,3 +46,74 @@ P0-01 through P0-09 are tracked individually in PHASE_0A_CORRECTIONS.md, with fo
 | UI-02 countdown | 0A.4 pending. Verify explicit start/end labels, IST, distinct styling, terminal and held states. Existing scheduled timer counts from stored start minus server time. |
 
 Follow-up evidence is `NexTrade-QA/phase0a1-ui-4862-12854/ui-followup.log` and the owner-reported `UI_FOLLOWUP_PASSED`. Persistent environment setup, startup and logins passed 4/4. Restart without setup preserved accounts, auction and read state, 4/4. Final manual total was 20/20 with no pending checks. Checkpoint 0A.1 is verified and owner-approved. 0A.2 work awaits confirmation of the owner-run commit.
+
+### 0A.2 focused acceptance · automated checks passed, manual pending
+
+| Check | Evidence required |
+| --- | --- |
+| P0-02 / A01 | Upgrade a disposable 0A.1 database, retain existing user/company rows, restart, check SQLite integrity and foreign keys. Manual launcher backs up the persistent fixture before migration. |
+| P0-02 / A02 | New organization and separate same-name organization, matching warning, explicit company selection for employees, valid activation, duplicate/invalid identity and privilege-field rejection. |
+| P0-02 / A02 | Public intake has generic responses, no directory and no access. Admin-only suggestion queue, existing/new/reject outcomes, private selection, checked verification, activation and repeat/concurrent decisions. |
+| P0-09 / A03 | Managed employee reads its company, edits its own tender, cannot mutate an unrelated tender or company directory, and cannot see foreign record or notices. Preserve 0A.1 observer and session policy. |
+| A21–A22 | Real Chromium registration, private review, deliberate same-name selection and activation. Affected existing UI, HTTPS, onboarding and isolation suites. Owner manual walkthrough uses persistent data. |
+
+Owner evidence at `NexTrade-QA/phase0a2-19468-31425` records `backend-types`, `frontend-types` and `build` at exit 0. The original `phase0a2-registration.log` retains the Chromium `Action` select timeout and earlier pass checkpoints. The corrected source explicitly labels the action and shared company selects. The owner-run retry exited successfully (`REGISTRATION_RETRY_PASSED`). `registration-retry-build.log` verifies the existing backend fingerprint and the newly rebuilt frontend fingerprint. `registration-retry.log` confirms A01 migration/restart, A02 company and employee activation plus private intake and concurrent decisions, A03 managed-employee boundaries, and A21 the completed registration and membership browser journey.
+
+The corrected frontend typecheck passed at 21:02:34 IST on 8 December 2026, as shown by the empty `frontend-types-corrected.log` and the conditional chain reaching the next step. The original `phase0a1-isolation.log` preserves the CMD parsing error before assertions ran.
+
+The owner-run batch retry returned `PHASE_0A2_REMAINING_PASSED` on the corrected stage. Each suite exited 0. `phase0a1-isolation-retry.log` records 4 isolation checkpoints, `onboarding-regression-retry.log` records 33 checks, `https-regression-retry.log` records 4 checks, and `browser-acceptance-retry.log` records 20 checkpoints. All mandatory 0A.2 automated checks have passed. Owner manual acceptance remains pending.
+
+### 0A.2 owner manual corrections · pending verification
+
+The original automated evidence is historical for this revision. Owner acceptance was withheld. Eighteen of 22 considered checks were possible, with no verified manual pass count.
+
+| Check | Revised acceptance evidence |
+| --- | --- |
+| A01 migration | Open a disposable original 0A.2 database, retain account and passwordless pending registration, reopen and verify integrity and foreign keys. Complete legacy approval through a valid email invitation. |
+| A02 signup and access gates | Verify password/confirmation validation, protected credential storage, duplicate safety, persisted queue entry, private company suggestions, resend and throttling, expiry, replay, wrong applicant, either independent gate, original-password login, rejected status and approved access. |
+| A03 employee lifecycle | Verify Admin-only company-scoped list, counts, distinct organizations, activation rotation, protected HTTP/socket/report/notification restrictions, audit, safe normal/emergency deactivation, reactivation without stale sessions and preservation of active work and authorship. |
+| A21 UI and A22 regressions | Real browser signup, approval and email verification via offline capture. Search and keyboard company selection, no preselection, direct employee creation and lifecycle, and narrow-viewport checks. Existing HTTPS, onboarding, browser and isolation suites. Owner manual validation of loading, errors, search, keyboard interaction and preserved synthetic records. |
+
+Execute `tests/run-phase0a2-manual-corrections.cmd` and attach named statuses and evidence directory. No revised assertions are recorded as passed yet.
+
+Owner evidence `NexTrade-QA/phase0a2-manual-corrections-9s5toh` records staging and backend typecheck at exit 0. The first frontend run exited 1 on two TS2550 errors from `String.replaceAll` in ES2020. The display formatting now uses a global regex replacement. The resumed frontend check, builds and all revised test assertions are pending.
+
+Owner resume `retry-LK0Yjj` passed the corrected frontend typecheck, both production builds and both fingerprints. The registration test failed to parse before assertions ran due to a duplicate `cookie` binding in the HTTP helper. The response binding was renamed. Reuse the successful typechecks and builds, rerun registration and then the four regression suites. Manual acceptance remains pending.
+
+### 0A.2 final manual refinements · pending verification
+
+The prior corrected build passed all automated checks. The owner-run `retry-cXWxK9` logs show 6 registration checkpoints, 4 isolation checkpoints, 33 onboarding checks, 4 HTTPS checks, and 20 browser checkpoints. The owner subsequently reported normal deactivation incorrectly blocked and requested compact employee presentation and a non-shifting company selector. These manual checks remain open.
+
+| Check | Required evidence on the refinement |
+| --- | --- |
+| A03 responsibility and access | Unassigned work appears once at company level. No-work employee and employees with concluded or other employees' work remain eligible. Individual work and the last eligible company buyer are protected. Emergency and normal revocation, audit, reactivation, cross-company denial and historical integrity remain covered. |
+| A21 desktop and narrow viewport | Employee counts, contact info, dates, account status, search, filters and eligible actions. Company overlay is anchored and within viewport, leaves form geometry stable, dismisses on outside click and Escape, and supports keyboard selection without preselection. |
+| A22 affected regressions | Owner-run frontend/backend typechecks, production builds and fingerprints, registration/lifecycle Chromium and API coverage, isolation and shared browser acceptance. Preserve verified onboarding and HTTPS evidence for unaffected paths. Manual acceptance is separate. |
+
+Owner stage `phase0a2-manual-corrections-5eGt8t` passed staging, both typechecks, both builds and both fingerprints. Registration reached five pass checkpoints and then failed a Chromium geometry assertion because it measured the inner listbox instead of the popup box. The corrected assertion measures the aligned outer popup without a tolerance. Registration completion, isolation, browser acceptance and owner manual acceptance remain pending.
+
+### 0A.2 final UI polish · verified and owner-approved
+
+Owner follow-up stage `phase0a2-manual-corrections-8f7aS4` passed both typechecks, both builds, both fingerprints and the registration, isolation and browser suites. Owner reported that emergency deactivation preserved the scheduled synthetic auction. This evidence predates the final UI polish.
+
+| Check | Required focused evidence |
+| --- | --- |
+| Account activity retrieval | Admin and matching company scope, recent limit of three, total count, 10-entry pages, stable newest-first order, actor resolution and fallback, historical rows preserved. |
+| Employee directory and account details | Six columns align before and after expansion, mobile has no horizontal overflow, action state and activation/deactivation/reactivation continue to work. |
+| Bounded UI | Latest three activity entries, full-history modal with pagination and internal scrolling, collapsed individual and unassigned work with counts, complete lists reachable by scrolling, company warning stays visible. |
+| Shared selector | Same-name choices, keyboard selection and dismissal, unchanged form geometry. |
+
+Final owner-run evidence is `NexTrade-QA/phase0a2-manual-corrections-MTbJhC`. Archive, extraction, both typechecks, both builds, both fingerprints and `phase0a2-ui-polish` exited 0. `PHASE_0A2_UI_POLISH_AUTOMATED_PASSED` confirms completion. The focused suite logged three passing checkpoints.
+
+| Final owner manual check | Result |
+| --- | --- |
+| Employee table alignment | Pass |
+| Manage Account layout | Pass |
+| Account activity presentation | Pass |
+| Bounded activity history | Pass |
+| View Full History | Pass |
+| Individual procurement work | Pass |
+| Unassigned company work | Pass |
+| Overall UI acceptance | Pass |
+
+Final manual total is 8/8 passed, 0 failed, 0 blocked and 0 pending. Owner recorded no observations. The 0A.2 commit is pending owner execution. Preserve all prior evidence.

@@ -10,6 +10,8 @@ import { createAdminAuctionsRouter } from './routes/admin-auctions.routes.js';
 import { createCustomerRequestsRouter } from './routes/customer-requests.routes.js';
 import { createVendorPortalRouter } from './routes/vendor.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createAdminRegistrationRouter, createPublicRegistrationRouter } from './routes/customer-registration.routes.js';
+import { createEmployeeAccessRouter } from './employee-access.js';
 import { createNotificationsRouter } from './notifications.js';
 import {
   requireAdminAuth,
@@ -81,7 +83,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
 
   // Realm 2 Firewall: Intercept and guard all /customer paths before static assets
   app.use('/customer', (req, res, next) => {
-    if (req.path === '/setup-password') {
+    if (['/setup-password','/register','/verify-email','/account-status'].includes(req.path)) {
       return next();
     }
     if (req.path === '/login') {
@@ -125,9 +127,12 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
 
   // Mount modular route groups
   app.use('/api', createAuthRouter(db, io));
+  app.use('/api', createPublicRegistrationRouter(db));
   app.use('/api', createNotificationsRouter(db, io));
   app.use('/', createPublicRouter(repo, db));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));
+  app.use('/api/admin', requireAdminAuth(db), createAdminRegistrationRouter(db));
+  app.use('/api/admin', requireAdminAuth(db), createEmployeeAccessRouter(db, io));
   app.use('/api/admin', requireAdminAuth(db), createAdminAuctionsRouter(db, repo, io));
   app.use('/api/vendor', createVendorPortalRouter(db, isVendorPresentInAuction));
   app.use('/api', createCustomerRequestsRouter(db, io));

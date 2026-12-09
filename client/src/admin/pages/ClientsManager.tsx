@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { SearchBar } from '../../components/SearchBar';
 import { ConfirmModal } from '../../components/ConfirmModal';
 
@@ -11,7 +12,9 @@ interface Company {
   phone?: string;
   setup_token?: string | null;
   setup_token_expires_at?: string | null;
-  account_status?: 'active' | 'pending_activation';
+  account_status?: 'active' | 'pending_activation' | 'deactivated';
+  employee_count?: number;
+  can_issue_company_invite?: number;
   created_at?: string;
 }
 
@@ -28,12 +31,27 @@ interface Vendor {
 
 export const ClientsManager: React.FC = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [showCompanyForm,setShowCompanyForm]=useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [alert, setAlert] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   // New Client Form State
   const [formName, setFormName] = useState('');
+  const [matchingCompanies,setMatchingCompanies]=useState<Company[]>([]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const name=formName.trim();
+    setMatchingCompanies([]);
+    if (name.length<2) return;
+    const timer=window.setTimeout(()=>{
+      fetch('/api/admin/companies/name-matches?name='+encodeURIComponent(name),{signal:controller.signal})
+        .then(response=>response.ok?response.json():null)
+        .then(result=>{if (!controller.signal.aborted) setMatchingCompanies(result?.suggestions||[]);})
+        .catch(()=>{});
+    },250);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  },[formName]);
   const [formCode, setFormCode] = useState('');
   const [formGstin, setFormGstin] = useState('');
   const [formEmail, setFormEmail] = useState('');
@@ -382,20 +400,25 @@ export const ClientsManager: React.FC = () => {
       )}
 
       {/* HEADER SECTION */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:flex-row lg:items-end">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">Corporate Client Directory</h1>
             <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2.5 py-0.5 rounded-full font-mono">
               {companies.length} Clients
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Manage enterprise buyer tenants, maintain authorized supplier pools, and track tax identification credentials.
+            Find companies and manage their employees and vendor pools.
           </p>
+          <nav className="mt-4 flex flex-wrap gap-2 text-sm font-semibold" aria-label="Client actions">
+            <button type="button" aria-expanded={showCompanyForm} onClick={()=>setShowCompanyForm(value=>!value)} className="rounded-xl bg-blue-600 px-4 py-2 text-white hover:bg-blue-700">{showCompanyForm?'Close Company Form':'Create New Company'}</button>
+            <Link className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-slate-800 hover:bg-blue-50" to="/admin/registrations?mode=employee">Add Employee</Link>
+            <Link className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-slate-800 hover:bg-blue-50" to="/admin/registrations">Review Registrations</Link>
+          </nav>
         </div>
 
-        <div className="w-full md:w-72">
+        <div className="w-full lg:w-72">
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
@@ -405,12 +428,12 @@ export const ClientsManager: React.FC = () => {
       </div>
 
       {/* TWO COLUMN GRID: ONBOARDING FORM & CLIENT DIRECTORY */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div className={`grid grid-cols-1 gap-6 items-start ${showCompanyForm?'lg:grid-cols-3':''}`}>
         {/* LEFT COLUMN: ONBOARD NEW CLIENT FORM */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+        {showCompanyForm && <section className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4" aria-label="Create New Company">
           <div className="border-b border-slate-100 pb-3">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <span>🏢</span> Register Corporate Buyer
+              <span>🏢</span> Create New Company
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
               Provision a new enterprise organization tenant with dedicated reverse auction workspaces.
@@ -418,6 +441,11 @@ export const ClientsManager: React.FC = () => {
           </div>
 
           <form onSubmit={handleRegisterClient} className="space-y-3.5 text-xs">
+            {matchingCompanies.length>0 && <div role="status" className="rounded-lg bg-amber-50 p-3 text-amber-900">
+              <p className="font-bold">Similar companies already exist.</p>
+              <ul>{matchingCompanies.map(company=><li key={company.id}>{company.name} · {company.id} {company.gstin && ' · '+company.gstin}</li>)}</ul>
+              <p>Continue only if this is a separate company. <Link className="underline" to="/admin/registrations?mode=employee">Add an employee instead</Link>.</p>
+            </div>}
             <div>
               <label className="font-bold text-slate-700 block mb-1">Company Official Name *</label>
               <input
@@ -492,10 +520,10 @@ export const ClientsManager: React.FC = () => {
               )}
             </button>
           </form>
-        </div>
+        </section>}
 
         {/* RIGHT COLUMN: REGISTERED CLIENTS DIRECTORY */}
-        <div className="lg:col-span-2 space-y-3">
+        <div className={`${showCompanyForm?'lg:col-span-2':''} space-y-3`}>
           {isLoading ? (
             <div className="p-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
               <div className="inline-block animate-spin text-2xl mb-2">🔄</div>
@@ -508,7 +536,7 @@ export const ClientsManager: React.FC = () => {
               <p className="text-xs text-slate-400 mt-1">
                 {searchQuery
                   ? `No clients match "${searchQuery}". Clear your search.`
-                  : 'Register your first enterprise buyer using the form on the left.'}
+                  : 'Use Create New Company to add a corporate buyer.'}
               </p>
             </div>
           ) : (
@@ -527,7 +555,7 @@ export const ClientsManager: React.FC = () => {
                       <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
                         ✓ Active
                       </span>
-                    ) : (
+                    ) : c.account_status==='deactivated' ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">Deactivated</span> : (
                       <span className="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
                         ⏳ Pending Activation
                       </span>
@@ -535,6 +563,9 @@ export const ClientsManager: React.FC = () => {
                   </div>
 
                   <div className="text-[11px] text-slate-500 flex items-center gap-3.5 flex-wrap">
+                    <span>
+                      Employees: <strong className="text-slate-700">{c.employee_count ?? 0}</strong>
+                    </span>
                     <span>
                       GSTIN: <strong className="font-mono text-slate-700">{c.gstin || 'Unspecified'}</strong>
                     </span>
@@ -548,7 +579,7 @@ export const ClientsManager: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap self-start sm:self-center">
-                  {c.account_status !== 'active' && (
+                  {c.account_status === 'pending_activation' && c.can_issue_company_invite!==0 && (
                     <>
                       <button
                         type="button"
@@ -568,6 +599,7 @@ export const ClientsManager: React.FC = () => {
                       </button>
                     </>
                   )}
+                  <Link to={`/admin/clients/${encodeURIComponent(c.id)}/employees`} className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100">Manage Employees</Link>
                   <button
                     type="button"
                     onClick={() => handleOpenPool(c)}

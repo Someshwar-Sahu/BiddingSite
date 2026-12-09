@@ -215,7 +215,8 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
               >
                 Close
               </button>
-              {request?.customer_approved !== 1 && (
+              {request?.can_modify === false && <span>Specification approval is limited to the responsible buyer.</span>}
+              {request && request.can_modify !== false && request.customer_approved !== 1 && (
                 <button
                   type="button"
                   onClick={() => setShowConfirmModal(true)}

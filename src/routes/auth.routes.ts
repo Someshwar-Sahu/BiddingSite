@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { clearRegistrationSession, registrationCookie, registrationLogin } from '../customer-registration-auth.js';
 import Database from 'better-sqlite3';
 import type { Server as SocketIOServer } from 'socket.io';
 import {
@@ -25,11 +26,12 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
   const replaceCustomerSession = (cookieHeader: string | undefined, userId: string, organizationId: string) => {
     const previous = parseCookies(cookieHeader)['nta_customer_session'];
     const sessionId = db.transaction(() => {
+      if (!db.prepare("SELECT 1 FROM platform_users WHERE id=? AND organization_id=? AND role='customer' AND status='active'").get(userId,organizationId)) return null;
       const next = createSession(db, userId, 'customer', organizationId, 7);
       if (previous) db.prepare("DELETE FROM user_sessions WHERE session_id = ? AND role = 'customer'").run(previous);
       return next;
-    })();
-    if (previous) terminateSessionSockets('nta_customer_session', previous);
+    }).immediate();
+    if (sessionId && previous) terminateSessionSockets('nta_customer_session', previous);
     return sessionId;
   };
   const router = Router();
@@ -168,7 +170,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
     try {
       const { email, password } = req.body;
 
-      if (!email || !password) {
+      if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
         return res.status(400).json({ error: 'Please provide your corporate email and password.' });
       }
 
@@ -177,7 +179,20 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       const user = db.prepare('SELECT * FROM platform_users WHERE LOWER(email) = ? AND role = ?')
         .get(cleanEmail, 'customer') as any;
 
-      if (user && (user.status === 'pending_activation' || !user.password_hash)) {
+      if ((!user || user.status==='pending_registration') && password.length<=128) {
+        const scoped=registrationLogin(db,cleanEmail,password,req.headers.cookie);
+        if (scoped) {
+          succeeded('customer',cleanEmail);
+          const previous=parseCookies(req.headers.cookie)['nta_customer_session'];
+          if (previous) {
+            db.prepare("DELETE FROM user_sessions WHERE session_id=? AND role='customer'").run(previous);
+            terminateSessionSockets('nta_customer_session',previous);
+          }
+          res.setHeader('Set-Cookie',[sessionCookie('nta_customer_session','',0),sessionCookie(registrationCookie,scoped,1)]);
+          return res.json({success:true,redirect:'/customer/account-status'});
+        }
+      }
+      if (user?.status === 'pending_activation') {
         return res.status(403).json({
           error: 'Account activation incomplete. Please use the activation link sent to your corporate email to set your password.',
         });
@@ -195,11 +210,10 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
 
       // Create corporate session
       const sessionId = replaceCustomerSession(req.headers.cookie, user.id, user.organization_id);
+      if (!sessionId) return res.status(401).json({error:'Invalid corporate buyer credentials.'});
 
-      res.setHeader(
-        'Set-Cookie',
-        sessionCookie('nta_customer_session', sessionId, 7, 'Lax')
-      );
+      clearRegistrationSession(db,req.headers.cookie);
+      res.setHeader('Set-Cookie', [sessionCookie('nta_customer_session',sessionId,7),sessionCookie(registrationCookie,'',0)]);
 
       res.json({
         success: true,
@@ -226,7 +240,8 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
         db.prepare("DELETE FROM user_sessions WHERE session_id = ? AND role = 'customer'").run(sessionId);
         terminateSessionSockets('nta_customer_session', sessionId);
       }
-      res.setHeader('Set-Cookie', sessionCookie('nta_customer_session', '', 0));
+      clearRegistrationSession(db,req.headers.cookie);
+      res.setHeader('Set-Cookie',[sessionCookie('nta_customer_session','',0),sessionCookie(registrationCookie,'',0)]);
       res.json({ success: true, redirect: '/customer/login' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -255,7 +270,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
         SELECT u.*, o.name as org_name
         FROM platform_users u
         LEFT JOIN organizations o ON u.organization_id = o.id
-        WHERE u.activation_token = ? AND u.role = 'customer'
+        WHERE u.activation_token = ? AND u.role = 'customer' AND u.status = 'pending_activation'
       `)
       .get(token) as any;
 
@@ -283,6 +298,8 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       const existingUser = db
         .prepare("SELECT * FROM platform_users WHERE LOWER(email) = LOWER(?) AND role = 'customer'")
         .get(cleanEmail) as any;
+      if (existingUser && (existingUser.organization_id !== org.id ||
+          !['active','pending_activation'].includes(existingUser.status))) return { kind: 'invalid' as const };
       const alreadyActivated = Boolean(existingUser && existingUser.status === 'active' && existingUser.password_hash);
       return {
         kind: 'organization' as const,
@@ -369,22 +386,27 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       const cleanFullName = String(full_name || resolved.fullName || resolved.companyName).trim();
 
       const activateTx = db.transaction(() => {
-        if (resolved.kind === 'team_user') {
-          db.prepare(`
+        const current = resolveCustomerSetupToken(cleanToken);
+        if ((current.kind !== 'team_user' && current.kind !== 'organization') || current.alreadyActivated ||
+            current.kind !== resolved.kind) throw new Error('Activation link is no longer available.');
+        if (current.kind === 'team_user') {
+          if (!current.user.organization_id) throw new Error('Corporate company is no longer available.');
+          const changed = db.prepare(`
             UPDATE platform_users
             SET password_hash = ?, status = 'active', activation_token = NULL, activation_token_expires_at = NULL, full_name = ?
-            WHERE id = ?
-          `).run(pwdHash, cleanFullName, resolved.user.id);
+            WHERE id = ? AND status = 'pending_activation' AND activation_token = ?
+          `).run(pwdHash, cleanFullName, current.user.id, cleanToken);
+          if (!changed.changes) throw new Error('Activation link is no longer available.');
 
           return {
-            userId: resolved.user.id,
-            email: resolved.email,
-            orgId: resolved.user.organization_id,
+            userId: current.user.id,
+            email: current.email,
+            orgId: current.user.organization_id,
             fullName: cleanFullName,
           };
         } else {
-          const { org } = resolved;
-          const cleanEmail = resolved.email;
+          const { org } = current;
+          const cleanEmail = current.email;
           const existingAnyRole = db
             .prepare('SELECT * FROM platform_users WHERE LOWER(email) = LOWER(?)')
             .get(cleanEmail) as any;
@@ -421,12 +443,11 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
         }
       });
 
-      const activated = activateTx();
+      const activated = activateTx.immediate();
       const sessionId = replaceCustomerSession(req.headers.cookie, activated.userId, activated.orgId);
-      res.setHeader(
-        'Set-Cookie',
-        sessionCookie('nta_customer_session', sessionId, 7, 'Lax')
-      );
+      if (!sessionId) return res.status(403).json({error:'This account is unavailable. Contact NexTrade Operations.'});
+      clearRegistrationSession(db,req.headers.cookie);
+      res.setHeader('Set-Cookie',[sessionCookie('nta_customer_session',sessionId,7),sessionCookie(registrationCookie,'',0)]);
 
       res.json({
         success: true,

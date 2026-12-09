@@ -165,6 +165,51 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS customer_registration_requests (
+      id TEXT PRIMARY KEY,
+      company_name TEXT NOT NULL,
+      applicant_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT,
+      gstin TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved_existing','approved_new','rejected')),
+      company_id TEXT REFERENCES organizations(id),
+      decided_by TEXT,
+      decision_reason TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      decided_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS registration_one_pending_email
+      ON customer_registration_requests(email) WHERE status='pending';
+
+    CREATE TABLE IF NOT EXISTS customer_registration_credentials (
+      request_id TEXT PRIMARY KEY REFERENCES customer_registration_requests(id),
+      password_hash TEXT,
+      verification_digest TEXT UNIQUE,
+      verification_expires_at INTEGER,
+      verified_at TEXT,
+      resend_after INTEGER NOT NULL DEFAULT 0,
+      user_id TEXT UNIQUE REFERENCES platform_users(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS customer_registration_sessions (
+      digest TEXT PRIMARY KEY,
+      request_id TEXT NOT NULL REFERENCES customer_registration_credentials(request_id),
+      expires_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS employee_access_history (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL REFERENCES organizations(id),
+      employee_id TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      action TEXT NOT NULL CHECK (action IN ('deactivate','emergency_deactivate','reactivate','rotate_activation')),
+      reason TEXT NOT NULL,
+      previous_status TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS employee_access_history_membership ON employee_access_history(organization_id,employee_id,created_at);
+
     CREATE TABLE IF NOT EXISTS tender_amendments (
       id TEXT PRIMARY KEY,
       auction_id TEXT REFERENCES auctions(id) ON DELETE CASCADE NOT NULL,
@@ -238,6 +283,8 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     );
   `);
   for (const [table, name, type] of [
+    ['platform_users', 'managed_employee', 'INTEGER NOT NULL DEFAULT 0'],
+    ['tender_requests', 'created_by_user_id', 'TEXT'],
     ['lots', 'specifications', 'TEXT'],
     ['tender_requests', 'payment_terms', 'TEXT'],
     ['tender_requests', 'delivery_timeline', 'TEXT'],

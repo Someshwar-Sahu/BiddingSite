@@ -19,6 +19,7 @@ export const CustomerDashboard: React.FC = () => {
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [suppliers, setSuppliers] = useState<Vendor[]>([]);
   const [amendments, setAmendments] = useState<Amendment[]>([]);
+  const [manageDirectory,setManageDirectory]=useState(false);
   const [activeTab, setActiveTab] = useState<'auctions' | 'facilities' | 'suppliers' | 'amendments'>('auctions');
 
   // Search states for all sections
@@ -58,6 +59,7 @@ export const CustomerDashboard: React.FC = () => {
       setFacilities(d.facilities || []);
       setSuppliers(d.vendorPool || []);
       setAmendments(d.amendments || []);
+      setManageDirectory(d.manageCompanyDirectory === true);
     } catch (_) {}
   };
 
@@ -227,13 +229,13 @@ export const CustomerDashboard: React.FC = () => {
                     </div>
 
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                      <button
+                      {r.can_modify !== false && <button
                         type="button"
                         onClick={() => setEditReqId(r.id)}
                         className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px] transition-colors cursor-pointer flex items-center gap-1"
                       >
                         <span>✏️</span> Edit Specs
-                      </button>
+                      </button>}
                       <button
                         type="button"
                         onClick={() => {
@@ -370,7 +372,7 @@ export const CustomerDashboard: React.FC = () => {
 
                   <div className="flex items-center justify-between pt-1">
                     <div className="flex items-center gap-2">
-                      {isScheduled && (
+                      {isScheduled && auc.can_amend !== false && (
                         <button
                           type="button"
                           onClick={() => setAmendAuction(auc)}
@@ -427,6 +429,8 @@ export const CustomerDashboard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsAddFacilityOpen(true)}
+                disabled={!manageDirectory}
+                title={manageDirectory?undefined:'Company account required'}
                 className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-xs"
               >
                 <span>+</span> Add Plant
@@ -448,6 +452,7 @@ export const CustomerDashboard: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setConfirmDelete({ type: 'facility', id: f.id, name: f.facility_name })}
+                        disabled={!manageDirectory}
                         className="text-slate-300 hover:text-red-600 font-bold p-1 rounded hover:bg-red-50 cursor-pointer"
                         title="Delete Facility"
                       >
@@ -482,6 +487,8 @@ export const CustomerDashboard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsAddSupplierOpen(true)}
+                disabled={!manageDirectory}
+                title={manageDirectory?undefined:'Company account required'}
                 className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-xs"
               >
                 <span>+</span> Add Supplier
@@ -522,6 +529,7 @@ export const CustomerDashboard: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setConfirmDelete({ type: 'supplier', id: v.id, name: v.company_name })}
+                        disabled={!manageDirectory}
                         className="text-slate-300 hover:text-red-600 font-bold p-1 rounded hover:bg-red-50 cursor-pointer"
                         title="Remove from pool"
                       >

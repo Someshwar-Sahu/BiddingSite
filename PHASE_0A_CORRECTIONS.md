@@ -50,3 +50,31 @@ The owner ran all nine automated checks successfully at `NexTrade-QA/phase0a1-66
 **UI-02.** Current ticker delegates scheduled time to `getAuctionTimerState`, which subtracts server time from the stored scheduled start before bidding begins. Labels, non-urgent scheduled presentation, terminal and Billing Hold behavior, and unambiguous IST display are mandatory in 0A.4. Timer changes are outside this follow-up.
 
 The 0A.1 follow-up browser run passed both scenarios. Final owner acceptance passed 20/20 manual checks covering persistent setup, external sharing, notifications and restart persistence, in addition to the earlier isolation walkthrough. Owner-approved 0A.1 is verified. The original observed disclosure was not reproduced and its cause remains unknown. See IMPLEMENTATION_PROGRESS.md for evidence and the checkpoint-commit gate.
+
+## 0A.2 candidate
+
+Admin registration and company provisioning reuse the existing customer activation model. Public submission records an isolated pending request and returns a uniform response for duplicate submissions and existing accounts. Admin approval selects an immutable company ID or creates a distinct company. Registration has one atomic decision, records the Admin actor and time, and dispatches activation after commit. New managed employees have company views and can author and manage their own tenders. The current checkpoint does not infer authority for legacy tenders or direct auctions. Full reassignment remains in the approved later scope.
+
+Matching normalizes case, whitespace, punctuation and common suffixes and ranks close spellings locally. Admin can search the full directory and must select a company explicitly. No billing records are created. Owner-run automated verification passed on the corrected stage. Manual acceptance on the existing persistent fixture remains pending. See `ACCEPTANCE_MATRIX.md` for execution evidence.
+
+### 0A.2 revised manual acceptance
+
+The preceding automated evidence applies to the earlier implementation. Owner review was able to attempt only 18 of 22 considered checks and withheld approval because usability, an employee directory and lifecycle, and the registration workflow needed correction. The 18 attempts are not verified passes.
+
+The directory now exposes explicit company creation, registration review, employee addition, and per-company employee and supplier management. A searchable keyboard-operable selector distinguishes organizations by ID. The review workspace shows status, submission time, verification, organization and decision history. Public signup, email verification and restricted status are branded buyer screens. Signup requests remain pending outside corporate membership, with both gates required for operational authentication. Legacy pending requests retain verified email activation after Admin approval. The synthetic queue observation remains unconfirmed. A fresh request and duplicate-receipt behavior are both included in targeted regression coverage.
+
+Admin employee changes preserve recorded authorship and procurement history. Outstanding work is based on tender author, converted auction association and open unattributed company work. The existing schema cannot transfer responsibility safely. Normal deactivation is blocked in these cases. Emergency revocation retains scheduled and live work and provides a company-scoped work list and access history. Phase 2 will add current assignee, audited transfer and individual event routing. Relevant focused verification and manual acceptance are pending.
+
+### Final manual refinement
+
+The owner confirmed the revised automated suite passed and withheld manual approval. In the synthetic fixture, the scheduled `NTA-QA-SHARING` auction had no recorded tender author. The previous per-employee query matched every employee because no different author existed. The refinement assigns that record to the company-level unassigned list. Individual detail uses recorded tenders and reliably linked open auctions only. Where the company has unassigned work, normal deactivation also protects its last active buyer who can manage those records under the existing authorization rules. If no such buyer exists, the directory calls for Admin oversight. Emergency revocation and access history remain available. Full assignment and transfer remain in Phase 2.
+
+Manual acceptance still needs the compact directory, status and eligible actions, no-work and genuine-work deactivation, and the selector overlay on desktop and narrow viewports. The original missing-registration observation remains historically unconfirmed.
+
+### Final UI polish
+
+Stage `phase0a2-manual-corrections-8f7aS4` passed the owner-run refinement. Manual feedback confirmed the direction and emergency preservation of the scheduled auction. Acceptance is still open pending review of aligned employee columns, grouped account details, bounded activity and responsibility lists, and responsive behavior. The company selector overlay and established access rules are preserved.
+
+### Final 0A.2 closure
+
+The owner completed final automated verification on stage `phase0a2-manual-corrections-MTbJhC` and accepted all eight manual checks. Checkpoint 0A.2 is verified and owner-approved. The original missing-registration observation remains historically unconfirmed, and the revised registration workflow subsequently passed automated verification. Full employee responsibility assignment and transfer remain planned for Phase 2. The owner-run Git commit is the entry gate for 0A.3.

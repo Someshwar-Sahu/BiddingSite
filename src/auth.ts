@@ -20,6 +20,7 @@ export interface UserSession {
   organizationId?: string;
   email: string;
   fullName: string;
+  managedEmployee?: boolean;
 }
 
 /** Create independently salted scrypt hashes, while accepting legacy hashes for safe migration. */
@@ -105,7 +106,7 @@ export function validateSession(db: Database.Database, sessionId?: string, expec
     const row = db
       .prepare(`
         SELECT s.session_id, s.user_id, s.role, s.organization_id, s.expires_at,
-               u.email, u.full_name
+               u.email, u.full_name, u.managed_employee
         FROM user_sessions s
         JOIN platform_users u ON s.user_id = u.id
         WHERE s.session_id = ? AND datetime(s.expires_at) > datetime('now') AND u.role = s.role
@@ -132,6 +133,7 @@ export function validateSession(db: Database.Database, sessionId?: string, expec
       organizationId: row.organization_id,
       email: row.email,
       fullName: row.full_name,
+      ...(row.role === 'customer' ? {managedEmployee:Boolean(row.managed_employee)} : {}),
     };
   } catch (e) {
     return null;

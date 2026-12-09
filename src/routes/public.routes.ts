@@ -2,6 +2,7 @@ import { resolveOnboardingType } from '../vendor-onboarding.js';
 import path from 'path';
 import fs from 'fs';
 import { Router, Request, Response } from 'express';
+import { registrationCookie } from '../customer-registration-auth.js';
 import Database from 'better-sqlite3';
 import { AuctionRepository, sanitizeLotsForVendor, parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
 import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
@@ -85,6 +86,8 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/admin/auctions', adminAuth, sendAdminBundle);
   router.get('/admin/auction-editor', adminAuth, sendAdminBundle);
   router.get('/admin/clients', adminAuth, sendAdminBundle);
+  router.get('/admin/clients/:id/employees', adminAuth, sendAdminBundle);
+  router.get('/admin/registrations', adminAuth, sendAdminBundle);
   router.get('/admin/vendors', adminAuth, sendAdminBundle);
 
   // ==========================================
@@ -99,6 +102,9 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     return sendCustomerBundle(req, res);
   });
   router.get('/customer/setup-password', sendCustomerBundle);
+  router.get('/customer/register', sendCustomerBundle);
+  router.get('/customer/account-status', sendCustomerBundle);
+  router.get('/customer/verify-email', sendCustomerBundle);
 
   const customerAuth = requireCustomerAuth(db);
 
@@ -143,7 +149,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
     // 3. Fallback for External Tokenized Spectator Links (?key=token_...)
     const token = req.query.key as string;
-    if (typeof token === 'string' && token && !customerCredential) {
+    if (typeof token === 'string' && token && !customerCredential && !cookies[registrationCookie]) {
       try {
         const invite = db
           .prepare('SELECT role, is_revoked, expires_at FROM auction_invites WHERE token = ? AND auction_id = ?')
@@ -409,7 +415,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       const expiresAt = invite?.expires_at ? parseUtcTimestamp(invite.expires_at).getTime() : NaN;
         const isExpired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
       if (invite && !invite.is_revoked && !isExpired) {
-        if (invite.role === 'customer_observer' && !customerCookie && !customerSession) {
+        if (invite.role === 'customer_observer' && !customerCookie && !customerSession && !cookies[registrationCookie]) {
           return { viewerRole: 'observer' };
         }
         if (invite.role === 'vendor' && invite.vendor_id &&

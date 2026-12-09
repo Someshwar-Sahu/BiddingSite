@@ -5,6 +5,7 @@ import { AuctionRepository, sanitizeLotsForVendor, parseUtcTimestamp } from '../
 import { verifyInviteToken, type InviteRecord } from '../magic-link.js';
 import { evaluateAntiSniping, type AuctionTimerConfig } from '../auction-timer.js';
 import { parseCookies, validateSession } from '../auth.js';
+import { registrationCookie } from '../customer-registration-auth.js';
 
 interface ActiveSeat {
   socketId: string;
@@ -327,7 +328,7 @@ export function registerAuctionSockets(
         }
 
         const authorization = socket.handshake.headers.authorization;
-        if (invite.role === 'customer_observer' && (cookies['nta_customer_session'] ||
+        if (invite.role === 'customer_observer' && (cookies['nta_customer_session'] || cookies[registrationCookie] ||
             (authorization?.startsWith('Bearer ') && validateSession(db, authorization.slice(7), 'customer')))) {
           return socket.emit('error_message', {
             code: 'ACCESS_DENIED',

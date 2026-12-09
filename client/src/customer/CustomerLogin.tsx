@@ -92,6 +92,9 @@ export const CustomerLogin: React.FC = () => {
 
         {/* RETURN TO PORTAL */}
         <div className="text-center pt-1">
+          <a href="/customer/register" className="block text-sm font-semibold text-blue-700 underline mb-2">
+            Request a corporate buyer account
+          </a>
           <a href="/" className="text-xs text-slate-500 hover:text-slate-800 underline">
             &larr; Return to NexTrade Home Gateway
           </a>

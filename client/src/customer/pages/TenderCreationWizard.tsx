@@ -42,6 +42,7 @@ export const TenderCreationWizard: React.FC = () => {
   const [customPlantState, setCustomPlantState] = useState('');
   const [customPlantAddress, setCustomPlantAddress] = useState('');
   const [saveCustomPlant, setSaveCustomPlant] = useState(true);
+  const [manageDirectory,setManageDirectory]=useState(false);
 
   // Step 2: Lots Specifications & Economics
   const [lots, setLots] = useState<Lot[]>([
@@ -83,6 +84,7 @@ export const TenderCreationWizard: React.FC = () => {
       .then((data) => {
         if (data) {
           if (data.organization) setOrg(data.organization);
+          setManageDirectory(data.manageCompanyDirectory === true);
           if (data.facilities) {
             setFacilities(data.facilities);
             if (data.facilities.length > 0) {
@@ -302,7 +304,7 @@ export const TenderCreationWizard: React.FC = () => {
       deliveryLocation = `${customPlantName.trim()}, ${customPlantCity.trim()} (${customPlantState.trim()})`;
 
       // Auto-save to directory if checked
-      if (saveCustomPlant) {
+      if (saveCustomPlant && manageDirectory) {
         try {
           await fetch('/api/customer/facilities', {
             method: 'POST',
@@ -605,13 +607,13 @@ export const TenderCreationWizard: React.FC = () => {
                   {[...new Set([category,...availableCategories])].filter(Boolean).map(c =>
                     <option key={c} value={c}>{c}</option>)}
                 </select>
-                <div className="flex gap-2 mt-2">
+                {manageDirectory && <div className="flex gap-2 mt-2">
                   <input value={newCategory} onChange={e => setNewCategory(e.target.value)}
                     placeholder="Add a private company category" maxLength={80}
                     className="min-w-0 flex-1 border border-slate-300 p-2 rounded-lg" />
                   <button type="button" onClick={saveCategory} disabled={!newCategory.trim()}
                     className="px-3 py-2 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-50">Save</button>
-                </div>
+                </div>}
                 {categoryError && <p className="text-red-600 text-xs mt-1">{categoryError}</p>}
               </div>
             </div>
@@ -748,7 +750,7 @@ export const TenderCreationWizard: React.FC = () => {
                       className="w-full border border-slate-300 p-2 rounded-lg bg-white"
                     />
                   </div>
-                  <label className="flex items-center gap-2 cursor-pointer pt-1">
+                  {manageDirectory && <label className="flex items-center gap-2 cursor-pointer pt-1">
                     <input
                       type="checkbox"
                       checked={saveCustomPlant}
@@ -758,7 +760,7 @@ export const TenderCreationWizard: React.FC = () => {
                     <span className="text-[11px] text-slate-700 font-semibold">
                       Save this facility to corporate plant directory for future tenders
                     </span>
-                  </label>
+                  </label>}
                 </div>
               )}
             </div>

@@ -12,4 +12,8 @@ Review operator identity, bank account suitability, tax/invoice treatment, refun
 
 Describe employee verification and membership approval before tenant access. Separate company billing designation from procurement responsibility. Explain initial tender specification assent, reapproval after material revision and the business timezone for schedules and financial deadlines. An approved start that passes before conversion requires a future proposal and renewed assent. External observer credentials are auction-specific, expiring and revocable. Signed-out holders may view the authorized auction, so links must be shared only with their intended recipients. A customer signed into another company cannot use the link to bypass company isolation.
 
-The external observer behavior above passed owner verification in 0A.1. The registration wording remains a draft for 0A.2. Describe public submission as a request for review, with company access dependent on Admin verification, explicit approval and account activation.
+The external observer behavior above passed owner verification in 0A.1.
+
+### Corporate buyer account access
+
+A public applicant chooses a password, verifies ownership of their work email and awaits NexTrade Operations approval. Signing in before both requirements are satisfied provides access to the registration status only. NexTrade Operations verifies the company relationship before granting membership. Employees invited directly by Operations use the secure activation link sent to their work address. Safeguard passwords and verification or invitation links. Report lost credentials or a suspected compromise promptly. Deactivating an employee restricts their account access and retains procurement records and original authorship. In a security emergency, Operations may revoke access before responsibility for open work is resolved. Commercial agreement and auction authorization requirements apply separately once implemented.
