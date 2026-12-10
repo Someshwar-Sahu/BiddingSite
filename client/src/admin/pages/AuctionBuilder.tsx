@@ -1,11 +1,12 @@
+import { ResponsibilityPicker,useResponsibilityCandidates } from './ResponsibilityControls';
 import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
 import { lotInputError, lotPayload, procurementNumber, type NumericDraft } from '../../types/procurement-numbers';
 import { tenderStartInput, tenderStartIso } from '../../types/tender-schedule';
 import { IstScheduleInput } from '../../components/IstScheduleInput';
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
-import { SearchBar } from '../../components/SearchBar';
-import { CompanyPicker, type Company } from './CompanyPeople';
+import { SearchInput } from '../../components/SearchInput';
+import { CompanyPicker, read, errorMessage, type Company } from './CompanyPeople';
 
 interface LotItem {
   product_name: string;
@@ -40,8 +41,12 @@ interface PoolVendor {
 
 export const AuctionBuilder: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const auctionIdParam = searchParams.get('id');
+  return <AuctionBuilderForm key={auctionIdParam ?? ''} auctionIdParam={auctionIdParam}/>;
+};
+
+function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
+  const navigate = useNavigate();
   const isEditing = Boolean(auctionIdParam);
 
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -52,6 +57,8 @@ export const AuctionBuilder: React.FC = () => {
   // Form Fields
   const [auctionId, setAuctionId] = useState('');
   const [customerOrgId, setCustomerOrgId] = useState('');
+  const [responsible,setResponsible]=useState('');
+  const responsibility=useResponsibilityCandidates(isEditing?'':customerOrgId);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Packaging & Pallets');
   const [deliveryLocation, setDeliveryLocation] = useState('');
@@ -61,7 +68,7 @@ export const AuctionBuilder: React.FC = () => {
   const [complianceRequirements, setComplianceRequirements] = useState('');
   const [buyerCategories, setBuyerCategories] = useState<string[]>([]);
   const [buyerFacilities, setBuyerFacilities] = useState<{id:string; facility_name:string; city:string; state:string; address?:string}[]>([]);
-  const [scheduledStart, setScheduledStart] = useState('');
+  const [scheduledStart, setScheduledStart] = useState(() => isEditing ? '' : tenderStartInput(new Date(Date.now() + 3600_000).toISOString()).slice(0, 16));
   const [durationMinutes, setDurationMinutes] = useState('60');
   const [antiSnipingMinutes, setAntiSnipingMinutes] = useState('2');
   const [maxBufferMinutes, setMaxBufferMinutes] = useState('30');
@@ -87,12 +94,16 @@ export const AuctionBuilder: React.FC = () => {
 
   // Vendor Pool Modal State
   const [isPoolModalOpen, setIsPoolModalOpen] = useState(false);
-  const [companyPool, setCompanyPool] = useState<PoolVendor[]>([]);
+  const [pool, setPool] = useState<{companyId:string; vendors:PoolVendor[]; error:string} | null>(null);
+  const [poolAttempt, setPoolAttempt] = useState(0);
+  const currentPool = pool?.companyId === customerOrgId ? pool : null;
+  const companyPool = currentPool?.vendors ?? [];
+  const poolLoading = Boolean(customerOrgId && !currentPool);
+  const [masterLoading, setMasterLoading] = useState(false);
+  const [masterError, setMasterError] = useState('');
   const [masterApprovedVendors, setMasterApprovedVendors] = useState<PoolVendor[]>([]);
   const [selectedPoolVendorIds, setSelectedPoolVendorIds] = useState<Set<string>>(new Set());
   const [poolVendorSearch, setPoolVendorSearch] = useState('');
-  const auctionIdRequest=useRef(0);
-  const vendorPoolRequest=useRef(0);
 
   const showAlert = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setAlert({ message, type });
@@ -101,33 +112,27 @@ export const AuctionBuilder: React.FC = () => {
     }, 4500);
   };
 
-  const autoFetchNextId = async (orgId: string) => {
-    if (!orgId) return;
-    const request=++auctionIdRequest.current;
-    try {
-      const res = await fetch(`/api/admin/next-auction-id?orgId=${encodeURIComponent(orgId)}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.nextId && request===auctionIdRequest.current) {
-          setAuctionId(data.nextId);
-        }
-      }
-    } catch (_) {}
-  };
+  useEffect(() => {
+    if (!customerOrgId) return;
+    const controller = new AbortController();
+    read<PoolVendor[]>(`/api/admin/companies/${encodeURIComponent(customerOrgId)}/vendors`, {signal: controller.signal})
+      .then(vendors => { if (!controller.signal.aborted) setPool({companyId: customerOrgId, vendors, error: ''}); })
+      .catch(error => { if (!controller.signal.aborted) setPool({companyId: customerOrgId, vendors: [], error: errorMessage(error)}); });
+    return () => controller.abort();
+  }, [customerOrgId, poolAttempt]);
 
-  const loadCompanyVendorPool = async (orgId: string) => {
-    if (!orgId) return;
-    const request=++vendorPoolRequest.current;
-    try {
-      const res = await fetch(`/api/admin/companies/${encodeURIComponent(orgId)}/vendors`);
-      if (res.ok) {
-        const pool = await res.json();
-        if (request===vendorPoolRequest.current) setCompanyPool(Array.isArray(pool) ? pool : []);
-      }
-    } catch (_) {
-      if (request===vendorPoolRequest.current) setCompanyPool([]);
-    }
-  };
+  useEffect(() => {
+    if (!isPoolModalOpen || !customerOrgId) return;
+    const controller = new AbortController();
+    setMasterLoading(true);
+    setMasterError('');
+    setMasterApprovedVendors([]);
+    read<{vendors:PoolVendor[]}>('/api/admin/overview', {signal: controller.signal})
+      .then(data => { if (!controller.signal.aborted) setMasterApprovedVendors(data.vendors.filter(vendor => vendor.status === 'approved')); })
+      .catch(error => { if (!controller.signal.aborted) setMasterError(errorMessage(error)); })
+      .finally(() => { if (!controller.signal.aborted) setMasterLoading(false); });
+    return () => controller.abort();
+  }, [isPoolModalOpen, customerOrgId]);
 
   // Client-specific addresses and categories are requested only for the selected buyer.
   useEffect(() => {
@@ -145,19 +150,21 @@ export const AuctionBuilder: React.FC = () => {
 
   // Initial Load
   useEffect(() => {
+    const controller = new AbortController();
     const init = async () => {
       setIsLoading(true);
       try {
         // 1. Fetch companies
-        const compRes = await fetch('/api/admin/companies');
-        const comps: Company[] = compRes.ok ? await compRes.json() : [];
+        const comps = await read<Company[]>('/api/admin/companies', {signal: controller.signal});
+        if (controller.signal.aborted) return;
         setCompanies(comps);
 
         if (isEditing && auctionIdParam) {
           // Fetch existing auction details
-          const aucRes = await fetch(`/api/admin/auctions/${auctionIdParam}`);
+          const aucRes = await fetch(`/api/admin/auctions/${encodeURIComponent(auctionIdParam)}`, {signal: controller.signal});
           if (!aucRes.ok) throw new Error('Auction not found');
           const data = await aucRes.json();
+          if (controller.signal.aborted) return;
           const { auction, lots: fetchedLots, assignedVendors: fetchedVendors } = data;
 
           setAuctionId(auction.id);
@@ -210,37 +217,31 @@ export const AuctionBuilder: React.FC = () => {
             setIsAuctionLocked(true);
             setLockStatus(auction.status);
           }
-
-          await loadCompanyVendorPool(auction.customer_org_id);
-        } else {
-          // CREATE MODE
-          const defaultStart = new Date(Date.now() + 60 * 60 * 1000);
-          setScheduledStart(tenderStartInput(defaultStart.toISOString()).slice(0, 16));
-
-          if (comps.length > 0) {
-            const firstOrg = comps[0].id;
-            setCustomerOrgId(firstOrg);
-            await autoFetchNextId(firstOrg);
-            await loadCompanyVendorPool(firstOrg);
-          }
         }
       } catch (err: any) {
-        showAlert(err.message, 'error');
+        if (!controller.signal.aborted) showAlert(err.message, 'error');
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     };
 
     init();
+    return () => controller.abort();
   }, [isEditing, auctionIdParam]);
 
   // Handle client change in create mode
-  const handleClientChange = async (newOrgId: string) => {
-    if (isEditing || isAuctionLocked || newOrgId===customerOrgId) return;
+  const handleClientChange = (newOrgId: string) => {
+    if (isEditing || isAuctionLocked || newOrgId === customerOrgId) return;
     setCustomerOrgId(newOrgId);
-    setAuctionId('');
-    setCompanyPool([]);
-    await Promise.all([autoFetchNextId(newOrgId),loadCompanyVendorPool(newOrgId)]);
+    setResponsible('');
+    setPool(null);
+    setAssignedVendors([]);
+    setSelectedPoolVendorIds(new Set());
+    setPoolVendorSearch('');
+    setIsPoolModalOpen(false);
+    setBuyerCategories([]);
+    setBuyerFacilities([]);
+    setDeliveryLocation('');
   };
 
   // Lots Helpers
@@ -299,20 +300,11 @@ export const AuctionBuilder: React.FC = () => {
   };
 
   // Pool Selection Modal Helpers
-  const handleOpenPoolModal = async () => {
-    try {
-      const res = await fetch('/api/admin/overview');
-      if (res.ok) {
-        const data = await res.json();
-        const approved = (data.vendors || []).filter((v: any) => v.status === 'approved');
-        setMasterApprovedVendors(approved);
-      }
-      await loadCompanyVendorPool(customerOrgId);
-      setSelectedPoolVendorIds(new Set());
-      setIsPoolModalOpen(true);
-    } catch (_) {
-      setIsPoolModalOpen(true);
-    }
+  const handleOpenPoolModal = () => {
+    if (!customerOrgId) return;
+    setSelectedPoolVendorIds(new Set());
+    setPoolVendorSearch('');
+    setIsPoolModalOpen(true);
   };
 
   const handleToggleSelectVendor = (vendorId: string) => {
@@ -324,7 +316,7 @@ export const AuctionBuilder: React.FC = () => {
     });
   };
 
-  const handleConfirmPoolModal = async () => {
+  const handleConfirmPoolModal = () => {
     const existingEmails = new Set(
       assignedVendors
         .map((v) => (v.email ? v.email.toLowerCase().trim() : ''))
@@ -348,17 +340,6 @@ export const AuctionBuilder: React.FC = () => {
           is_pool: true,
         });
 
-        // If not in company pool, auto-link to buyer pool on backend!
-        const isInCompanyPool = companyPool.some((cp) => cp.id === vId);
-        if (!isInCompanyPool && customerOrgId) {
-          try {
-            await fetch(`/api/admin/companies/${customerOrgId}/vendors`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ vendorId: vId }),
-            });
-          } catch (_) {}
-        }
       }
     }
 
@@ -371,8 +352,14 @@ export const AuctionBuilder: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!auctionId.trim() || !title.trim() || !customerOrgId) {
-      showAlert('Please fill in Auction ID, Corporate Buyer, and Tender Title.', 'error');
+    if (isSubmitting) return;
+    if (!title.trim() || !customerOrgId || (isEditing && !auctionId)) {
+      showAlert('Select a corporate client and enter a tender title.', 'error');
+      return;
+    }
+
+    if (!isEditing && !responsibility.employees.some(employee=>employee.id===responsible)) {
+      showAlert('Select the employee responsible for this auction.', 'error');
       return;
     }
 
@@ -426,9 +413,9 @@ export const AuctionBuilder: React.FC = () => {
       }));
 
     const payload = {
-      id: auctionId.trim(),
       title: title.trim(),
       customer_org_id: customerOrgId,
+      ...(!isEditing?{responsible_user_id:responsible}:{}),
       scheduled_start: scheduledInstant,
       duration_minutes: duration,
       anti_sniping_minutes: trigger,
@@ -445,7 +432,7 @@ export const AuctionBuilder: React.FC = () => {
     };
 
     setIsSubmitting(true);
-    const url = isEditing ? `/api/admin/auctions/${auctionId}` : '/api/admin/auctions';
+    const url = isEditing ? `/api/admin/auctions/${encodeURIComponent(auctionId)}` : '/api/admin/auctions';
     const method = isEditing ? 'PUT' : 'POST';
 
     try {
@@ -458,13 +445,12 @@ export const AuctionBuilder: React.FC = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save tender');
 
-      showAlert(`Auction ${auctionId} ${isEditing ? 'updated' : 'published'} successfully!`, 'success');
+      showAlert(`Auction ${isEditing ? auctionId : data.auctionId} ${isEditing ? 'updated' : 'published'} successfully!`, 'success');
       setTimeout(() => {
         navigate('/admin/auctions');
       }, 1000);
     } catch (err: any) {
       showAlert(err.message, 'error');
-    } finally {
       setIsSubmitting(false);
     }
   };
@@ -484,6 +470,7 @@ export const AuctionBuilder: React.FC = () => {
     return companyPool.filter(
       (v) =>
         (v.company_name && v.company_name.toLowerCase().includes(q)) ||
+        (v.contact_person && v.contact_person.toLowerCase().includes(q)) ||
         (v.email && v.email.toLowerCase().includes(q)) ||
         (v.phone && v.phone.includes(q)) ||
         (v.gstin && v.gstin.toLowerCase().includes(q))
@@ -496,6 +483,7 @@ export const AuctionBuilder: React.FC = () => {
     return otherMasterVendors.filter(
       (v) =>
         (v.company_name && v.company_name.toLowerCase().includes(q)) ||
+        (v.contact_person && v.contact_person.toLowerCase().includes(q)) ||
         (v.email && v.email.toLowerCase().includes(q)) ||
         (v.phone && v.phone.includes(q)) ||
         (v.gstin && v.gstin.toLowerCase().includes(q))
@@ -506,7 +494,7 @@ export const AuctionBuilder: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-6">
       {/* ALERT BANNER */}
       {alert && (
-        <div
+        <div role={alert.type === 'error' ? 'alert' : 'status'}
           className={`p-3.5 rounded-xl text-xs font-semibold flex items-center justify-between shadow-xs transition-all ${
             alert.type === 'success'
               ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
@@ -568,62 +556,42 @@ export const AuctionBuilder: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6 text-xs">
-          {/* 1. CORPORATE CLIENT & AUCTION ID */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <CompanyPicker directory={{companies,suggestions:[]}} value={customerOrgId}
-              label="Corporate Client (Buyer)" allowClear={false} disabled={isEditing || isAuctionLocked}
-              onChange={id=>void handleClientChange(id)}/>
-
-            <div>
-              <div className="mb-1 flex items-center justify-between gap-2 font-bold text-slate-700">
-                <label htmlFor="builder-auction-id">Auction ID (Auto-Generated) *</label>
-                {!isEditing && (
-                  <button
-                    type="button"
-                    aria-label="Regenerate auction ID"
-                    onClick={() => autoFetchNextId(customerOrgId)}
-                    className="text-blue-600 hover:text-blue-800 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <span aria-hidden="true">🔄</span> Regenerate
-                  </button>
-                )}
-              </div>
-              <input
-                id="builder-auction-id"
-                type="text"
-                aria-label="Auction ID"
-                required
-                value={auctionId}
-                readOnly={isEditing}
-                onChange={(e) => setAuctionId(e.target.value.toUpperCase())}
-                disabled={isAuctionLocked}
-                className="w-full border border-slate-300 p-2.5 rounded-xl font-mono font-bold text-slate-900 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
-              />
-            </div>
+              label="Corporate Client (Buyer)" required allowClear={!isEditing} disabled={isLoading || isEditing || isAuctionLocked}
+              onChange={handleClientChange}/>
+            {!isEditing && <div className="min-w-0">
+              <ResponsibilityPicker key={customerOrgId} employees={responsibility.employees} value={responsible}
+                onChange={setResponsible} disabled={!customerOrgId} loading={responsibility.loading}/>
+              {responsibility.error && <p role="alert" className="mt-1 text-red-800">{responsibility.error} <button type="button" className="font-bold underline" onClick={responsibility.retry}>Retry</button></p>}
+            </div>}
           </div>
+          {!isEditing && <p className="text-sm text-slate-600">A unique auction reference will be assigned automatically upon creation.</p>}
 
           {/* 2. EVENT TITLE & CATEGORY */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
-              <label className="font-bold text-slate-700 block mb-1">Procurement Event Title *</label>
+              <label htmlFor="builder-title" className="mb-1 block text-sm font-semibold text-slate-800">Procurement Event Title *</label>
               <input
+                id="builder-title"
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={isAuctionLocked}
                 placeholder="e.g. Q4 Bulk Steam Coal & Non-PCB Pallets Tender"
-                className="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
+                className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
               />
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Procurement Category</label>
+              <label htmlFor="builder-category" className="mb-1 block text-sm font-semibold text-slate-800">Procurement Category</label>
               <select
+                id="builder-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 disabled={isAuctionLocked}
-                className="w-full border border-slate-300 p-2.5 rounded-xl bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
+                className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
               >
                 {[...new Set([category, ...buyerCategories])].filter(Boolean).map(c => (
                   <option key={c} value={c}>{c}</option>
@@ -880,6 +848,7 @@ export const AuctionBuilder: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleOpenPoolModal}
+                    disabled={!customerOrgId}
                     className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-1.5 rounded-xl border border-blue-200 transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <span>🏢</span> Pick from Vendor Pool
@@ -887,6 +856,7 @@ export const AuctionBuilder: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleAddCustomVendor}
+                    disabled={!customerOrgId}
                     className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold px-3 py-1.5 rounded-xl border border-emerald-200 transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <span>+</span> Add Custom Vendor
@@ -1022,7 +992,7 @@ export const AuctionBuilder: React.FC = () => {
 
             <button
               type="submit"
-              disabled={isAuctionLocked || isSubmitting}
+              disabled={isLoading || isAuctionLocked || isSubmitting}
               className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-colors flex items-center gap-2 cursor-pointer ${
                 isAuctionLocked
                   ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
@@ -1063,7 +1033,9 @@ export const AuctionBuilder: React.FC = () => {
               </button>
             </div>
 
-            <SearchBar
+            <SearchInput
+              label="Search suppliers"
+              loading={poolLoading || masterLoading}
               value={poolVendorSearch}
               onChange={setPoolVendorSearch}
               placeholder="Search vendor by company name, contact, email, or GSTIN..."
@@ -1082,7 +1054,9 @@ export const AuctionBuilder: React.FC = () => {
                   </span>
                 </div>
 
-                {filteredCompanyPool.length === 0 ? (
+                {poolLoading ? <p role="status">Loading company suppliers…</p> : currentPool?.error ?
+                  <p role="alert">{currentPool.error} <button type="button" className="font-bold underline" onClick={() => {setPool(null);setPoolAttempt(attempt => attempt + 1);}}>Retry</button></p> :
+                  filteredCompanyPool.length === 0 ? (
                   <div className="p-4 text-center text-slate-400 bg-slate-50 rounded-xl text-xs">
                     {poolVendorSearch.trim()
                       ? `No saved pool suppliers match "${poolVendorSearch}"`
@@ -1136,6 +1110,8 @@ export const AuctionBuilder: React.FC = () => {
               </div>
 
               {/* 2. Master Approved Directory Suppliers */}
+              {masterLoading && <p role="status">Loading the supplier directory…</p>}
+              {masterError && <p role="alert">{masterError} Close and reopen the supplier picker to retry.</p>}
               {filteredOtherMasterVendors.length > 0 && (
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
@@ -1216,5 +1192,4 @@ export const AuctionBuilder: React.FC = () => {
       )}
     </div>
   );
-};
-
+}

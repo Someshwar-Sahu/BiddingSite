@@ -1,3 +1,5 @@
+import { allocateAuctionReference } from '../auction-reference.js';
+import { canManageProcurement, recordAssignment, requireEligibleAssignee, responsibleRecipient } from '../responsibility.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
@@ -8,12 +10,12 @@ import { registerAmendmentRoutes } from './amendments.routes.js';
 import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-invitations.js';
 import { processAuctionVendors, SupplierSuspendedError } from './admin-auctions.routes.js';
 import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
-import { requireCustomerAuth, requireAdminAuth } from '../auth.js';
+import { requireCustomerAuth, requireAdminAuth,validateSession } from '../auth.js';
 import { revokeEmployeeAccess } from '../employee-access.js';
 import { ProvisioningError } from '../customer-provisioning.js';
 import { parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
 import { Server as SocketIOServer } from 'socket.io';
-import { createNotification } from '../notifications.js';
+import { createNotification,persistNotification,publishNotification } from '../notifications.js';
 import { STANDARD_PROCUREMENT_CATEGORIES } from '../procurement-categories.js';
 import { sendSupplierOnboardingInviteEmail, sendAuctionInvitationEmail, sendCustomerActivationEmail } from '../email-service.js';
 import { upsertAndLinkVendor, dispatchVendorOnboardingEmails, resolveOnboardingType, buildVendorOnboardingUrl, isPlaceholderVendorEmail } from '../vendor-onboarding.js';
@@ -75,11 +77,16 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
   router.use('/customer', custAuth);
   router.use('/admin', adminAuth);
 
-  const canEditTender = (req: any, creator: string|null) =>
-    !req.customerUser?.managedEmployee || creator === req.customerUser.userId;
-  const canAmendAuction = (req: any, auctionId: string) => !req.customerUser?.managedEmployee ||
-    Boolean(db.prepare(`SELECT 1 FROM tender_requests WHERE converted_auction_id=? AND customer_org_id=?
-      AND created_by_user_id=?`).get(auctionId, req.customerOrgId, req.customerUser.userId));
+  const currentBuyer=(req:any)=>validateSession(db,req.customerUser?.sessionId,'customer');
+  const canEditTender=(req:any,responsibleId:string|null)=>canManageProcurement(req.customerUser,responsibleId);
+  const canAmendAuction = (req:any,auctionId:string) => {
+    const auction=db.prepare('SELECT responsible_user_id FROM auctions WHERE id=? AND customer_org_id=?')
+      .get(auctionId,req.customerOrgId) as {responsible_user_id:string|null}|undefined;
+    return !!auction && canManageProcurement(currentBuyer(req)??undefined,auction.responsible_user_id);
+  };
+
+  const isAuthorizedToRequestAmendment=(req:any,auction:{responsible_user_id:string|null})=>
+    canManageProcurement(req.customerUser,auction.responsible_user_id);
 
   const byTenderId=db.prepare('SELECT * FROM tender_requests WHERE id = ? OR request_number = ?');
   const byBuyerTenderId=db.prepare('SELECT * FROM tender_requests WHERE (id = ? OR request_number = ?) AND customer_org_id = ?');
@@ -334,9 +341,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
       // 1. Fetch All Auctions for this Org
       const auctions = db.prepare(`
-        SELECT a.*,
+        SELECT a.*, employee.full_name AS responsible_name,
           (SELECT token FROM auction_invites WHERE auction_id = a.id AND role = 'customer_observer' AND is_revoked = 0 AND julianday(expires_at) > julianday('now') LIMIT 1) as observer_token
-        FROM auctions a
+        FROM auctions a LEFT JOIN platform_users employee ON employee.id=a.responsible_user_id AND employee.organization_id=a.customer_org_id
         WHERE a.customer_org_id = ?
         ORDER BY a.created_at DESC
       `).all(org.id) as any[];
@@ -399,9 +406,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
       // 2. Tender Requests Pipeline (strictly scoped to authenticated org)
       const tenderRequests = db.prepare(`
-        SELECT * FROM tender_requests 
-        WHERE customer_org_id = ?
-        ORDER BY created_at DESC
+        SELECT t.*,employee.full_name AS responsible_name FROM tender_requests t
+        LEFT JOIN platform_users employee ON employee.id=t.responsible_user_id AND employee.organization_id=t.customer_org_id
+        WHERE t.customer_org_id = ? ORDER BY t.created_at DESC
       `).all(org.id).map((r: any) => ({
         ...r,
         lots: safeJsonParse(r.lots_json, []),
@@ -446,9 +453,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           pendingAmendmentsCount: amendmentCounts.pending
         },
         manageCompanyDirectory: !(req as any).customerUser?.managedEmployee,
-        activeAuctions: activeAuctions.map(a=>({...a,can_amend:canAmendAuction(req,a.id)})),
+        activeAuctions: activeAuctions.map(a=>({...a,can_amend:isAuthorizedToRequestAmendment(req,a)})),
         concludedAuctions,
-        tenderRequests: tenderRequests.map(({admin_reviewed_by,...r})=>({...r,workflow:tenderWorkflow(r),can_modify:canEditTender(req,r.created_by_user_id)})),
+        tenderRequests: tenderRequests.map(({admin_reviewed_by,...r})=>({...r,workflow:tenderWorkflow(r),can_modify:canEditTender(req,r.responsible_user_id)})),
         facilities,
         vendorPool
       });
@@ -785,47 +792,54 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       }
       const effectiveCompanyName = String(org.name || 'Corporate Buyer').trim();
 
-      // 2. Generate unique sequential tracking number: REQ-{CODE}-{SEQ}
-      const rawCode = effectiveCompanyName.replace(/[^a-zA-Z0-9]/g, '').slice(0, 5).toUpperCase() || 'BUYER';
-      const existingReqs = db
-        .prepare('SELECT request_number FROM tender_requests WHERE request_number LIKE ?')
-        .all(`REQ-${rawCode}-%`) as { request_number: string }[];
-      const seq = String(getNextSequenceSuffix(existingReqs.map((r) => r.request_number))).padStart(2, '0');
-      const requestNumber = `REQ-${rawCode}-${seq}`;
-      const requestId = `req_${randomUUID()}`;
+      const employeeId = (req as any).customerUser.userId as string;
+      const {requestNumber,requestId}=db.transaction(()=>{
+        if (!currentBuyer(req)) throw new TenderWorkflowError('Your buyer session is no longer active.',401);
+        // 2. Generate unique sequential tracking number: REQ-{CODE}-{SEQ}
+        const rawCode = effectiveCompanyName.replace(/[^a-zA-Z0-9]/g, '').slice(0, 5).toUpperCase() || 'BUYER';
+        const existingReqs = db
+          .prepare('SELECT request_number FROM tender_requests WHERE request_number LIKE ?')
+          .all(`REQ-${rawCode}-%`) as { request_number: string }[];
+        const seq = String(getNextSequenceSuffix(existingReqs.map((r) => r.request_number))).padStart(2, '0');
+        const requestNumber = `REQ-${rawCode}-${seq}`;
+        const requestId = `req_${randomUUID()}`;
 
-      db.prepare(`
-        INSERT INTO tender_requests (
-          id, request_number, customer_org_id, company_name, contact_person, 
-          email, phone, title, category, target_date, duration_minutes, 
-          delivery_location, special_terms, lots_json, suggested_vendors_json, status,
-          payment_terms, delivery_timeline, compliance_requirements, special_instructions, instructions_explicit, created_by_user_id,
-          customer_approved,customer_approved_at,buyer_approved_version
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, 1)
-      `).run(
-        requestId,
-        requestNumber,
-        org.id,
-        effectiveCompanyName,
-        contact_person,
-        org.email,
-        org.phone || phone,
-        title,
-        category || 'Industrial Procurement',
-        schedule.start.toISOString(),
-        schedule.minutes,
-        delivery_location || 'Customer Facility',
-        special_terms || 'Standard commercial settlement',
-        JSON.stringify(lots),
-        JSON.stringify(suggested_vendors || []),
-        String(payment_terms || '').slice(0, 2000),
-        String(delivery_timeline || '').slice(0, 2000),
-        String(compliance_requirements || '').slice(0, 2000),
-        special_instructions === undefined ? null : String(special_instructions ?? '').slice(0, 5000),
-        Number(special_instructions !== undefined),
-        (req as any).customerUser?.userId ?? null
-      );
+        db.prepare(`
+          INSERT INTO tender_requests (
+            id, request_number, customer_org_id, company_name, contact_person,
+            email, phone, title, category, target_date, duration_minutes,
+            delivery_location, special_terms, lots_json, suggested_vendors_json, status,
+            payment_terms, delivery_timeline, compliance_requirements, special_instructions, instructions_explicit, created_by_user_id,
+            customer_approved,customer_approved_at,buyer_approved_version,responsible_user_id,responsibility_version
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, 1, ?, 1)
+        `).run(
+          requestId,
+          requestNumber,
+          org.id,
+          effectiveCompanyName,
+          contact_person,
+          org.email,
+          org.phone || phone,
+          title,
+          category || 'Industrial Procurement',
+          schedule.start.toISOString(),
+          schedule.minutes,
+          delivery_location || 'Customer Facility',
+          special_terms || 'Standard commercial settlement',
+          JSON.stringify(lots),
+          JSON.stringify(suggested_vendors || []),
+          String(payment_terms || '').slice(0, 2000),
+          String(delivery_timeline || '').slice(0, 2000),
+          String(compliance_requirements || '').slice(0, 2000),
+          special_instructions === undefined ? null : String(special_instructions ?? '').slice(0, 5000),
+          Number(special_instructions !== undefined),
+          employeeId,employeeId
+        );
+        recordAssignment(db,{organizationId:org.id,kind:'tender',recordId:requestId,actorId:employeeId,employeeId,
+          reason:'Responsibility established at buyer submission.'},null,1);
+        return {requestNumber,requestId};
+      }).immediate();
 
       createNotification(db, io || null, {
         recipient_role: 'admin',
@@ -843,7 +857,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         message: 'Tender request successfully submitted to NexTrade Procurement Desk.',
       });
     } catch (err: any) {
-      res.status(500).json({ error: err.message || 'Failed to submit tender request.' });
+      res.status(err instanceof TenderWorkflowError?err.status:500).json({ error: err.message || 'Failed to submit tender request.' });
     }
   });
 
@@ -855,7 +869,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       const {request,modified}=db.transaction(()=>{
         const current=byBuyerTenderId.get(req.params.id,req.params.id,orgId) as any;
         requirePendingTender(current);
-        if (!canEditTender(req,current.created_by_user_id)) throw new TenderWorkflowError('Only the responsible buyer may edit this tender.',403);
+        if (!canManageProcurement(currentBuyer(req)??undefined,current.responsible_user_id)) throw new TenderWorkflowError('Only the responsible buyer may edit this tender.',403);
         if (!req.body || typeof req.body!=='object' || Array.isArray(req.body))
           throw new TenderWorkflowError('Provide the tender changes.');
         if (req.body.specification_version!==undefined) requireTenderVersion(current,req.body.specification_version);
@@ -892,7 +906,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         return res.status(404).json({ error: 'Tender request not found or unauthorized for your company.' });
       }
 
-      res.json({ request: {...presentTender(request),can_modify:canEditTender(req,request.created_by_user_id)} });
+      res.json({ request: {...presentTender(request),can_modify:canEditTender(req,request.responsible_user_id)} });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -947,20 +961,22 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 // Admin: Save a specification revision without implicitly completing operational review.
   router.put('/admin/tender-requests/:id', (req, res) => {
     try {
-      const {request,modified}=db.transaction(()=>{
+      const {request,modified,notice}=db.transaction(()=>{
         const current=byTenderId.get(req.params.id,req.params.id) as any;
         requirePendingTender(current);
         requireTenderVersion(current,req.body?.specification_version);
         const modified=saveTenderRevision(current,req.body);
         if (modified) db.prepare('UPDATE tender_requests SET admin_revised=1,admin_revised_at=CURRENT_TIMESTAMP WHERE id=?').run(current.id);
-        return {request:byTenderId.get(current.id,current.id) as any,modified};
-      }).immediate();
-      if (modified) createNotification(db,io||null,{
-        recipient_role:'customer',recipient_org_id:request.customer_org_id,
+        const request=byTenderId.get(current.id,current.id) as any;
+        const notice=modified?persistNotification(db,{
+        recipient_role:'customer',...responsibleRecipient(db,request.customer_org_id,'tender',request.id),
         title:`Tender Specifications Revised: ${request.request_number}`,
         message:`NexTrade Operations Desk revised specifications for "${request.title}". Review and approve the new revision.`,
         type:'tender_request_revised',reference_id:request.id,target_url:`/customer/dashboard?inspectRequest=${request.id}`,
-      });
+        }):null;
+        return {request,modified,notice};
+      }).immediate();
+      publishNotification(io??null,notice);
       res.json({success:true,request:presentTender(request),message:modified?'Revision saved. Renewed buyer approval is required.':'No material changes. Existing approvals are preserved.'});
     } catch(err:any) {res.status(err instanceof TenderWorkflowError?err.status:500).json({error:err.message});}
   });
@@ -993,7 +1009,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       const {request,approved}=db.transaction(()=>{
         const current=byBuyerTenderId.get(req.params.id,req.params.id,orgId) as any;
         requirePendingTender(current);
-        if (!canEditTender(req,current.created_by_user_id)) throw new TenderWorkflowError('Only the responsible buyer may approve this tender.',403);
+        if (!canManageProcurement(currentBuyer(req)??undefined,current.responsible_user_id)) throw new TenderWorkflowError('Only the responsible buyer may approve this tender.',403);
         requireTenderVersion(current,req.body?.specification_version);
         if (!validAuctionLots(safeJsonParse(current.lots_json,[]),true))
           throw new TenderWorkflowError('Cannot approve invalid lot specifications.');
@@ -1017,10 +1033,11 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
   router.post('/admin/tender-requests/:id/reject', (req, res) => {
     try {
       const { reason } = req.body;
+      const notice=db.transaction(()=>{
       const existing = db.prepare('SELECT * FROM tender_requests WHERE id = ? OR request_number = ?').get(req.params.id, req.params.id) as any;
-      if (!existing) return res.status(404).json({ error: 'Tender request not found.' });
+      if (!existing) throw new TenderWorkflowError('Tender request not found.',404);
       if (existing.status === 'approved' || existing.converted_auction_id) {
-        return res.status(400).json({ error: 'Cannot reject a tender request that has already been converted to an auction.' });
+        throw new TenderWorkflowError('Cannot reject a tender request that has already been converted to an auction.');
       }
 
       db.prepare(`
@@ -1031,9 +1048,10 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         WHERE id = ?
       `).run(reason || 'Declined by NexTrade Operations Desk.', existing.id);
 
-      createNotification(db, io || null, {
+      if (existing.status==='rejected') return null;
+      return persistNotification(db,{
         recipient_role: 'customer',
-        recipient_org_id: existing.customer_org_id,
+        ...responsibleRecipient(db,existing.customer_org_id,'tender',existing.id),
         title: `Tender Request Declined: ${existing.request_number}`,
         message: `NexTrade Desk declined request for "${existing.title}": ${reason || 'Declined by desk.'}`,
         type: 'tender_request_rejected',
@@ -1041,10 +1059,12 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         target_url: `/customer/dashboard?inspectRequest=${existing.id}`,
       });
 
+      }).immediate();
+      publishNotification(io??null,notice);
       if (io) io.emit('requests_updated');
       res.json({ success: true, message: 'Tender request declined.' });
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(err instanceof TenderWorkflowError?err.status:500).json({ error: err.message });
     }
   });
 
@@ -1080,12 +1100,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         if (!validAuctionLots(lots,true)) throw new TenderWorkflowError('Invalid lot specifications: ceiling must be at least reserve.');
         const org=db.prepare('SELECT name FROM organizations WHERE id=?').get(request.customer_org_id) as {name:string}|undefined;
         if (!org) throw new TenderWorkflowError('Linked corporate organization does not exist.',404);
-        const orgCode=(org.name||request.company_name||'CORP').replace(/[^a-zA-Z0-9]/g,'').slice(0,10)||'CORP';
-        const existingAuctionIds = db
-          .prepare('SELECT id FROM auctions WHERE id LIKE ?')
-          .all(`NTA-${orgCode}-%`) as { id: string }[];
-        const nextSeq = getNextSequenceSuffix(existingAuctionIds.map((r) => r.id));
-        const auctionId = `NTA-${orgCode}-${String(nextSeq).padStart(2, '0')}`;
+        const auctionId = allocateAuctionReference(db, org.name);
+
+        if (request.responsible_user_id) requireEligibleAssignee(db,request.customer_org_id,request.responsible_user_id);
 
         // Insert auction with complete enterprise commercial fields
         db.prepare(`
@@ -1093,9 +1110,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
             id, title, customer_org_id, scheduled_start, scheduled_end, 
             duration_minutes, anti_sniping_minutes, extension_step_minutes, 
             max_buffer_minutes, current_end, status, category, delivery_location, 
-            special_instructions, payment_terms, delivery_timeline, compliance_requirements
+            special_instructions, payment_terms, delivery_timeline, compliance_requirements,responsible_user_id,responsibility_version,created_by_user_id
           )
-          VALUES (?, ?, ?, ?, ?, ?, 2, 3, 30, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, 2, 3, 30, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           auctionId,
           request.title,
@@ -1111,8 +1128,10 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
             (request.special_instructions || request.special_terms || 'Standard Procurement Settlement'),
           request.payment_terms || null,
           request.delivery_timeline || null,
-          request.compliance_requirements || null
+          request.compliance_requirements || null,request.responsible_user_id,request.responsible_user_id ? 1 : 0,request.created_by_user_id
         );
+        if (request.responsible_user_id) recordAssignment(db,{organizationId:request.customer_org_id,kind:'auction',recordId:auctionId,
+          actorId:(req as any).adminUser.userId,employeeId:request.responsible_user_id,reason:'Responsibility carried forward from tender conversion.'},null,1);
 
         // Insert lots
         lots.forEach((lot: any, idx: number) => {
@@ -1178,20 +1197,22 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         if (scheduledStart.getTime()<=Date.now()) {
           throw new TenderWorkflowError('The approved start time has passed. Set a revised future schedule and obtain the required approvals.',409);
         }
-        return { auctionId, observerUrl, vendorInvites, pendingOnboarding, request, scheduledStart };
-      });
 
-      const { auctionId, observerUrl, vendorInvites, pendingOnboarding, request, scheduledStart } = convertTx.immediate();
 
-      createNotification(db, io || null, {
+        const notice=persistNotification(db,{
         recipient_role: 'customer',
-        recipient_org_id: request.customer_org_id,
+        ...responsibleRecipient(db,request.customer_org_id,'auction',auctionId),
         title: `Reverse Auction Room Generated: ${auctionId}`,
         message: `Tender "${request.title}" converted into scheduled auction ${auctionId}. The observer screen and eligible supplier invitations are available.`,
         type: 'auction_live',
         reference_id: auctionId,
         target_url: `/customer/dashboard?auctionId=${auctionId}`,
       });
+
+        return {auctionId,observerUrl,vendorInvites,pendingOnboarding,request,scheduledStart,notice};
+      });
+      const {auctionId,observerUrl,vendorInvites,pendingOnboarding,request,scheduledStart,notice}=convertTx.immediate();
+      publishNotification(io??null,notice);
 
       if (pendingOnboarding.length > 0) {
         dispatchVendorOnboardingEmails(pendingOnboarding).catch((err) =>
@@ -1221,7 +1242,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         message: `Tender request converted to auction ${auctionId} with ${vendorInvites.length} supplier invites generated.`,
       });
     } catch (err: any) {
-      res.status(err instanceof TenderWorkflowError ? err.status : err instanceof SupplierSuspendedError ? 409 : 500)
+      res.status(err instanceof TenderWorkflowError || err instanceof ProvisioningError ? err.status : err instanceof SupplierSuspendedError ? 409 : 500)
         .json({ error: err.message || 'Failed to convert tender request.' });
     }
   });

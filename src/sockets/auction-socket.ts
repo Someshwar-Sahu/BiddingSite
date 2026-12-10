@@ -1,3 +1,4 @@
+import { customerNotificationRoom } from '../notifications.js';
 import { refreshActiveInvitations } from '../auction-invitations.js';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import Database from 'better-sqlite3';
@@ -86,6 +87,7 @@ export function registerAuctionSockets(
           const custSession = validateSession(db, cookies['nta_customer_session'], 'customer');
           if (custSession && custSession.organizationId) {
             joinNotificationRoom(`org:${custSession.organizationId}`);
+            joinNotificationRoom(customerNotificationRoom(custSession.organizationId,custSession.userId));
             joinNotificationRoom('role:customer');
             socket.data.notificationAuth = {realm:'customer', sessionId:custSession.sessionId, organizationId:custSession.organizationId};
           }

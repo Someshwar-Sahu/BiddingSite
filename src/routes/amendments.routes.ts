@@ -1,10 +1,11 @@
+import { responsibleRecipient } from '../responsibility.js';
 import { randomUUID } from 'node:crypto';
 import type { Router, Request, Response } from 'express';
 import type Database from 'better-sqlite3';
 import type { Server } from 'socket.io';
 import { amendmentPlan, legacyAmendmentChanges, reviewToken, type Snapshot } from '../amendment-plan.js';
 import { TenderWorkflowError, tenderSchedule } from '../tender-specifications.js';
-import { createNotification } from '../notifications.js';
+import { createNotification,persistNotification,publishNotification } from '../notifications.js';
 import { refreshActiveInvitations } from '../auction-invitations.js';
 
 function json<T>(value:string|null,fallback:T):T {
@@ -137,7 +138,7 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
 
   function decide(req:Request,res:Response,approved:boolean) {
     const notes=typeof req.body?.admin_notes==='string'?req.body.admin_notes.trim():'';
-    const result=db.transaction(()=>{
+    const notice=db.transaction(()=>{
       const row=amendmentById.get(req.params.id) as any;
       if (!row) throw new TenderWorkflowError('Amendment request not found.',404);
       if (row.status!=='pending_review') throw new TenderWorkflowError('This amendment has already been decided.',409);
@@ -173,14 +174,14 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
       db.prepare(`UPDATE tender_amendments SET status=?,admin_notes=?,applied_snapshot_json=?,
         applied_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE applied_at END,decided_at=CURRENT_TIMESTAMP WHERE id=?`)
         .run(approved?'approved':'rejected',notes||null,applied,Number(approved),row.id);
-      return row;
-    }).immediate();
-    createNotification(db,io||null,{
-      recipient_role:'customer',recipient_org_id:result.customer_org_id,type:'amendment_decision',reference_id:result.auction_id,
-      title:`Amendment ${approved?'Approved & Applied':'Declined'}: ${result.auction_id}`,
-      message:`NexTrade Operations ${approved?'approved and applied':'declined'} your requested changes for ${result.auction_id}.`,
-      target_url:`/customer/dashboard?tab=amendments&amendmentId=${encodeURIComponent(result.id)}`,
+      return persistNotification(db,{
+      recipient_role:'customer',...responsibleRecipient(db,row.customer_org_id,'auction',row.auction_id),type:'amendment_decision',reference_id:row.auction_id,
+      title:`Amendment ${approved?'Approved & Applied':'Declined'}: ${row.auction_id}`,
+      message:`NexTrade Operations ${approved?'approved and applied':'declined'} your requested changes for ${row.auction_id}.`,
+      target_url:`/customer/dashboard?tab=amendments&amendmentId=${encodeURIComponent(row.id)}`,
     });
+    }).immediate();
+    publishNotification(io??null,notice);
     res.json({success:true,message:approved?'Amendment approved and applied.':'Amendment declined.'});
   }
   router.post('/admin/amendments/:id/approve',wrap((req,res)=>decide(req,res,true)));

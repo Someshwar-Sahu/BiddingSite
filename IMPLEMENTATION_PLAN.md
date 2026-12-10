@@ -99,3 +99,20 @@ The first upgrade test uses a disposable fixture created by the accepted 0A.4 ba
 | 10 | Integrated checks for accurate issued and historical documents, payment eligibility, bank changes, tax transitions and preserved authorization. |
 
 Use separate additive snapshot tables referenced to the exact organization-scoped quotation revision. Use the exact acceptance key for accepted payment instruction history. Keep bank account data out of issuances awaiting acceptance. Profile revisions and immutable logo assets can be linked or copied into the snapshot; artifact generation and regeneration read the frozen document data, while current payment eligibility is determined separately. No Phase 1 schema changes were needed for these extension points.
+
+
+### Phase 2 responsibility and recipient boundaries
+
+Company owns the record throughout reassignment. Original authorship is stored independently, and assignment uses a separate version and append-only history. Existing unassigned records keep their authorized company management path. Admin assignment and transfer use current, active same-company staff. A whole-work transfer compares the confirmed versioned workload in the same transaction. Emergency revocation leaves unresolved work discoverable. This phase does not confer billing rights.
+
+Capture the intended audience along with the scoped notice and durable email jobs. Company notices use existing organization authorization. An explicit recipient list narrows both channels and can carry selected billing contacts when their later workflows supply the list. For an operational event on unassigned work, use no implicit company delivery. Assigned tender revisions/decisions, amendments and auction operations capture recipients at commit. Keep procurement status refreshes and authorized vendor invitations on their existing separate paths. Email retries protect the logical job. External mail submission cannot be made atomic with SQLite acknowledgement after a process interruption.
+
+Manual QA uses the native backup from the existing launcher before starting the accepted Phase 2 stage. For rollback, preserve the upgraded fixture, copy the pre-upgrade backup and open that copy with the accepted Phase 1 build.
+
+### Phase 2 final corrections and Phase 9 search standard
+
+Use the shared search controls in the Builder, company picker and employee directory and responsibility workflows. Searchable options expose display text and explicit selection IDs. Selected company changes clear and reload dependent records. Explicit master-directory supplier selection continues, with any company-pool link applied as part of saving the auction. Server admission for explicit supplier IDs accepts the selected company's pool, an existing active invitation on edit or an approved directory supplier.
+
+Direct and tender conversion insert within immediate SQLite transactions and use the same reference allocator. An additive table backfills existing IDs and records subsequent inserts. The allocator checks previous case variants and retired references in the shared company-code namespace. The existing primary key enforces uniqueness. The rollback procedure uses a copy of the backed-up manual fixture and the previously verified stage. Future billing work reuses shared search from the first screen. Phase 9 handles remaining legacy search standardization and the separately deferred dedicated edit page.
+
+Phase 2 passed owner verification on `phase2-responsibility-BRaJ8C`. Use that stage as the Phase 3 additive migration baseline. Begin Phase 3 after the owner confirms the Phase 2 checkpoint commit. Preserve the approved quotation layout in a standalone specification at Phase 3 entry and include it in the Phase 5 acceptance gate.

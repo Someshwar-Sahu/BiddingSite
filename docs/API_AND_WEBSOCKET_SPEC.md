@@ -167,3 +167,6 @@ Emitted directly to a client when a bid submission is rejected.
 }
 ```
 
+### Admin auction creation references
+
+`POST /api/admin/auctions` takes the selected organization, an eligible responsible employee and the auction configuration. The server allocates the reference in the creation transaction and returns it in `auctionId`. The former Builder preview endpoint is retired. Use the returned reference for subsequent API calls and invitation URLs. Auction edits keep the original reference and organization.

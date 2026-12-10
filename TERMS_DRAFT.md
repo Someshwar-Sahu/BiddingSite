@@ -24,3 +24,8 @@ A public applicant chooses a password, verifies ownership of their work email an
 NexTrade quotes its auction and procurement facilitation service fee. The quotation describes the actual provider and corporate billing customer, identifies the relevant tender or auction and states the fee, applicable tax treatment, validity and governing service terms. A quotation is distinct from proof of payment. Review tax wording against the issuer's actual effective registration and the applicable professional advice.
 
 Pay only after an authorized person accepts the quotation and NexTrade makes valid bank instructions available. Follow the current authorized instructions for that accepted version. Previously accepted documents may show historical instructions, which can differ from the current receiving instructions. Expired or superseded quotations do not accept new payments. Keep the approved process for resolving transfers made against outdated instructions and use applicable receipts as settlement evidence. Issued documents retain their original issuer, customer and tax information when current settings change.
+
+
+### Procurement responsibility and company access
+
+A company remains the owner of its procurement records when NexTrade Operations assigns or transfers an employee's responsibility. Eligible company members may view permitted company records. Editing, specification approval and amendment requests also require the applicable responsibility and workflow authorization. Former authors remain recorded as authors. Deactivation revokes the employee's access and preserves company records. Operational notices follow current responsibility for new events. Identity and scope checks still apply when opening a link from an older notice.

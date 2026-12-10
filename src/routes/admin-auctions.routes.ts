@@ -1,3 +1,5 @@
+import { allocateAuctionReference } from '../auction-reference.js';
+import { recordAssignment,requireEligibleAssignee,responsibleRecipient } from '../responsibility.js';
 import { tenderSchedule } from '../tender-specifications.js';
 import { auctionNumber, validAuctionLots, isTerminalAuction, optionalTextUpdate } from '../auction-validation.js';
 import {emitScopedAuctionStatus} from '../sockets/auction-events.js';
@@ -7,7 +9,7 @@ import { AuctionRepository, parseUtcTimestamp, closeExpiredAuction } from '../au
 import { generateMagicToken, buildAccessUrl, buildWhatsAppShareUrl } from '../magic-link.js';
 import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
 import { Server as SocketIOServer } from 'socket.io';
-import { createNotification } from '../notifications.js';
+import { persistNotification,publishNotification } from '../notifications.js';
 import {
   sendSupplierOnboardingInviteEmail,
   sendKycApprovalEmail,
@@ -76,8 +78,18 @@ export function processAuctionVendors(
     }
 
     const companyName = rawCompany || email.split('@')[0].toUpperCase();
+    const vendorId = cv.vendor_id || cv.id;
+    if (vendorId) {
+      const candidate = db.prepare(`SELECT v.status,
+        EXISTS(SELECT 1 FROM company_vendors WHERE company_id = ? AND vendor_id = v.id) AS in_pool,
+        EXISTS(SELECT 1 FROM auction_invites WHERE auction_id = ? AND vendor_id = v.id AND role = 'vendor' AND is_revoked = 0) AS assigned
+        FROM vendors v WHERE v.id = ?`).get(customerOrgId, auctionId, vendorId) as {status:string;in_pool:number;assigned:number} | undefined;
+      if (!candidate || (!candidate.in_pool && !candidate.assigned && candidate.status !== 'approved')) {
+        throw new Error('Select a supplier from this company’s pool or the approved supplier directory.');
+      }
+    }
     const { vendor, pendingInvite } = upsertAndLinkVendor(db, {
-      vendorId: cv.vendor_id || cv.id,
+      vendorId,
       companyId: customerOrgId,
       company_name: companyName,
       contact_person: rawContact || 'Representative',
@@ -194,8 +206,13 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         db.prepare(`INSERT INTO auction_admin_actions (auction_id, admin_user_id, action, reason, previous_status, new_status, minutes)
           VALUES (?, ?, ?, ?, ?, ?, ?)`)
           .run(auction.id, actor?.userId || 'admin', action, reason, auction.status, newStatus, action === 'extend' ? minutes : null);
-        return {auctionId: auction.id, customerOrgId: auction.customer_org_id, status: newStatus, currentEnd: end};
-      })();
+        const notification=auction.customer_org_id?persistNotification(db,{
+          recipient_role:'customer',...responsibleRecipient(db,auction.customer_org_id,'auction',auction.id),
+          title:`Auction ${action==='end'?'closed early':action==='extend'?'extended':'cancelled'}: ${auction.id}`,
+          message:reason,type:'auction_concluded',reference_id:auction.id,target_url:`/customer/auctions/${encodeURIComponent(auction.id)}`,
+        }):null;
+        return {auctionId:auction.id,customerOrgId:auction.customer_org_id,status:newStatus,currentEnd:end,notification};
+      }).immediate();
       if ('error' in result) return res.status(result.status).json({error: result.error});
       if (io) {
         emitScopedAuctionStatus(io, db, result.auctionId, result.customerOrgId, result.status);
@@ -203,13 +220,9 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         if (action === 'cancel') io.to(`auction:${result.auctionId}`).emit('auction_cancelled', {auctionId: result.auctionId, reason});
         if (action === 'extend') io.to(`auction:${result.auctionId}`).emit('auction_extended', {newEndTime: result.currentEnd, manual: true});
       }
-      if (result.customerOrgId) createNotification(db, io || null, {
-        recipient_role: 'customer', recipient_org_id: result.customerOrgId,
-        title: `Auction ${action === 'end' ? 'closed early' : action === 'extend' ? 'extended' : 'cancelled'}: ${result.auctionId}`,
-        message: reason, type: 'auction_concluded', reference_id: result.auctionId,
-        target_url: `/customer/auctions/${result.auctionId}`,
-      });
-      res.json({success:true, ...result});
+      const {notification,...outcome}=result;
+      publishNotification(io??null,notification);
+      res.json({success:true,...outcome});
     } catch (err: any) {res.status(500).json({error: 'Unable to complete auction management action.'});}
   });
 
@@ -220,30 +233,6 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
   });
 
   // 2. Next sequential Auction ID
-  router.get('/next-auction-id', (req, res) => {
-    const orgId = req.query.orgId as string;
-    let prefix = 'NTA';
-
-    if (orgId) {
-      const org = db.prepare('SELECT name FROM organizations WHERE id = ?').get(orgId) as any;
-      if (org) {
-        const code = org.name.trim().split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CORP';
-        prefix = `NTA-${code}`;
-      }
-    }
-
-    const existing = db.prepare('SELECT id FROM auctions WHERE id LIKE ?').all(`${prefix}-%`) as { id: string }[];
-    let maxSeq = 0;
-    existing.forEach((row) => {
-      const parts = row.id.split('-');
-      const num = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(num) && num > maxSeq) maxSeq = num;
-    });
-
-    const nextSeq = String(maxSeq + 1).padStart(2, '0');
-    res.json({ nextId: `${prefix}-${nextSeq}` });
-  });
-
   // 3. Single Auction details (for editing)
   router.get('/auctions/:id', (req, res) => {
     const auction = db.prepare('SELECT * FROM auctions WHERE id = ?').get(req.params.id) as any;
@@ -264,9 +253,9 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
   // 4. Create Auction with lots & assigned vendors
   router.post('/auctions', (req, res) => {
     const {
-      id,
       title,
       customer_org_id,
+      responsible_user_id,
       scheduled_start,
       duration_minutes,
       anti_sniping_minutes,
@@ -281,8 +270,8 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       customerVendors,
     } = req.body;
 
-    if (!id || !title || !customer_org_id) {
-      return res.status(400).json({ error: 'Missing required auction fields (id, title, customer_org_id).' });
+    if (!title || typeof customer_org_id !== 'string' || !customer_org_id) {
+      return res.status(400).json({ error: 'Missing required auction fields (title, customer_org_id).' });
     }
 
     const duration = duration_minutes === undefined ? 60 : auctionNumber(duration_minutes);
@@ -297,14 +286,19 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
     if (!(trigger >= 0) || !(buffer >= 0)) return res.status(400).json({error:'Enter nonnegative anti-sniping trigger and hard stop buffer values.'});
 
     const transaction = db.transaction(() => {
+      if (typeof responsible_user_id!=='string' || !responsible_user_id) throw new Error('Select an employee responsible for this auction.');
+      requireEligibleAssignee(db,customer_org_id,responsible_user_id);
+      const org = db.prepare('SELECT name FROM organizations WHERE id = ?').get(customer_org_id) as {name: string} | undefined;
+      if (!org) throw new Error('Corporate client organization not found.');
+      const id = allocateAuctionReference(db, org.name);
       db.prepare(`
         INSERT INTO auctions (
           id, title, customer_org_id, scheduled_start, scheduled_end, 
           duration_minutes, anti_sniping_minutes, extension_step_minutes, 
           max_buffer_minutes, current_end, status, category, delivery_location, 
-          special_instructions, payment_terms, delivery_timeline, compliance_requirements
+          special_instructions, payment_terms, delivery_timeline, compliance_requirements,responsible_user_id,responsibility_version,created_by_user_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, 3, ?, ?, 'scheduled', ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 3, ?, ?, 'scheduled', ?, ?, ?, ?, ?, ?, ?, 1, ?)
       `).run(
         id,
         title,
@@ -320,8 +314,10 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         special_instructions || 'Standard commercial settlement terms',
         payment_terms || null,
         delivery_timeline || null,
-        compliance_requirements || null
+        compliance_requirements || null,responsible_user_id,(req as any).adminUser.userId
       );
+      recordAssignment(db,{organizationId:customer_org_id,kind:'auction',recordId:id,actorId:(req as any).adminUser.userId,
+        employeeId:responsible_user_id,reason:'Admin assigned the responsible employee on creation.'},null,1);
 
       if (Array.isArray(lots)) {
         lots.forEach((lot: any, index: number) => {
@@ -345,39 +341,42 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       }
 
       // Robust processing of customer vendors (custom or pool)
-      return processAuctionVendors(db, id, customer_org_id, customerVendors);
-    });
-
-    try {
-      const pendingOnboarding = transaction();
-
-      if (pendingOnboarding.length > 0) {
-        dispatchVendorOnboardingEmails(pendingOnboarding).catch((err) =>
-          console.error('Error sending vendor onboarding emails on auction create:', err)
-        );
-      }
-
-      // Dispatch automated transactional invitations to all assigned suppliers
-      const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+      const pendingOnboarding=processAuctionVendors(db,id,customer_org_id,customerVendors);
+      const notification=persistNotification(db,{recipient_role:'customer',...responsibleRecipient(db,customer_org_id,'auction',id),
+        type:'auction_live',title:`Auction assigned: ${id}`,message:'NexTrade Operations assigned you responsibility for this auction.',
+        reference_id:id,target_url:`/customer/auctions/${encodeURIComponent(id)}`});
       const createdInvites = db.prepare(`
-        SELECT ai.token, v.company_name, v.email, v.status, v.password_hash
+        SELECT ai.token, v.company_name, v.email
         FROM auction_invites ai
         JOIN vendors v ON ai.vendor_id = v.id
         WHERE ai.auction_id = ? AND ai.role = 'vendor' AND ai.is_revoked = 0
-      `).all(id) as any[];
+          AND v.status = 'approved' AND v.password_hash <> ''
+      `).all(id) as {token:string;company_name:string;email:string|null}[];
+      return {id,pendingOnboarding,notification,createdInvites};
+    });
 
-      for (const inv of createdInvites) {
-        if (inv.email && !isPlaceholderVendorEmail(inv.email) && inv.status === 'approved' && inv.password_hash) {
-          const accessUrl = buildAccessUrl(baseUrl, id, inv.token);
-          sendAuctionInvitationEmail(inv.email, inv.company_name, id, title, start.toISOString(), accessUrl).catch((err) =>
-            console.error(`Error emailing invited supplier ${inv.email}:`, err)
-          );
-        }
-      }
-
-      res.json({ success: true, auctionId: id });
+    let created: ReturnType<typeof transaction>;
+    try {
+      created=transaction.immediate();
     } catch (err: any) {
-      res.status(400).json({ error: err.message });
+      return res.status(400).json({ error: err.message });
+    }
+
+    const {id,pendingOnboarding,notification,createdInvites}=created;
+    res.json({ success: true, auctionId: id });
+    publishNotification(io??null,notification);
+    if (pendingOnboarding.length > 0) {
+      dispatchVendorOnboardingEmails(pendingOnboarding).catch((err) =>
+        console.error('Error sending vendor onboarding emails on auction create:', err)
+      );
+    }
+    const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+    for (const inv of createdInvites) {
+      if (!inv.email || isPlaceholderVendorEmail(inv.email)) continue;
+      const accessUrl = buildAccessUrl(baseUrl, id, inv.token);
+      sendAuctionInvitationEmail(inv.email, inv.company_name, id, title, start.toISOString(), accessUrl).catch((err) =>
+        console.error(`Error emailing invited supplier ${inv.email}:`, err)
+      );
     }
   });
 
@@ -502,27 +501,27 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         }
       }
 
-      return pendingInvites;
+      const notification=existing.customer_org_id?persistNotification(db,{
+        recipient_role: 'customer',
+        ...responsibleRecipient(db,existing.customer_org_id,'auction',auctionId),
+        title: `Scheduled Tender Parameters Updated: ${auctionId}`,
+        message: `NexTrade Desk updated the scheduled parameters and specifications for ${title || auctionId}.`,
+        type: 'amendment_decision',
+        reference_id: auctionId,
+        target_url: `/customer/dashboard?auctionId=${auctionId}`,
+      }):null;
+      return {pendingOnboarding:pendingInvites,notification};
     });
 
     try {
-      const pendingOnboarding = transaction();
+      const {pendingOnboarding,notification}=transaction.immediate();
+      publishNotification(io??null,notification);
 
       if (pendingOnboarding.length > 0) {
         dispatchVendorOnboardingEmails(pendingOnboarding).catch((err) =>
           console.error('Error sending vendor onboarding emails on auction update:', err)
         );
       }
-
-      createNotification(db, io || null, {
-        recipient_role: 'customer',
-        recipient_org_id: existing.customer_org_id,
-        title: `Scheduled Tender Parameters Updated: ${auctionId}`,
-        message: `NexTrade Desk updated the scheduled parameters and specifications for ${title || auctionId}.`,
-        type: 'amendment_decision',
-        reference_id: auctionId,
-        target_url: `/customer/dashboard?auctionId=${auctionId}`,
-      });
 
       // If notify_vendors was checked by the Admin, dispatch update notification emails
       if (notify_vendors === true) {

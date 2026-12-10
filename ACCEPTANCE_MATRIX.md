@@ -237,3 +237,38 @@ The owner reported all 11 gates passed on `phase1-billing-LBfiUD`. Inspected evi
 | A19–A22 / Phases 9–10 | Verify all applicable PDFs and historical regen after issuer/customer updates and future legally approved tax-status changes. Confirm non-GST quotations retain original wording and amounts, and documents remain appropriately scoped. |
 
 The new quotation acceptance cases are scheduled for their designated phases.
+
+
+### Phase 2 R03 / R14 owner gate
+
+| Scope | Required focused evidence | Status |
+| --- | --- | --- |
+| A01 migration | Upgrade the accepted Phase 1 disposable schema; retain active and historical procurement data, starter billing and audit records. Backfill reliable authorship, keep unassigned work, avoid manufactured history, reopen safely. | Pending |
+| A03 authority | Author and responsible employee are separate; immutable company, same-company active candidates only, denied foreign/deactivated/restricted paths, current mutations move on transfer, existing visibility and tender conversion preserved. | Pending |
+| Employee lifecycle | Single assignment and stale rejection, all-or-nothing outstanding transfer, normal transfer-plus-deactivation, emergency revocation, and no automatic reclaim on reactivation. Browser confirms directory controls and assignment history. | Pending |
+| A18 notification targeting | Company-wide, individual and explicit recipient lists; private API/read/mark-all/dismissal and socket delivery, company isolation and history across transfer; deduplication, outbox retry and exact email recipients with fake transport. | Pending |
+| Procurement and acceptance | Phase 0A.1 isolation and Phase 0A.3 tender/amendment suites, fresh fingerprints and builds. Owner acceptance uses the existing backed-up synthetic environment after automation passes. | Pending |
+
+Owner stage `phase2-responsibility-qTlDIE` passed both typechecks, builds, fingerprints and accepted-schema migration assertions. The employee-directory request failed at the unassigned work check. The scoped work lookup now sorts a named result set and has a direct SQLite assertion as well as the original HTTP assertion. Owner verification of the corrected backend and all subsequent gates remains pending.
+
+Owner stage `phase2-responsibility-TFujOW` verified the backend repair and passed both fingerprints plus the Phase 2 migration, HTTP, SQLite, socket and email queue checkpoints before the browser section. The browser fixture used the API's company path convention for the Admin page. The test now opens the existing Client Directory employee page and checks its response and heading. The original browser assertions and remaining regressions still require owner execution against the same build.
+
+### Phase 2 follow-up gate
+
+The owner confirmed `phase2-responsibility-TFujOW/retry-sMKO97` passed both fingerprints plus Phase 2 responsibility, company isolation, tender and amendment regressions. Earlier typecheck/build and migration evidence remains associated with its original source. The following checks for the final corrections are pending owner execution and focused manual acceptance.
+
+Owner stage `phase2-responsibility-9yB2zv` passed both typechecks, both builds, both fingerprints, the accepted-schema upgrade, and the HTTP reference allocation and rollback checks. The suite stopped at the Buyer B Socket.IO assertion in the staged `phase2-responsibility.log` at line 228 of the test. The updated assertions require exactly Buyer B's own assignment on Socket.IO and email, with no notices for the other company. The targeted retry reuses both builds. Later checkpoints and manual acceptance remain pending.
+
+Owner retry `retry-jIWdgN` verified the fingerprints and passed the corrected Socket.IO and email checks. Chromium stopped at the disabled normal-deactivation action. Retained the mixed-case reference fixture as an ended auction so it tests reference history without introducing unassigned open work. The test explicitly checks that the last-active-buyer guard stays in force until the open unassigned work is resolved. Browser deactivation, independent SQLite writer checks and subsequent suites remain pending on the verified build.
+
+Owner retry `retry-UXPemo` passed both fingerprints and the responsibility, Builder and amendments UI, commercial, and registration suites, including normal deactivation and the independent SQLite writers. The UI polish suite failed at the second activity page because page 1 rows remained briefly visible under the new page number. Owner verification of the activity dialog correction and the remaining suites is pending. The earlier pass evidence applies to unaffected workflows.
+
+| Area | Automated evidence required | Owner manual check |
+|---|---|---|
+| Assignment and shared company selection | Phase 2 responsibility and 0A.2 UI checks cover query, keyboard, selected ID, clear, reassign, departure, bounds and private company selection | Review employee assignment, reassignment, deactivation and same-name company selection |
+| Builder | 0A.3 UI and 0A.4 commercial checks replace manual reference regeneration with an empty fresh form, responsive overlay, explicit company, company-scoped supplier and recipient options, delayed responses, cancel with no allocation, edit lock and server-returned reference | Open a fresh Builder, change companies, publish a disposable event and reopen an existing event |
+| Reference and compatibility | Phase 2 checks cover simultaneous requests across same-name companies, independent SQLite writers, case-variant lookup, retired IDs, rollback, immutable edits and approved conversion with a working observer link. Company isolation, amendment and PDF access checks rerun on the changed build | Confirm the returned reference identifies the new auction and historical references still open |
+
+**Phase 2 accepted.** The owner reported `PHASE_2_RESPONSIBILITY_PASSED` on `phase2-responsibility-BRaJ8C`. Its logs cover the corrected employee activity pagination, company isolation, tender and amendment workflows, four PDF access checks and eight Admin API tests. Earlier `phase2-responsibility-9yB2zv/retry-UXPemo` logs cover the unaffected responsibility, Builder, commercial and registration gates. The accepted stage reused the unchanged backend and rebuilt the frontend for the pagination correction. Current source and accepted-stage fingerprints match as recorded in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
+
+Owner manual acceptance was 10 of 10. The owner marked integrated employee search, consistent assignment and transfer selectors, deactivation replacement selection, the compact company selector, a blank company on fresh Builder entry, dependent selection reset, automatic reference allocation, preservation of existing references, employee activity pagination, and overall UI and functional acceptance as passing. No observations were supplied. Checkpoint commit confirmation remains pending.

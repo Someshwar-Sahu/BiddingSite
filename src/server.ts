@@ -23,6 +23,7 @@ import {
 } from './auth.js';
 import { registerAuctionSockets, isVendorPresentInAuction } from './sockets/auction-socket.js';
 import { startAuctionTicker } from './sockets/clock-ticker.js';
+import { startNotificationEmails } from './notification-outbox.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -154,6 +155,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   // Start 1-second countdown clock ticker
   const ticker = startAuctionTicker(io, db);
   httpServer.on('close', () => clearInterval(ticker));
+  httpServer.on('close', startNotificationEmails(db));
 
   return { app, httpServer, io };
 }

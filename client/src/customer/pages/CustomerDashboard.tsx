@@ -214,6 +214,7 @@ export const CustomerDashboard: React.FC = () => {
                       <strong className="block text-slate-900 text-xs mt-1.5">{r.title}</strong>
                       <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
                         {r.lots?.length || 0} Lots • {r.delivery_location || 'Customer Facility'}
+                        <span className="block">Responsible: {r.responsible_name || 'Unassigned'}</span>
                       </span>
                     </div>
 
@@ -336,6 +337,7 @@ export const CustomerDashboard: React.FC = () => {
                         {auc.title} &rarr;
                       </a>
                       <p className="mt-1 text-xs text-slate-600">Scheduled start · {tenderTimeLabel(auc.scheduled_start)}</p>
+                      <p className="text-xs text-slate-600">Responsible: {auc.responsible_name || 'Unassigned'}</p>
                     </div>
                     <div className="text-right">
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">Reserve Baseline</span>
