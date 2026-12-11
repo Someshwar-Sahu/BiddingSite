@@ -1,3 +1,4 @@
+import { BrandMark } from '../../components/BrandMark';
 import React, { useEffect, useState } from 'react';
 
 interface SetupAccountInfo {
@@ -95,7 +96,7 @@ export const CustomerSetupPassword: React.FC = () => {
             href="/"
             className="inline-flex items-center gap-2 bg-[#1e2238] text-white font-black px-3.5 py-1.5 rounded-lg text-sm tracking-wider shadow"
           >
-            <span className="text-blue-400">NTA</span>
+            <BrandMark/>
           </a>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">Activate Corporate Buyer Account</h1>
           <p className="text-xs text-slate-500">

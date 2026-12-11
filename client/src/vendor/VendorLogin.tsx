@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import React, { useState } from 'react';
 
 export const VendorLogin: React.FC = () => {
@@ -44,7 +45,7 @@ export const VendorLogin: React.FC = () => {
         {/* Brand Header */}
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 px-3 py-1 rounded-full text-blue-400 text-xs font-mono">
-            <span>🏭</span>
+            <BrandMark fallback="🏭"/>
             <span>NEXTRADE SUPPLIER NETWORK</span>
           </div>
           <h1 className="text-2xl font-black text-white tracking-tight">Supplier Procurement Hub</h1>

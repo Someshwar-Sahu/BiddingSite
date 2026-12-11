@@ -272,3 +272,49 @@ Owner retry `retry-UXPemo` passed both fingerprints and the responsibility, Buil
 **Phase 2 accepted.** The owner reported `PHASE_2_RESPONSIBILITY_PASSED` on `phase2-responsibility-BRaJ8C`. Its logs cover the corrected employee activity pagination, company isolation, tender and amendment workflows, four PDF access checks and eight Admin API tests. Earlier `phase2-responsibility-9yB2zv/retry-UXPemo` logs cover the unaffected responsibility, Builder, commercial and registration gates. The accepted stage reused the unchanged backend and rebuilt the frontend for the pagination correction. Current source and accepted-stage fingerprints match as recorded in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
 
 Owner manual acceptance was 10 of 10. The owner marked integrated employee search, consistent assignment and transfer selectors, deactivation replacement selection, the compact company selector, a blank company on fresh Builder entry, dependent selection reset, automatic reference allocation, preservation of existing references, employee activity pagination, and overall UI and functional acceptance as passing. No observations were supplied. Checkpoint commit confirmation remains pending.
+
+### Phase 3 gate
+Phase 2 commit bbff489 is confirmed. Phase 3 remains pending owner-run verification.
+
+| Scope | Evidence required |
+|---|---|
+| A01, A03, A21 | Disposable upgrade from accepted Phase 2, reopen and foreign-key integrity, no fabricated commercial records, private separate issuer and customer configuration, immutable logo assets, validation, responsive Admin workspace and shared searchable controls. |
+| A10, A17 | Active Admin authentication, password-confirmed PIN setup/change/reset, salted hashes and redaction, parallel persistent lockout, exact expiry, replay and rollback, cancel or Enter without mutation, string account numbers, masked history and access rejection. Phase 6 verifies unpaid-link rotation, affected notifications, paid historical instructions and outdated-transfer reconciliation. |
+| A03, A04, A12, A14, A18 | Exact positive global fee, inherited and explicit zero policy overrides, no agreement creation, eligible PIN-protected contacts, individual notification and outbox scope, no inherited procurement authority, revocation without reactivation restoring authority. Phase 1/2, isolation and tender regressions cover existing records and workflows. |
+
+### Mandatory Phase 5 quotation gate
+Implement the [approved eight-section A4 design](QUOTATION_DESIGN_SPEC.md) for draft and accepted quotations. Verify extracted data and exact totals, IST and version labels, authorization and Option B, historical profile/logo/policy/terms snapshots, long-content pagination and stable filenames. Owner reviews generated A4 samples for layout, usable content and status-dependent instructions. Phase 9 remains final presentation refinement.
+
+### Phase 3 correction gate
+The owner reported all 13 original Phase 3 checks passed on phase3-settings-Prge5I. The original logs cover migration, settings, PIN, contacts, isolation, existing procurement and browser journeys. The following targeted checks remain pending.
+
+| Correction | Required automated evidence |
+|---|---|
+| Logo and branding | Decode PNG, JPEG and WebP. Accept a wide 2172 × 724 file over the prior limit and verify dimensions, alpha, bounded storage and PDFKit compatibility. Reject excessive bytes or pixels, malformed and unsupported content. Verify selection and drag-and-drop preview, replacement, removal, discard, authenticated historical bytes and minimal current-only public branding across portals and account pages. |
+| Company billing profile | Suggest organization name, GSTIN, email and telephone where present. Preserve missing values, separate saved profiles and procurement independence. Verify confirmed copying, draft-only changes, unsaved-switch protection and stale-response isolation. |
+| Audit history | Verify filtered server paging, IST range validation, mobile table, details, accurate available changes, missing previous data, masked bank data and Admin-only access. Test loading between pages without stale rows. |
+| Regression | Phase 3 original settings and PIN, bank and contact checks, registration, company isolation and HTTPS checks on the corrected build. Preserve the original evidence. |
+
+The owner’s first dependency install stopped before the correction suite when npm 11.6.2 invoked the SQLite source-build lifecycle without Visual C++. The scoped retry installs the published native packages and the runner checks both SQLite and Sharp on the owner’s runtime before proceeding. No correction suite has run yet.
+
+Owner stage `phase3-corrections-qkAVA4` verified native SQLite and Sharp, typechecks, builds and fingerprints. The new suite passed its image/PDF and scoped settings/audit API checkpoints. The browser file chooser assertion stopped on a strict locator ambiguity. Both browser tests now identify the file input within the labelled upload region. No application source changed. Remaining checks await the same-build retry.
+
+Owner retry `retry-iIve71` passed the shared branding and logo browser checkpoint after both API checkpoints. The saved-profile browser check stopped at the populated address locator. Corrected the Playwright locator without changing the exact address value assertions or application source. Customer billing and audit browser completion and remaining regressions are pending.
+
+Owner retry `retry-jlvhIm` passed the same checkpoints and the selected company’s legal-name assertion. The refined address locator still timed out because its whitespace condition was incompatible with the wrapped textarea’s concatenated DOM text. The next retry uses the label’s textarea structure and checks the same exact saved and suggested values. Documentation changes have no effect on execution.
+
+Owner retry `retry-5rXPPE` reached the delayed-response scenario after passing the billing-address, company-detail reuse and unsaved-switch assertions. The browser helper now explicitly opens the company picker before typing a name that matches the selected company. Delayed-response isolation, audit browser pagination and subsequent regressions remain pending.
+
+Owner retry `retry-P7ZFKo` passed the full customer billing profile browser checkpoint and reached the audit company filter after verifying search and masked bank details. The browser locator now follows the shared picker’s ARIA link to its page-level listbox. The filtered results and audit pagination checks remain required.
+
+Owner retry `retry-Nb5IEP` passed the complete correction suite, then failed the original Phase 3 malformed PNG regression. The application accepted a file with an invalid ending. Added strict PNG chunk, checksum and terminator validation before decode, and added focused negative tests without changing the original assertion. The backend-only rebuild and final regression checks await owner execution. The passed non-image findings remain recorded.
+
+### Phase 3 owner acceptance
+
+The owner accepted the original 13 checks on `phase3-settings-Prge5I` and the final 14 on `phase3-corrections-VHolac`. The final marker was `PHASE_3_CORRECTIONS_PASSED`. Final evidence covers archive and extraction, verified frontend typecheck and asset reuse, native module checks, backend typecheck and build, both fingerprints, and the correction, billing settings, registration, isolation and HTTPS suites. The accepted stage and current working build inputs match as recorded in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
+
+All 18 manual checks passed. The owner confirmed original upload, preview, persistence, replacement/removal/discard, Admin branding, other portal branding, fallback branding, company information reuse, saved billing profile preservation, explicit company detail reuse, company switching, profile layout, audit table presentation, search/filtering, historical details, audit pagination/security, billing settings/security and overall acceptance. No failures, blockers, pending items or observations were reported. The checkpoint commit awaits owner confirmation.
+
+### Phase 10 clean native dependency gate
+
+Verify a reproducible installation from the committed lockfile on clean Windows x64 and the intended production runtime and OS. The extracted release must load and exercise the pinned SQLite and Sharp native modules, start successfully and pass its production smoke checks using its own dependencies. Capture OS, architecture, Node and npm versions and actual execution evidence. QA junctions and existing dependency trees cannot satisfy this gate. Document tested installation and recovery commands. Phase 3 establishes working native modules on the owner’s current QA runtime. Proof of a clean install and extracted production startup remains pending.

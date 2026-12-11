@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 const input='mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200';
@@ -8,7 +9,7 @@ function BuyerCard({title,summary,children,wide=false}: {title:string;summary:st
   return <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4 sm:p-8">
     <section className={`w-full ${wide?'max-w-2xl':'max-w-md'} space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-lg sm:p-6`}>
       <header className="space-y-2 text-center">
-        <a href="/" className="inline-flex rounded-lg bg-[#1e2238] px-4 py-2 text-sm font-black tracking-wider text-blue-400" aria-label="NexTrade Auctions home">NTA</a>
+        <a href="/" aria-label="NexTrade Auctions home"><BrandMark/></a>
         <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
         <p className="text-sm text-slate-600">{summary}</p>
       </header>

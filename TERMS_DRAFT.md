@@ -29,3 +29,8 @@ Pay only after an authorized person accepts the quotation and NexTrade makes val
 ### Procurement responsibility and company access
 
 A company remains the owner of its procurement records when NexTrade Operations assigns or transfers an employee's responsibility. Eligible company members may view permitted company records. Editing, specification approval and amendment requests also require the applicable responsibility and workflow authorization. Former authors remain recorded as authors. Deactivation revokes the employee's access and preserves company records. Operational notices follow current responsibility for new events. Identity and scope checks still apply when opening a link from an older notice.
+
+### Billing contacts and service-provider details
+A company can confirm the active employees whom NexTrade Operations may designate as authorized billing contacts. Separate designation governs future financial actions. A procurement assignment or a descriptive billing contact does not grant billing authority. Removal and account deactivation end designation. Reactivation alone does not restore it.
+
+Use the service-provider identity and bank instruction version that applies to the authorized transaction. Historical documents retain their applicable versions. Confirm the operator’s legal details, tax status and tax wording with qualified Indian advisers before commercial publication.

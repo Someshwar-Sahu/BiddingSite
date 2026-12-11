@@ -1,3 +1,4 @@
+import { settingVersion } from '../billing/settings-history.js';
 import { resolveOnboardingType } from '../vendor-onboarding.js';
 import path from 'path';
 import fs from 'fs';
@@ -27,6 +28,21 @@ function escapeHtml(val: any): string {
 
 export function createPublicRouter(repo: AuctionRepository, db: Database.Database): Router {
   const router = Router();
+
+  router.get('/api/branding', (_req,res)=>{
+    const digest=settingVersion(db,'business')?.logo_digest;
+    res.setHeader('Cache-Control','public, no-cache');
+    res.json({logoUrl:digest?'/api/branding/logo/'+digest:null});
+  });
+  router.get('/api/branding/logo/:digest',(req,res)=>{
+    const digest=String(req.params.digest);
+    const png=/^[a-f0-9]{64}$/.test(digest) && db.prepare(`SELECT png FROM billing_logo_assets
+      WHERE digest=? AND digest=(SELECT logo_digest FROM billing_setting_versions
+        WHERE kind='business' AND organization_id IS NULL ORDER BY revision DESC LIMIT 1)`).pluck().get(digest);
+    if (!Buffer.isBuffer(png)) return res.sendStatus(404);
+    res.setHeader('Cache-Control','public, max-age=0, must-revalidate');
+    res.type('image/png').send(png);
+  });
 
   // Health check
   router.get('/health', (_req, res) => {
@@ -89,6 +105,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/admin/clients/:id/employees', adminAuth, sendAdminBundle);
   router.get('/admin/registrations', adminAuth, sendAdminBundle);
   router.get('/admin/vendors', adminAuth, sendAdminBundle);
+  router.get('/admin/billing/settings', adminAuth, sendAdminBundle);
 
   // ==========================================
   // REALM 2: CORPORATE BUYER WORKSPACE (TENANT ISOLATED)

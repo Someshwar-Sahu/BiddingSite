@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 import { AuctionRepository } from './auction-repository.js';
 import { createPublicRouter } from './routes/public.routes.js';
 import { createAdminCompaniesRouter } from './routes/admin-companies.routes.js';
+import { createAdminBillingSettingsRouter } from './routes/admin-billing-settings.routes.js';
 import { createAdminAuctionsRouter } from './routes/admin-auctions.routes.js';
 import { createCustomerRequestsRouter } from './routes/customer-requests.routes.js';
 import { createVendorPortalRouter } from './routes/vendor.routes.js';
@@ -47,7 +48,12 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
         !allowedOrigin(req.headers.origin)) return res.status(403).json({error: 'Untrusted browser origin.'});
     next();
   });
-  app.use(express.json({limit: '1mb'}));
+  const json=express.json({limit:'1mb'});
+  app.use((req,res,next)=>{
+    // The authenticated business route owns the larger, bounded logo body.
+    if (req.method==='PUT' && /^\/api\/admin\/billing\/settings\/business\/?$/i.test(req.path)) return next();
+    json(req,res,next);
+  });
 
   // Global Anti-Cache Middleware (Forces fresh auth validation on browser Back/Forward)
   app.use((_req, res, next) => {
@@ -131,6 +137,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   app.use('/api', createPublicRegistrationRouter(db));
   app.use('/api', createNotificationsRouter(db, io));
   app.use('/', createPublicRouter(repo, db));
+  app.use('/api/admin/billing/settings', requireAdminAuth(db), createAdminBillingSettingsRouter(db,io));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createAdminRegistrationRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createEmployeeAccessRouter(db, io));
@@ -145,6 +152,8 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
       return res.status(400).json({error:'Invalid JSON request body.'});
     if (err?.type === 'entity.too.large')
       return res.status(413).json({error:'Request exceeds the allowed size.'});
+    if (err?.type === 'encoding.unsupported')
+      return res.status(415).json({error:'This request does not support compressed body encoding.'});
     console.error('Unhandled request error:', err instanceof Error ? err.message : 'Unknown error');
     return res.status(500).json({error:'Internal server error.'});
   });

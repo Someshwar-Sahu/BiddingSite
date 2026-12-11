@@ -1,0 +1,84 @@
+import {useState} from 'react';
+import {CompanyPicker,panel,secondary,type Company} from './CompanyPeople';
+import {ConfirmModal} from '../../components/ConfirmModal';
+import {FormMessage,settingsUrl,useSettings,type PinStatus,type Version} from './BillingSettingsControls';
+import {ProfileForm,PolicyForm,type Policy,type TextFields} from './BillingProfileForms';
+import {BankForm,BillingContactsForm,SecurityForm} from './BillingProtectedForms';
+import {SettingsHistory} from './BillingAudit';
+import type {ResponsibleEmployee} from './ResponsibilityControls';
+
+type Workspace={
+  business:Version<TextFields>;bank:Version<TextFields>;policy:Version<Policy>;pin:PinStatus;
+};
+type CompanySettings={
+  profile:Version<TextFields>;policy:Version<Policy>;contacts:Version<{employeeIds:string[]}>;
+  candidates:ResponsibleEmployee[];effectiveContacts:ResponsibleEmployee[];defaults:Policy;companyDetails:TextFields;
+};
+const sections=['Business Profile','Bank Details','Billing Policies','Security','Customer Billing Profiles','Audit History'] as const;
+type Section=typeof sections[number];
+
+function CompanyWorkspace({active,onSecurity,defaults}:{active:boolean;onSecurity:()=>void;defaults?:Policy}) {
+  const [selected,setSelected]=useState('');
+  const [profileDirty,setProfileDirty]=useState(false);
+  const [pendingCompany,setPendingCompany]=useState<string|null>(null);
+  const [hasOpened,setHasOpened]=useState(false);
+  const {data:companies,error,loading,reload}=useSettings<Company[]>(active||hasOpened?'/api/admin/companies':'');
+  const company=companies?.find(item=>item.id===selected);
+  const endpoint=company?settingsUrl+'/companies/'+encodeURIComponent(company.id):'';
+  const companyData=useSettings<CompanySettings>(endpoint);
+  if (!active && !hasOpened && !companies) return null;
+  function switchCompany(id:string) {setSelected(id);setProfileDirty(false);setHasOpened(true);setPendingCompany(null);}
+  return <div className="space-y-4">
+    <section className={panel}>
+      <h2 className="mb-3 text-lg font-bold">Customer Billing Profiles</h2>
+      {loading && <p role="status">Loading companies…</p>}
+      {error && <><FormMessage error={error}/><button type="button" className={secondary} onClick={reload}>Retry</button></>}
+      {companies && <CompanyPicker label="Billing company" directory={{companies,suggestions:[]}} value={selected}
+        onChange={id=>{if(id!==selected) {if(profileDirty)setPendingCompany(id);else switchCompany(id);}}}/>}
+      {companies && !selected && <p className="mt-3 text-sm text-slate-600">Select a company to view and update its billing settings.</p>}
+    </section>
+    {companyData.loading && <p role="status">Loading company billing settings…</p>}
+    {companyData.error && <><FormMessage error={companyData.error}/><button type="button" className={secondary} onClick={companyData.reload}>Retry</button></>}
+    {company && companyData.data && <div key={company.id} className="space-y-4">
+      <ProfileForm initial={companyData.data.profile} endpoint={endpoint+'/profile'} companyDetails={companyData.data.companyDetails}
+        onDirty={setProfileDirty}/>
+      <PolicyForm initial={companyData.data.policy} endpoint={endpoint+'/policy'} defaults={defaults??companyData.data.defaults}/>
+      <BillingContactsForm companyName={company.name+' ('+company.id+')'} endpoint={endpoint}
+        initial={companyData.data.contacts} candidates={companyData.data.candidates} onSecurity={onSecurity}/>
+    </div>}
+    <ConfirmModal isOpen={pendingCompany!==null} title="Switch billing company?" message="The current billing profile has unsaved changes. Switching companies discards those edits."
+      confirmText="Discard and switch" onConfirm={()=>{if(pendingCompany!==null)switchCompany(pendingCompany);}} onCancel={()=>setPendingCompany(null)}/>
+  </div>;
+}
+
+function LoadedSettings({data}:{data:Workspace}) {
+  const [section,setSection]=useState<Section>('Business Profile');
+  const [status,setStatus]=useState(data.pin);
+  const [defaults,setDefaults]=useState<Policy>();
+  const security=()=>setSection('Security');
+  return <>
+    <nav aria-label="Billing settings sections" className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2">
+      {sections.map(label=><button key={label} type="button" aria-pressed={section===label} onClick={()=>setSection(label)}
+        className={`rounded-lg px-3 py-2 text-sm font-semibold ${section===label?'bg-blue-700 text-white':'text-slate-700 hover:bg-slate-100'}`}>
+        {label}
+      </button>)}
+    </nav>
+    <div hidden={section!=='Business Profile'}><ProfileForm business initial={data.business} endpoint={settingsUrl+'/business'}/></div>
+    <div hidden={section!=='Bank Details'}><BankForm initial={data.bank} onSecurity={security}/></div>
+    <div hidden={section!=='Billing Policies'}><PolicyForm initial={data.policy} endpoint={settingsUrl+'/policy'} onSaved={setDefaults}/></div>
+    <div hidden={section!=='Security'}><SecurityForm status={status} setStatus={setStatus}/></div>
+    <div hidden={section!=='Customer Billing Profiles'}><CompanyWorkspace active={section==='Customer Billing Profiles'} defaults={defaults} onSecurity={security}/></div>
+    {section==='Audit History' && <div className={panel}><h2 className="text-lg font-bold">Audit History</h2><SettingsHistory/></div>}
+  </>;
+}
+
+export function BillingSettings() {
+  const {data,loading,error,reload}=useSettings<Workspace>(settingsUrl);
+  return <div className="mx-auto max-w-5xl space-y-4 text-slate-900">
+    <header><h1 className="text-2xl font-bold tracking-tight">Billing Settings</h1>
+      <p className="mt-1 text-sm text-slate-600">Manage the issuer, receiving account, billing policies and verified company contacts.</p></header>
+    {loading && <p role="status" className={panel}>Loading billing settings…</p>}
+    {error && <div className={panel}><FormMessage error={error}/><button type="button" className={secondary+' mt-2'} onClick={reload}>Retry</button></div>}
+    {data && <LoadedSettings data={data}/>}
+  </div>;
+}

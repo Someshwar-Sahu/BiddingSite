@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import React from 'react';
 
 export const LandingPage: React.FC = () => {
@@ -7,9 +8,7 @@ export const LandingPage: React.FC = () => {
       <header className="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-black text-sm tracking-wider shadow-lg shadow-blue-600/30">
-              NTA
-            </div>
+            <BrandMark/>
             <div>
               <span className="text-base font-black tracking-tight text-white block">NexTrade Auctions</span>
               <span className="text-[10px] text-blue-400 font-mono tracking-wider block -mt-0.5">

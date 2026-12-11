@@ -9,6 +9,7 @@ import { sendCustomerActivationEmail } from './email-service.js';
 import { openCompanyWork as companyWork,responsibilityCandidates,responsibilityWorkToken,transferResponsibility,
   type ProcurementWork, type WorkKind } from './responsibility.js';
 import { persistNotification,publishNotification } from './notifications.js';
+import { revokeBillingContactForDeparture } from './billing/billing-contacts.js';
 
 type WorkTransfer={employeeId:string;workToken:string};
 const deactivationStates=['active','pending_activation','pending_registration'];
@@ -78,6 +79,7 @@ export function revokeEmployeeAccess(db: Database.Database, io: Server|undefined
     db.prepare('DELETE FROM customer_registration_sessions WHERE request_id IN (SELECT request_id FROM customer_registration_credentials WHERE user_id=?)').run(employeeId);
     db.prepare(`UPDATE platform_users SET status='deactivated',activation_token=NULL,activation_token_expires_at=NULL
       WHERE id=?`).run(employeeId);
+    revokeBillingContactForDeparture(db,companyId,employeeId,actor);
     if (employee.email.toLowerCase()===employee.company_email?.toLowerCase()) {
       db.prepare('UPDATE organizations SET setup_token=NULL,setup_token_expires_at=NULL WHERE id=?').run(companyId);
     }

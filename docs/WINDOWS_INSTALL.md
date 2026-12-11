@@ -12,6 +12,8 @@ node scripts/ensure-client-build.mjs --force
 
 The lockfile includes platform-specific optional packages. The pinned npm version applies the project's dependency lifecycle policy and the SQLite binding uses its published prebuild. An older npm attempted a source build on the test host and required Visual C++ tooling.
 
+Phase 3 added the pinned Sharp image processor. Its owner-run QA check loaded the SQLite and Sharp Windows x64 prebuilds, queried an in-memory SQLite database and encoded and decoded a PNG. A command-scoped installation retry with lifecycle scripts disabled succeeded in the existing QA environment after the SQLite source-build attempt. Phase 10 must verify the committed lockfile on a separate clean Windows x64 installation and on the intended production OS and runtime. Verify both native modules and start the extracted production build with its own dependencies. Record the working installation and recovery commands. Preserve the npm lifecycle policy in normal installations.
+
 Run QA with the pinned Playwright Chromium installed and OpenSSL, pdfinfo and pdftotext on PATH. A separate browser cache can be selected with PLAYWRIGHT_BROWSERS_PATH. The tests generate local SMTP certificates and use disposable SQLite databases.
 
 ```powershell

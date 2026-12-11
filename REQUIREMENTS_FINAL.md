@@ -78,3 +78,17 @@ New direct Admin auctions start with no company, employee or supplier selections
 The server assigns the human-readable reference on successful direct creation or tender conversion. Existing references remain immutable and usable. No preview, regeneration or draft cancellation reserves a reference. Concurrent creation across companies with the same code must allocate distinct references. Preserve Phase 1 billing, quotation and business-profile decisions.
 
 The Phase 2 requirements were accepted on `phase2-responsibility-BRaJ8C`, including the shared selectors, explicit company selection, dependent selection reset, immutable references and corrected employee activity pagination. Owner-run evidence and the 10 manual acceptance results are recorded in [ACCEPTANCE_MATRIX.md](ACCEPTANCE_MATRIX.md).
+
+### Phase 5 quotation design commitment
+The complete eight-section A4 layout and its automated and owner acceptance requirements in [QUOTATION_DESIGN_SPEC.md](QUOTATION_DESIGN_SPEC.md) are Phase 5 deliverables. Phase 9 refines presentation after the usable Phase 5 delivery.
+
+### Phase 3 logo, profile and audit follow-up
+Accept PNG, JPEG and WebP up to 5 MB and 4096 × 4096. Decode with resource limits, strip source metadata and preserve aspect ratio and applicable transparency in an optimized PDF-compatible PNG. The currently selected logo is public through a minimal version-aware endpoint. Historical assets stay private and immutable for the Phase 5 quotation snapshots in [QUOTATION_DESIGN_SPEC.md](QUOTATION_DESIGN_SPEC.md).
+
+New customer billing forms suggest reliable organization details. Saved independent billing profiles take precedence. Explicit copying requires confirmation before overwriting entered fields, and the save step alone commits a change. Missing information remains missing. Quote issuance must validate actual document prerequisites when implemented.
+
+Use shared search and selection controls and show compact, server-paginated audit events with authorized, masked field comparisons. Reuse reliably available information as reviewable defaults. Keep saved independent data and growing histories scoped, searchable and bounded.
+
+Phase 3 was owner-accepted on `phase3-corrections-VHolac` with all 14 final automated checks and all 18 manual checks passing. [Acceptance matrix](ACCEPTANCE_MATRIX.md)
+
+**R19, R20 and R22.** Phase 10 requires reproducible installation from the committed lockfile on clean Windows x64 and the intended production runtime and operating system. The extracted release must load and exercise both SQLite and Sharp and start using its own dependencies. Preserve evidence and tested installation and recovery instructions. Existing QA environments and junctions do not satisfy the clean release gate.

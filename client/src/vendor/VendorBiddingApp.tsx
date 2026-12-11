@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import { ProcurementNumberInput } from '../components/ProcurementNumberInput';
 import { procurementNumber, type NumericDraft } from '../types/procurement-numbers';
 import { AuctionCountdown } from '../components/AuctionCountdown';
@@ -513,9 +514,7 @@ export const VendorBiddingApp: React.FC = () => {
       <header className="bg-[#121526] border-b border-slate-800 sticky top-0 z-40 shadow-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="bg-gradient-to-tr from-blue-600 to-indigo-600 w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white shadow-md shadow-blue-500/20 text-base">
-              🏭
-            </div>
+            <BrandMark fallback="🏭"/>
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-sm tracking-tight text-white">NexTrade</span>

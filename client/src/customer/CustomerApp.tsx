@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import React, { useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
 import { CustomerDashboard } from './pages/CustomerDashboard';
@@ -45,7 +46,7 @@ const CustomerLayout: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link to="/customer/dashboard" className="flex items-center gap-2">
-              <span className="bg-blue-600 text-white font-black text-xs px-2.5 py-1 rounded tracking-wider">NTA</span>
+              <BrandMark/>
               <div>
                 <span className="text-sm font-bold text-white tracking-tight block">NexTrade Auctions</span>
                 <span className="text-[10px] text-slate-400 block -mt-1 font-mono">Corporate Buyer Command Center</span>

@@ -20,7 +20,9 @@ export interface NotificationPayload {
     | 'amendment_request'
     | 'amendment_decision'
     | 'auction_live'
-    | 'auction_concluded';
+    | 'auction_concluded'
+    | 'billing_contact_changed'
+    | 'billing_policy_changed';
   reference_id?: string | null;
   target_url?: string | null;
 }
@@ -38,11 +40,12 @@ export function persistNotification(db:Database.Database,payload:NotificationPay
   const now = new Date().toISOString();
   const record = {id,recipient_role:payload.recipient_role,recipient_org_id:company,title:payload.title,message:payload.message,
     type:payload.type,reference_id:payload.reference_id??null,target_url:payload.target_url??null,is_read:0,created_at:now};
+  const billingType=record.type==='billing_contact_changed' || record.type==='billing_policy_changed' ? record.type : null;
   const inserted = db.prepare(`INSERT INTO notifications (id,recipient_role,recipient_org_id,title,message,type,
-      reference_id,target_url,is_read,created_at,targeted,dedupe_key)
-    VALUES (?,?,?,?,?,?,?,?,0,?,?,?) ON CONFLICT(dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`)
-    .run(id,record.recipient_role,company,record.title,record.message,record.type,record.reference_id,record.target_url,
-      now,Number(targeted),payload.dedupeKey??null);
+      reference_id,target_url,is_read,created_at,targeted,dedupe_key,billing_type)
+    VALUES (?,?,?,?,?,?,?,?,0,?,?,?,?) ON CONFLICT(dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`)
+    .run(id,record.recipient_role,company,record.title,record.message,billingType?'amendment_decision':record.type,record.reference_id,record.target_url,
+      now,Number(targeted),payload.dedupeKey??null,billingType);
   if (!inserted.changes) return null;
 
   const recipients:string[] = [];
@@ -158,7 +161,7 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
       const visible=`FROM notifications n LEFT JOIN notification_user_states s ON s.notification_id=n.id AND s.user_id=?
         WHERE ${filter} AND COALESCE(s.is_dismissed,0)=0`;
       const params=[caller.userId,...args];
-      const notifications=db.prepare(`SELECT n.id,n.recipient_role,n.recipient_org_id,n.title,n.message,n.type,
+      const notifications=db.prepare(`SELECT n.id,n.recipient_role,n.recipient_org_id,n.title,n.message,COALESCE(n.billing_type,n.type) AS type,
         n.reference_id,n.target_url,n.created_at,COALESCE(s.is_read,0) AS is_read ${visible}
         ORDER BY n.created_at DESC,n.rowid DESC LIMIT 40`).all(...params);
       const unreadCount=db.prepare(`SELECT COUNT(*) ${visible} AND COALESCE(s.is_read,0)=0`).pluck().get(...params);

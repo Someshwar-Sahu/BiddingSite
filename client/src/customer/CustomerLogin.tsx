@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import React, { useState } from 'react';
 
 export const CustomerLogin: React.FC = () => {
@@ -34,9 +35,7 @@ export const CustomerLogin: React.FC = () => {
       <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-xl p-8 space-y-6">
         {/* BRAND LOGO & TITLE */}
         <div className="text-center space-y-2">
-          <a href="/" className="inline-flex items-center gap-2 bg-[#1e2238] text-white font-black px-3.5 py-1.5 rounded-lg text-sm tracking-wider shadow">
-            <span className="text-blue-400">NTA</span>
-          </a>
+          <a href="/" aria-label="NexTrade Auctions home"><BrandMark/></a>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">Corporate Buyer Workspace</h1>
           <p className="text-xs text-slate-500">
             Sign in to your enterprise procurement account to configure tenders, manage delivery plants, and review live outcomes.

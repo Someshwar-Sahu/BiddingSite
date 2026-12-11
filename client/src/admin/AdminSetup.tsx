@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import React, { useEffect, useState } from 'react';
 
 export const AdminSetup: React.FC = () => {
@@ -70,9 +71,7 @@ export const AdminSetup: React.FC = () => {
     <div className="bg-slate-900 min-h-screen text-slate-100 flex items-center justify-center p-4">
       <div className="max-w-md w-full bg-slate-800/90 rounded-2xl border border-slate-700 shadow-2xl p-8 space-y-6 backdrop-blur-md">
         <div className="text-center space-y-2">
-          <a href="/" className="inline-flex items-center gap-2 bg-blue-600 text-white font-black px-3.5 py-1.5 rounded-lg text-sm tracking-wider shadow">
-            <span>NTA</span>
-          </a>
+          <a href="/" aria-label="NexTrade Auctions home"><BrandMark/></a>
           <h1 className="text-2xl font-black text-white tracking-tight">
             First-Run <span className="text-blue-400 font-medium">Admin Setup</span>
           </h1>

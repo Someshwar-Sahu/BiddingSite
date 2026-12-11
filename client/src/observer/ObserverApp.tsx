@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import { AuctionCountdown } from '../components/AuctionCountdown';
 import { tenderTimeLabel } from '../types/tender-schedule';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
@@ -342,9 +343,7 @@ export const ObserverApp: React.FC = () => {
       <header className="bg-[#1e2238] text-white shadow-md sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="bg-blue-600 text-white font-black px-2.5 py-1 rounded text-xs tracking-wider shadow-xs">
-              NTA
-            </div>
+            <BrandMark/>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm sm:text-base font-bold text-white tracking-tight">

@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/BrandMark';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuctionsManager } from './pages/AuctionsManager';
@@ -6,6 +7,7 @@ import { RegistrationManager } from './pages/RegistrationManager';
 import { CompanyEmployees } from './pages/CompanyEmployees';
 import { VendorsManager } from './pages/VendorsManager';
 import { AuctionBuilder } from './pages/AuctionBuilder';
+import { BillingSettings } from './pages/BillingSettings';
 import { NotificationBell } from '../components/NotificationBell';
 import { AdminLogin } from './AdminLogin';
 import { AdminSetup } from './AdminSetup';
@@ -32,7 +34,7 @@ const AdminLayout: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-y-2">
           <div className="flex items-center gap-3">
             <Link to="/admin/auctions" className="flex items-center gap-2.5 hover:opacity-90">
-              <span className="bg-blue-600 text-white font-black text-xs px-2.5 py-1 rounded tracking-wider shadow-xs">NTA</span>
+              <BrandMark/>
               <div>
                 <span className="text-sm font-bold text-white tracking-tight block">NexTrade Auctions</span>
                 <span className="text-[10px] text-blue-400 block -mt-0.5 font-mono font-medium">Enterprise Operations Desk</span>
@@ -88,6 +90,10 @@ const AdminLayout: React.FC = () => {
             >
               <span>👥</span> Vendor KYC
             </Link>
+            <Link to="/admin/billing/settings" aria-current={isNavActive('/admin/billing/settings')?'page':undefined}
+              className={`rounded-lg px-3.5 py-1.5 font-bold ${isNavActive('/admin/billing/settings')?'bg-blue-600 text-white shadow-sm':'text-slate-300 hover:bg-slate-700/60 hover:text-white'}`}>
+              Billing Settings
+            </Link>
           </nav>
 
           <div className="flex items-center gap-3 text-xs">
@@ -112,6 +118,7 @@ const AdminLayout: React.FC = () => {
           <Route path="/admin/clients/:id/employees" element={<CompanyEmployees />} />
           <Route path="/admin/registrations" element={<RegistrationManager />} />
           <Route path="/admin/vendors" element={<VendorsManager />} />
+          <Route path="/admin/billing/settings" element={<BillingSettings />} />
           <Route path="/admin/*" element={<Navigate to="/admin/auctions" replace />} />
         </Routes>
       </main>
