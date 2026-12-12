@@ -170,3 +170,6 @@ Emitted directly to a client when a bid submission is rejected.
 ### Admin auction creation references
 
 `POST /api/admin/auctions` takes the selected organization, an eligible responsible employee and the auction configuration. The server allocates the reference in the creation transaction and returns it in `auctionId`. The former Builder preview endpoint is retired. Use the returned reference for subsequent API calls and invitation URLs. Auction edits keep the original reference and organization.
+### Fee agreement history
+
+Authenticated Admin can read `GET /api/admin/billing/fees/:org`. The buyer route `GET /api/customer/billing` derives the company from the authenticated session. Both accept zero-based `page` and optional `historySearch` (up to 120 characters after trimming). The search applies to that company's authorized offer, activity and agreement history before pagination. The workspace renders 20 records per page and uses a lookahead record to enable pagination. Current agreement and pending-offer status are independent of the history filter. Before initial agreement, detailed history remains visible to authorized billing contacts and Admin. Existing fee notification audiences and socket events are unchanged.

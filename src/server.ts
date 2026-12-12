@@ -25,6 +25,7 @@ import {
 import { registerAuctionSockets, isVendorPresentInAuction } from './sockets/auction-socket.js';
 import { startAuctionTicker } from './sockets/clock-ticker.js';
 import { startNotificationEmails } from './notification-outbox.js';
+import { createFeeRouter, startFeeLifecycle } from './routes/fee-agreements.routes.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -136,6 +137,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   app.use('/api', createAuthRouter(db, io));
   app.use('/api', createPublicRegistrationRouter(db));
   app.use('/api', createNotificationsRouter(db, io));
+  app.use('/api', createFeeRouter(db,io));
   app.use('/', createPublicRouter(repo, db));
   app.use('/api/admin/billing/settings', requireAdminAuth(db), createAdminBillingSettingsRouter(db,io));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));
@@ -165,6 +167,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   const ticker = startAuctionTicker(io, db);
   httpServer.on('close', () => clearInterval(ticker));
   httpServer.on('close', startNotificationEmails(db));
+  httpServer.on('close', startFeeLifecycle(db,io));
 
   return { app, httpServer, io };
 }

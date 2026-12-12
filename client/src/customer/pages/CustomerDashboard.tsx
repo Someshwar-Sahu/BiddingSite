@@ -151,6 +151,12 @@ export const CustomerDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Procurement Dashboard</h1>
+        <Link to="/customer/request-tender" className="inline-flex items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-blue-700">
+          New Tender
+        </Link>
+      </div>
       {/* 1. KPI Spend Overview */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
@@ -182,9 +188,6 @@ export const CustomerDashboard: React.FC = () => {
             <h3 className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
               <span>📋</span> Tender Intake Specifications in Review
             </h3>
-            <Link to="/customer/request-tender" className="text-xs text-blue-700 font-bold hover:underline">
-              + Plan New Tender &rarr;
-            </Link>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
             {tenderRequests

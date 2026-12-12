@@ -128,3 +128,46 @@ The Admin business route authorizes before parsing the larger upload and bounds 
 Suggest confirmed organization fields for a blank billing profile. Guard draft company switching, preserve saved profile precedence and support explicit copying without writing until save. Audit history uses filtered SQL queries, IST calendar boundaries, bounded pages and allowlisted field comparisons derived from existing revisions. The financial authorization infrastructure and schema remain in force. Phase 9 deferrals remain unchanged.
 
 The accepted Phase 3 migration baseline is `phase3-corrections-VHolac`. Start Phase 4 from the committed checkpoint after the owner confirms the commit. Reuse the working pinned dependencies. Phase 10 requires independent clean installations from the committed lockfile on Windows x64 and the intended production runtime and OS. Verify the native SQLite and Sharp binaries by exercising both modules, then start and smoke-test the extracted release independently of local QA junctions. Record the verified installation and recovery steps.
+## Phase 4 implementation boundaries
+
+| State | Available transitions |
+|---|---|
+| Initial agreement required | Admin with effective company contacts proposes a positive fee. An opposite party may accept, reject or counter the pending offer. A customer who accepts or counters explicitly assents to the applicable terms. |
+| Protected | The agreed fee is effective. The revision window opens at 30 elapsed days. |
+| Revision window | Admin may propose a revision and explain any increase. A pending offer is actionable through its full response window. A window with no proposal renews the current agreement and records a new protection cycle. |
+| Awaiting response after the revision window | The active offer remains actionable through its deadline. A counteroffer has its own response deadline. |
+| Resolution required | After a failed revision with no pending offer, Admin may renew the same fee or suspend future cash and credit commitments with a reason. |
+| Suspended | Existing procurement and rights remain available. Explicit renewal of the same fee starts a fresh protection period. Later phases consult the independent cash and credit eligibility state. |
+
+The Additive SQLite migration introduces fee offers, immutable terms, protection cycles and commercial activity keyed by organization. Actual mutual acceptances use the existing immutable fee agreement table. The current offer and history version are checked inside a write transaction. Receipt of a retried operation returns the original result. Staging uses an isolated Phase 3 snapshot for upgrade and restart verification. If an owner-approved manual upgrade must be reverted, stop the local QA process and use its pre-start backup for the prior checkpoint. Keep any newer database as separate evidence.
+
+Admin Billing → Fee Agreements provides a paginated company search and negotiation queue. Buyer Billing stays available before initial agreement. Both portals offer bounded version history and per-operation confirmation. Proposals and response reminders go to effective billing contacts or Admin according to the party required to act. Agreed fees, renewal and commercial status announcements reach company members. Approval requests use the per-user feed, private socket room and queued mail.
+
+The commercial interface correction adds a compact server-derived queue, a direct link to the existing protected company contact form, and an accessible terms reader. The notification bell's existing connection signals relevant commercial refreshes. A visible-tab check every 60 seconds and focus revalidation cover missed events and ordinary employees who do not receive private approval notifications. Reuse `ContextHelp` in the designated later UI scope for ceiling price, reserve price, anti-sniping, hard stop buffer, pay-later, UTR, TDS and Auction Passes. The correction has no AI component.
+
+## Revised checkpoint sequence
+
+| Phase | Deliverable |
+|---|---|
+| 0 | Preliminary corrections |
+| 1 | Billing foundation |
+| 2 | Employee responsibility and notifications |
+| 3 | Billing settings and security |
+| 4 | Company fee negotiation and commercial agreements |
+| 4A | Dedicated vendor functional and security verification |
+| 5 | Quotations and original A4 PDF |
+| 6 | Manual payments and finance links |
+| 7 | Pay-later and financial auction integration |
+| 8 | Cancellation, refunds and Auction Passes |
+| 9A | Admin and customer dashboards |
+| 9B | Vendor portal improvements |
+| 9C | Shared UI and document refinement, including the deferred dedicated Admin Edit Auction interface |
+| 10 | Integrated verification, deployment and release |
+
+Phase 4A begins after the owner confirms the Phase 4 commit. Inventory existing vendor functionality and verify onboarding and KYC, dashboard and specifications, authorized invitations and sessions, bid validation and auction lifecycle, socket and report isolation, notifications, independent browser sessions and bounded concurrent auction operation. Use disposable fixtures for verification. Record observed latency, errors and resource usage where measurable. Hosting-laptop capacity verification remains in Phase 10. Fix confirmed security or essential functional defects within Phase 4A and defer presentation improvements to Phase 9B.
+
+Phase 9B covers vendor navigation, dashboard organization, schedules, live bidding feedback and reconnection, lot details, authorized personal bid history, specifications, notifications, KYC, reports, responsive layouts and contextual help. New features require scope approval. Vendor scoring, analytics and AI are excluded.
+
+Run relevant vendor regressions after changes to auction eligibility, scheduling, launch, bidding, reports or cancellation. Phase 5 covers quote privacy, Phase 6 covers payment and bank privacy, Phase 7 covers financial launch gating and authorized auction state, and Phase 8 covers cancellation and financial privacy. Phase 9B covers its changed vendor interfaces. Phase 10 runs the integrated vendor functional, security and concurrency checks. The quotation design and native SQLite and Sharp installation requirements continue to apply.
+
+Phase 4 is owner-accepted on `phase4-corrections-mKHzGx/retry-Rramqm`. Gate Phase 4A work on confirmation of the Phase 4 commit. In addition to disposable automated fixtures, Phase 4A must deliver owner-run additive persistent fixtures on the existing synthetic manual QA database. Back up before modification, preserve existing data, keep test credentials in the ignored local credentials file and refresh scheduled or live scenarios by adding fresh auctions while retaining historical ones.

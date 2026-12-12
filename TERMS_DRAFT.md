@@ -1,6 +1,6 @@
 # NexTrade platform terms · drafting record
 
-Status: Phase 0 subject map. Draft wording awaits owner decisions and review by qualified Indian legal and accounting advisers before publication.
+Status: Phase 4 working draft. Company fee assent is implemented for isolated verification under `company-fee-draft-v1`. The owner and qualified Indian legal and accounting advisers must review commercial wording and provider details before publication.
 
 The archived application describes NexTrade as a digital auction facilitator. Buyer-side auction reports present indicative savings and require buyer confirmation of award and settlement. Vendor auction screens describe descending bids and show the underlying tender conditions. Platform billing terms must explain the distinct hosting service, the role of corporate buyers and suppliers and the separate procurement contract.
 
@@ -34,3 +34,13 @@ A company remains the owner of its procurement records when NexTrade Operations 
 A company can confirm the active employees whom NexTrade Operations may designate as authorized billing contacts. Separate designation governs future financial actions. A procurement assignment or a descriptive billing contact does not grant billing authority. Removal and account deactivation end designation. Reactivation alone does not restore it.
 
 Use the service-provider identity and bank instruction version that applies to the authorized transaction. Historical documents retain their applicable versions. Confirm the operator’s legal details, tax status and tax wording with qualified Indian advisers before commercial publication.
+
+### Company fee agreement and revision
+
+Verified buyers can sign in and see their company’s commercial onboarding status. Procurement access opens after NexTrade Operations and an authorized billing contact mutually agree on the company fee. An authorized contact may accept, reject or counter an Operations proposal. Operations may accept, reject or revise a customer counteroffer. Confirmation records the company, offer, applicable terms, assenting parties and time. The resulting flat fee is a price per auction service. A separate accepted quotation establishes an individual obligation.
+
+The agreed fee takes effect at mutual acceptance and is protected for 30 elapsed days. A 10-day revision window follows. The existing fee renews for another protected period if no proposal was made during that window. A proposal retains its stated deadline even if the revision window closes first. A customer counteroffer has seven elapsed days for a response. The system applies deadlines using server time and displays them in IST. An expired, rejected or superseded offer cannot be accepted. A proposed increase must include a reason.
+
+After a genuine failed revision outside protection and with no live response opportunity, Operations may explicitly keep the fee and begin another protection period or suspend future eligible cash and credit commitments, with a recorded reason. Fee suspension preserves the agreed price and existing approved rights. The separate quotation, payment and pass workflows will specify how eligibility is enforced. Fee suspension does not deactivate employee accounts, interrupt bidding or prevent access to concluded reports.
+
+The in-app Phase 4 text marks payment, refund and pass workflows as prospective. Publication still requires the approved operator identity and contacts, tax treatment, bank suitability, dispute and jurisdiction terms, privacy and retention language, and refund timing and liability review. A new published terms version must preserve historical assent and must never replace the wording of the recorded draft version.

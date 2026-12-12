@@ -1,6 +1,6 @@
 import { BrandMark } from '../components/BrandMark';
 import React, { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { CustomerDashboard } from './pages/CustomerDashboard';
 import { TenderCreationWizard } from './pages/TenderCreationWizard';
 import { CustomerAuctionDetail } from './pages/CustomerAuctionDetail';
@@ -10,21 +10,26 @@ import { CustomerLogin } from './CustomerLogin';
 import { CustomerRegistration, CustomerRegistrationStatus } from './CustomerRegistration';
 import { CustomerSetupPassword } from './pages/CustomerSetupPassword';
 import { customerSessionInvalidated } from '../hooks/useNotifications';
+import { FeeWorkspace } from '../components/FeeWorkspace';
 
-const CustomerLayout: React.FC = () => {
+const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed,onAgreed}) => {
   const [org, setOrg] = useState<Organization | null>(null);
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const navigate = useNavigate();
+  const {pathname} = useLocation();
+  const portalLink = 'inline-flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300';
+  const navClass = (active:boolean)=>portalLink+(active?' bg-blue-700 text-white':' text-slate-200 hover:bg-slate-800 hover:text-white');
 
   useEffect(() => {
+    if (!agreed) return;
     fetch('/api/customer/profile')
       .then((res) => (res.ok ? res.json() : null))
       .then((d) => {
         if (d?.organization) setOrg(d.organization);
       })
       .catch(() => {});
-  }, []);
+  }, [agreed]);
 
   const handleLogout = async () => {
     setLogoutPending(true);
@@ -41,38 +46,35 @@ const CustomerLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
-      {/* TOP ENTERPRISE BANNER */}
       <header className="bg-[#1e2238] border-b border-slate-800 text-white sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 px-3 py-2 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-x-5">
           <div className="flex items-center gap-3">
-            <Link to="/customer/dashboard" className="flex items-center gap-2">
+            <Link to={agreed?'/customer/dashboard':'/customer/billing'} className="flex items-center gap-2">
               <BrandMark/>
               <div>
                 <span className="text-sm font-bold text-white tracking-tight block">NexTrade Auctions</span>
-                <span className="text-[10px] text-slate-400 block -mt-1 font-mono">Corporate Buyer Command Center</span>
+                <span className="text-xs text-slate-400 block">Buyer portal</span>
               </div>
             </Link>
             {org && (
-              <div className="hidden md:flex items-center gap-1.5 pl-4 border-l border-slate-700 text-xs text-slate-300">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span className="font-semibold">{org.name}</span>
+              <div className="hidden min-w-0 border-l border-slate-700 pl-3 text-xs text-slate-300 xl:block">
+                <span title={org.name} className="block truncate font-semibold">{org.name}</span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <nav aria-label="Buyer navigation" className="col-span-2 row-start-2 flex flex-wrap items-center gap-1 border-t border-slate-700 pt-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-0 lg:pt-0">
+            {agreed && <Link to="/customer/dashboard" aria-current={pathname==='/customer/dashboard'?'page':pathname.startsWith('/customer/auctions/')||pathname==='/customer/request-tender'?'location':undefined}
+              className={navClass(pathname!=='/customer/billing')}>Procurement Dashboard</Link>}
+            <NavLink to="/customer/billing" className={({isActive})=>navClass(isActive)}>Billing</NavLink>
+          </nav>
+          <div className="col-start-2 row-start-1 flex items-center gap-1 lg:col-start-3" role="group" aria-label="Notifications and account">
             <NotificationBell realm="customer" onNavigate={(url) => navigate(url)} />
-            <Link
-              to="/customer/request-tender"
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1"
-            >
-              <span>➕</span> New Tender Intake
-            </Link>
             <button
               type="button"
               onClick={handleLogout}
               disabled={logoutPending}
-              className="bg-slate-800 hover:bg-red-900/60 text-slate-300 hover:text-red-200 border border-slate-700 font-bold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="min-h-10 whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300"
             >
               {logoutPending ? 'Signing out…' : 'Sign Out'}
             </button>
@@ -84,10 +86,11 @@ const CustomerLayout: React.FC = () => {
       {/* MAIN BODY */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
         <Routes>
-          <Route path="/customer/dashboard" element={<CustomerDashboard />} />
-          <Route path="/customer/request-tender" element={<TenderCreationWizard />} />
-          <Route path="/customer/auctions/:id" element={<CustomerAuctionDetail />} />
-          <Route path="/customer/*" element={<Navigate to="/customer/dashboard" replace />} />
+          <Route path="/customer/billing" element={<FeeWorkspace onAgreed={onAgreed}/>} />
+          {agreed && <Route path="/customer/dashboard" element={<CustomerDashboard />} />}
+          {agreed && <Route path="/customer/request-tender" element={<TenderCreationWizard />} />}
+          {agreed && <Route path="/customer/auctions/:id" element={<CustomerAuctionDetail />} />}
+          <Route path="/customer/*" element={<Navigate to={agreed?'/customer/dashboard':'/customer/billing'} replace />} />
         </Routes>
       </main>
     </div>
@@ -98,6 +101,7 @@ const CustomerSessionGate: React.FC = () => {
   const identity = useRef<string | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [agreed,setAgreed] = useState(false);
 
   useEffect(() => {
     let request: AbortController | undefined;
@@ -114,7 +118,7 @@ const CustomerSessionGate: React.FC = () => {
           return;
         }
         if (!res.ok) throw new Error('Session verification failed');
-        const { user } = await res.json();
+        const { user,companyFeeAgreed } = await res.json();
         if (current.signal.aborted) return;
         const next = JSON.stringify([user.userId, user.organizationId]);
         if (identity.current && identity.current !== next) {
@@ -123,6 +127,7 @@ const CustomerSessionGate: React.FC = () => {
           return;
         }
         identity.current = next;
+        setAgreed(companyFeeAgreed===true);
         setFailed(false);
         setReady(true);
       } catch {
@@ -150,7 +155,7 @@ const CustomerSessionGate: React.FC = () => {
   if (!ready) return failed
     ? <p role="alert">Unable to verify your session. <button type="button" onClick={() => window.location.reload()}>Try again</button></p>
     : <p role="status">Checking your buyer session…</p>;
-  return <CustomerLayout />;
+  return <CustomerLayout agreed={agreed} onAgreed={()=>setAgreed(true)} />;
 };
 
 export const CustomerApp: React.FC = () => {

@@ -1,8 +1,10 @@
-import {useEffect,useState,type ChangeEvent,type ComponentProps,type FormEvent} from 'react';
+import {useEffect,useId,useState,type ChangeEvent,type ComponentProps,type FormEvent} from 'react';
 import {ProcurementNumberInput} from '../../components/ProcurementNumberInput';
 import {ImageUpload} from '../../components/ImageUpload';
 import {refreshBranding} from '../../components/BrandMark';
 import {ConfirmModal} from '../../components/ConfirmModal';
+import {ContextHelp} from '../../components/ContextHelp';
+import {BillingAmountInput} from '../../components/BillingAmountInput';
 import {billingField,FormMessage,SaveActions,saveSettings,settingsUrl,type Version} from './BillingSettingsControls';
 import {errorMessage,panel,secondary} from './CompanyPeople';
 
@@ -130,8 +132,10 @@ export type Policy={
   proposedFeePaise?:number|null;quotationValidityDays?:number;reminderDays?:number[];
 };
 const numericPolicyFields=[
-  {id:'unpaidAuctionLimit',label:'Unpaid auction limit'}, {id:'payLaterDays',label:'Pay-later deadline (days)'},
-  {id:'cancellationCutoffMinutes',label:'Cancellation cutoff (minutes)'},{id:'verificationGraceMinutes',label:'Verification grace (minutes)'},
+  {id:'unpaidAuctionLimit',label:'Unpaid auction limit',help:'Company-wide maximum of authorized pay-later auctions with an outstanding balance. An authorization reserves a slot, including before bidding starts.'},
+  {id:'payLaterDays',label:'Pay-later deadline (days)',help:'Days from quotation acceptance to the payment due date for an authorized pay-later auction.'},
+  {id:'cancellationCutoffMinutes',label:'Cancellation cutoff (minutes)',help:'Minimum time before the approved auction start for a buyer to cancel through self-service under the applicable policy.'},
+  {id:'verificationGraceMinutes',label:'Pending Payment Verification Grace (minutes)',help:'Default 24 hours (1,440 minutes). A qualifying first payment reference submitted by the original due date may receive this verification window after that deadline. Repeat claims cannot extend it. Bank credit still needs manual verification. Grace provides no credit or auction unlock. Payment and pay-later enforcement will follow in later phases.'},
 ] as const;
 
 function feeText(value:number|null|undefined) {
@@ -154,6 +158,7 @@ function policyDraft(policy:Policy|null):TextFields {
 }
 
 export function PolicyForm({initial,endpoint,defaults,onSaved}:{initial:Version<Policy>;endpoint:string;defaults?:Policy;onSaved?:(policy:Policy)=>void}) {
+  const fieldId=useId();
   const company=Boolean(defaults);
   const [current,setCurrent]=useState(initial);
   const [draft,setDraft]=useState(()=>policyDraft(initial.values));
@@ -185,20 +190,21 @@ export function PolicyForm({initial,endpoint,defaults,onSaved}:{initial:Version<
       <fieldset disabled={busy} className="grid min-w-0 gap-4 md:grid-cols-2">
         {!company && <>
           <label className="block font-semibold">Default service fee (₹)
-            <input className={billingField} inputMode="decimal" maxLength={17} value={draft.fee} onChange={event=>change('fee',event.target.value)} placeholder="Unset"/>
+            <BillingAmountInput className={billingField} value={draft.fee} onValueChange={value=>change('fee',value)} placeholder="Unset"/>
           </label>
           <label className="block font-semibold">Quotation validity (days) *
             <ProcurementNumberInput className={billingField} required min={1} step={1} value={draft.quotationValidityDays}
               onValueChange={value=>change('quotationValidityDays',value)}/>
           </label>
         </>}
-        {numericPolicyFields.map(item=><label className="block font-semibold" key={item.id}>{item.label}
-          {!company && item.id!=='payLaterDays' && ' *'}
-          <ProcurementNumberInput className={billingField} min={0} step={1} value={draft[item.id]}
+        {numericPolicyFields.map(item=><div className="block font-semibold" key={item.id}>
+          <div className="flex items-center"><label htmlFor={fieldId+item.id}>{item.label}{!company && item.id!=='payLaterDays' && ' *'}</label>
+            <ContextHelp term={item.label}>{item.help}</ContextHelp></div>
+          <ProcurementNumberInput id={fieldId+item.id} className={billingField} min={0} step={1} value={draft[item.id]}
             required={!company && item.id!=='payLaterDays'} onValueChange={value=>change(item.id,value)}
             placeholder={defaults?('Inherit '+(defaults[item.id]??'unset')):'Unset'}/>
           {defaults && <span className="mt-1 block text-xs font-normal text-slate-600">Inherited value: {defaults[item.id]??'Unset'}</span>}
-        </label>)}
+        </div>)}
         {!company && <label className="block font-semibold">Reminder offsets (days before due)
           <input className={billingField} value={draft.reminderDays} onChange={event=>change('reminderDays',event.target.value)} placeholder="3, 1"/>
           <span className="mt-1 block text-xs font-normal text-slate-600">Separate day counts with commas. Overdue notices remain part of the policy.</span>

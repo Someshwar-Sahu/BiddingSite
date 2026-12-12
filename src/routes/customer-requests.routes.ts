@@ -11,6 +11,7 @@ import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-inv
 import { processAuctionVendors, SupplierSuspendedError } from './admin-auctions.routes.js';
 import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
 import { requireCustomerAuth, requireAdminAuth,validateSession } from '../auth.js';
+import { requireCompanyFee } from './fee-agreements.routes.js';
 import { revokeEmployeeAccess } from '../employee-access.js';
 import { ProvisioningError } from '../customer-provisioning.js';
 import { parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
@@ -74,7 +75,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
     return orgId;
   };
 
-  router.use('/customer', custAuth);
+  router.use('/customer', custAuth, requireCompanyFee(db));
   router.use('/admin', adminAuth);
 
   const currentBuyer=(req:any)=>validateSession(db,req.customerUser?.sessionId,'customer');

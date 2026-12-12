@@ -1,4 +1,5 @@
 import { customerNotificationRoom } from '../notifications.js';
+import { hasCompanyFee } from '../billing/company-fee-access.js';
 import { refreshActiveInvitations } from '../auction-invitations.js';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import Database from 'better-sqlite3';
@@ -86,10 +87,13 @@ export function registerAuctionSockets(
         } else if (realm === 'customer') {
           const custSession = validateSession(db, cookies['nta_customer_session'], 'customer');
           if (custSession && custSession.organizationId) {
-            joinNotificationRoom(`org:${custSession.organizationId}`);
             joinNotificationRoom(customerNotificationRoom(custSession.organizationId,custSession.userId));
-            joinNotificationRoom('role:customer');
-            socket.data.notificationAuth = {realm:'customer', sessionId:custSession.sessionId, organizationId:custSession.organizationId};
+            const procurement = hasCompanyFee(db,custSession.organizationId);
+            if (procurement) {
+              joinNotificationRoom(`org:${custSession.organizationId}`);
+              joinNotificationRoom('role:customer');
+            }
+            socket.data.notificationAuth = {realm:'customer', sessionId:custSession.sessionId, organizationId:custSession.organizationId,procurement};
           }
         } else if (realm === 'vendor') {
           const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
@@ -175,6 +179,8 @@ export function registerAuctionSockets(
         if (notif && !validateSession(db, notif.sessionId, notif.realm)) {
           leaveNotificationRooms();
           if (notif.realm === 'customer') socket.emit('customer_session_invalidated');
+        } else if (notif?.realm==='customer' && notif.procurement!==hasCompanyFee(db,notif.organizationId)) {
+          applyNotificationAuth('customer');
         }
         const room = socket.data?.roomAuth;
         if (!room || !socket.data?.auctionId) return;
@@ -182,7 +188,7 @@ export function registerAuctionSockets(
         if (room.realm === 'admin' || room.realm === 'customer') {
           const session = validateSession(db, room.sessionId, room.realm);
           allowed = !!session && (room.realm === 'admin' ||
-            (session.organizationId === room.organizationId && !!db.prepare(
+            (session.organizationId === room.organizationId && hasCompanyFee(db,session.organizationId) && !!db.prepare(
               'SELECT id FROM auctions WHERE id = ? AND customer_org_id = ?'
             ).get(socket.data.auctionId, room.organizationId)));
         } else if (room.realm === 'vendor') {
@@ -229,8 +235,10 @@ export function registerAuctionSockets(
         const buyerSession = validateSession(db, cookies['nta_customer_session'], 'customer');
         const adminSessionForRoom = validateSession(db, cookies['nta_admin_session'], 'admin');
         const roomAuction = db.prepare('SELECT customer_org_id FROM auctions WHERE id = ?').get(data.auctionId) as any;
+        const buyerRestricted = Boolean(!adminSessionForRoom && buyerSession?.organizationId &&
+          buyerSession.organizationId===roomAuction?.customer_org_id && !hasCompanyFee(db,buyerSession.organizationId));
         if (data.token && roomAuction &&
-            (adminSessionForRoom || (buyerSession && buyerSession.organizationId === roomAuction.customer_org_id))) {
+            (adminSessionForRoom || (buyerSession && !buyerRestricted && buyerSession.organizationId === roomAuction.customer_org_id))) {
           data.token = undefined;
         }
         if (data.token) {
@@ -254,9 +262,9 @@ export function registerAuctionSockets(
           const adminSession = validateSession(db, cookies['nta_admin_session'], 'admin');
           const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
 
-          if (!adminSession && custSession && custSession.organizationId) {
+          if (!adminSession && !buyerRestricted && custSession && custSession.organizationId) {
             const auc = db.prepare('SELECT a.*, o.name as org_name FROM auctions a JOIN organizations o ON a.customer_org_id = o.id WHERE a.id = ?').get(data.auctionId) as any;
-            if (auc && auc.customer_org_id === custSession.organizationId) {
+            if (auc && auc.customer_org_id === custSession.organizationId && hasCompanyFee(db,custSession.organizationId)) {
               // Rejoining the same auction on one socket must not retain a
               // former vendor/observer room or a former primary bidding seat.
               if (socket.data?.auctionId === data.auctionId) leaveAuctionParticipation(false);
@@ -305,6 +313,9 @@ export function registerAuctionSockets(
           }
 
           if (!data.token) {
+            if (buyerRestricted) return socket.emit('error_message',{
+              code:'COMPANY_FEE_REQUIRED',message:'Complete your company fee agreement in Billing before opening this room.',
+            });
             return socket.emit('error_message', {
               code: 'INVALID_TOKEN',
               message: 'Authentication token or active buyer session required to view this auction room.',
@@ -332,6 +343,9 @@ export function registerAuctionSockets(
         const authorization = socket.handshake.headers.authorization;
         if (invite.role === 'customer_observer' && (cookies['nta_customer_session'] || cookies[registrationCookie] ||
             (authorization?.startsWith('Bearer ') && validateSession(db, authorization.slice(7), 'customer')))) {
+          if (buyerRestricted) return socket.emit('error_message',{
+            code:'COMPANY_FEE_REQUIRED',message:'Complete your company fee agreement in Billing before opening this room.',
+          });
           return socket.emit('error_message', {
             code: 'ACCESS_DENIED',
             message: 'This auction is outside your signed-in company. Open an authorized external link in a signed-out context.',

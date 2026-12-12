@@ -142,6 +142,7 @@ export interface NotificationItem {
   title: string;
   message: string;
   type: string;
+  reference_id?: string | null;
   target_url?: string;
   is_read: number;
   created_at: string;

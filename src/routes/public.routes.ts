@@ -1,4 +1,6 @@
 import { settingVersion } from '../billing/settings-history.js';
+import { hasCompanyFee } from '../billing/company-fee-access.js';
+import { requireCompanyFee } from './fee-agreements.routes.js';
 import { resolveOnboardingType } from '../vendor-onboarding.js';
 import path from 'path';
 import fs from 'fs';
@@ -106,6 +108,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/admin/registrations', adminAuth, sendAdminBundle);
   router.get('/admin/vendors', adminAuth, sendAdminBundle);
   router.get('/admin/billing/settings', adminAuth, sendAdminBundle);
+  router.get('/admin/billing/fees', adminAuth, sendAdminBundle);
 
   // ==========================================
   // REALM 2: CORPORATE BUYER WORKSPACE (TENANT ISOLATED)
@@ -126,9 +129,11 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   const customerAuth = requireCustomerAuth(db);
 
   router.get('/customer', customerAuth, (_req, res) => res.redirect('/customer/dashboard'));
-  router.get('/customer/dashboard', customerAuth, sendCustomerBundle);
-  router.get('/customer/request-tender', customerAuth, sendCustomerBundle);
-  router.get('/customer/auctions/:id', customerAuth, sendCustomerBundle);
+  const companyFee = requireCompanyFee(db,true);
+  router.get('/customer/billing', customerAuth, sendCustomerBundle);
+  router.get('/customer/dashboard', customerAuth, companyFee, sendCustomerBundle);
+  router.get('/customer/request-tender', customerAuth, companyFee, sendCustomerBundle);
+  router.get('/customer/auctions/:id', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer-request', (_req, res) => res.redirect('/customer/request-tender'));
 
   const sendObserverBundle = (_req: Request, res: Response) => {
@@ -153,7 +158,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     const custSession = validateSession(db, customerCredential, 'customer');
     if (custSession && custSession.role === 'customer' && custSession.organizationId) {
       const auction = db.prepare('SELECT customer_org_id FROM auctions WHERE id = ?').get(req.params.id) as any;
-      if (auction && auction.customer_org_id === custSession.organizationId) {
+      if (auction && auction.customer_org_id === custSession.organizationId && hasCompanyFee(db,custSession.organizationId)) {
         return sendObserverBundle(req, res);
       }
     }
@@ -409,7 +414,8 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     if (adminSession?.role === 'admin') {
       return { viewerRole: 'admin' };
     }
-    if (customerSession?.role === 'customer' && customerSession.organizationId === auction.customer_org_id) {
+    if (customerSession?.role === 'customer' && customerSession.organizationId === auction.customer_org_id &&
+      hasCompanyFee(db,customerSession.organizationId)) {
       return { viewerRole: 'observer' };
     }
     if (vendorSession?.role === 'vendor' && vendorSession.organizationId) {

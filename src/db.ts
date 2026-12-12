@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { migrateBillingFoundation } from './billing/migrations.js';
 import { migrateBillingSettings } from './billing/settings-schema.js';
+import { migrateBillingFees } from './billing/fee-schema.js';
 import { migrateAuctionReferenceHistory } from './auction-reference.js';
 import { migrateResponsibilities } from './responsibility-migration.js';
 
@@ -458,6 +459,7 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     }
     migrateBillingFoundation(db);
     migrateBillingSettings(db);
+    migrateBillingFees(db);
     migrateResponsibilities(db);
     migrateAuctionReferenceHistory(db);
     db.exec('COMMIT');

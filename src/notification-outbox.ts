@@ -15,6 +15,8 @@ export async function deliverNextNotificationEmail(db:Database.Database, send:ty
     const pending=db.prepare(`SELECT q.notification_id,q.organization_id,q.user_id,q.attempts,n.title,n.message,n.target_url
       FROM notification_email_outbox q JOIN notifications n ON n.id=q.notification_id
       WHERE q.sent_at IS NULL AND q.cancelled_at IS NULL AND q.next_attempt<=?
+        AND (n.billing_type IS NOT NULL OR EXISTS (
+          SELECT 1 FROM billing_fee_agreements a WHERE a.organization_id=q.organization_id))
       ORDER BY q.next_attempt,q.rowid LIMIT 1`).get(now) as EmailJob|undefined;
     if (!pending) return;
     db.prepare(`UPDATE notification_email_outbox SET claim_id=?,next_attempt=?,attempts=attempts+1

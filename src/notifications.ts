@@ -3,6 +3,7 @@ import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { Server as SocketIOServer } from 'socket.io';
 import { parseCookies, validateSession } from './auth.js';
+import { hasCompanyFee } from './billing/company-fee-access.js';
 
 export interface NotificationPayload {
   recipient_role: 'admin' | 'customer' | 'all';
@@ -68,7 +69,15 @@ export function publishNotification(io:SocketIOServer|null,pending:ReturnType<ty
   const {record,targeted,recipients} = pending;
   for (const peer of io.sockets.sockets.values()) peer.data.revalidateRealtimeAccess?.();
   if (targeted && record.recipient_org_id) {
-    for (const userId of recipients) io.to(customerNotificationRoom(record.recipient_org_id,userId)).emit('new_notification',record);
+    for (const userId of recipients) {
+      const room = customerNotificationRoom(record.recipient_org_id,userId);
+      for (const peerId of io.sockets.adapter.rooms.get(room) ?? []) {
+        const peer = io.sockets.sockets.get(peerId);
+        if (peer && (record.type==='billing_policy_changed' || record.type==='billing_contact_changed' || peer.data.notificationAuth?.procurement)) {
+          peer.emit('new_notification',record);
+        }
+      }
+    }
     return;
   }
   if (record.recipient_role==='admin' || record.recipient_role==='all') io.to('role:admin').emit('new_notification',record);
@@ -140,9 +149,10 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
 
   function scope(caller:Exclude<NotifCaller,null>) {
     if (caller.realm==='admin') return {filter:"n.targeted=0 AND n.recipient_role IN ('admin','all')",args:[]};
+    const commercial = hasCompanyFee(db,caller.organizationId) ? '' : ' AND n.billing_type IS NOT NULL';
     return {filter:`n.recipient_role IN ('customer','all') AND (n.recipient_org_id=? OR n.recipient_org_id IS NULL)
       AND (n.targeted=0 OR EXISTS (SELECT 1 FROM notification_recipients r WHERE r.notification_id=n.id
-        AND r.organization_id=? AND r.user_id=?))`,args:[caller.organizationId,caller.organizationId,caller.userId]};
+        AND r.organization_id=? AND r.user_id=?))${commercial}`,args:[caller.organizationId,caller.organizationId,caller.userId]};
   }
 
   function canAccessNotification(caller:Exclude<NotifCaller,null>, id:unknown) {

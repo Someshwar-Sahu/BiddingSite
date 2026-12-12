@@ -13,7 +13,7 @@ The owner accepted the verified 0A.1 implementation. After the owner confirms it
 | R02 | Admin company provisioning stays. Separate restricted agreement access from login and activation. |
 | R03 | Preserve company reads and existing team administration. Assignment governs individual mutation. Billing contacts govern company fee responses. Additional authority pending. |
 | R04 | Versioned mutual flat fee and counteroffers in integer paise. Company fee feeds new quotes. Override remains open. |
-| R05 | 30-day protection, 10-day revision window, existing-fee renewal only when no proposal. Response and effective boundaries pending. |
+| R05 | Agreements take effect at mutual acceptance. A 30-day elapsed-time protection period is followed by a 10-day revision window. Start boundaries are inclusive and end boundaries exclusive. Proposals default to seven days, configurable by Admin before issuance. Customer counteroffers receive a fresh seven-day response window without resetting protection or the revision window. Only a window with no proposal renews automatically. |
 | R06 | One obligation for each direct or converted auction. Independent quote and spec gates. Preserve accepted version until mutually superseded. |
 | R07 | Versioned bank instructions, manual verification, scoped claims and immutable history. |
 | R08 | Cash, TDS, excess, reversals and verification grace. Timing decisions pending. |
@@ -92,3 +92,8 @@ Use shared search and selection controls and show compact, server-paginated audi
 Phase 3 was owner-accepted on `phase3-corrections-VHolac` with all 14 final automated checks and all 18 manual checks passing. [Acceptance matrix](ACCEPTANCE_MATRIX.md)
 
 **R19, R20 and R22.** Phase 10 requires reproducible installation from the committed lockfile on clean Windows x64 and the intended production runtime and operating system. The extracted release must load and exercise both SQLite and Sharp and start using its own dependencies. Preserve evidence and tested installation and recovery instructions. Existing QA environments and junctions do not satisfy the clean release gate.
+### Vendor verification and delivery sequencing
+
+Phase 4A adds dedicated verification of existing vendor workflows after Phase 4 closure and before quotations. It covers vendor authentication, onboarding and KYC, invitations and scope, dashboard and specifications, bidding, timing, sockets, reports, notifications and concurrent auctions in disposable fixtures. Phase 9B covers vendor presentation and usability before integrated release verification. Authorized personal bidding history is in scope. Vendor performance scores, analytics and AI are excluded. Future changes affecting auction eligibility, schedules, launches, bidding, cancellations or reports require relevant vendor regressions. See the revised checkpoint sequence in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+
+The owner accepted Phase 4's final buyer navigation, agreement presentation, scoped history search and automatic updates on the verified `phase4-corrections-mKHzGx` build. Phase 4A begins after the owner confirms the Phase 4 commit. In Phase 4A, the persistent synthetic vendor accounts and reusable vendor auction fixture commands are mandatory. Preserve the manual database and historical auctions, back up before additive changes, and keep synthetic credentials in the ignored local QA credentials file.

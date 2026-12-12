@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {Link,useSearchParams} from 'react-router-dom';
 import {CompanyPicker,panel,secondary,type Company} from './CompanyPeople';
 import {ConfirmModal} from '../../components/ConfirmModal';
 import {FormMessage,settingsUrl,useSettings,type PinStatus,type Version} from './BillingSettingsControls';
@@ -73,6 +74,35 @@ function LoadedSettings({data}:{data:Workspace}) {
 }
 
 export function BillingSettings() {
+  const [params]=useSearchParams();
+  const contactCompany=params.get('contacts');
+  if (contactCompany) return <CompanyContactSettings key={contactCompany} company={contactCompany}/>;
+  return <GeneralBillingSettings/>;
+}
+
+function CompanyContactSettings({company}:{company:string}) {
+  const endpoint=settingsUrl+'/companies/'+encodeURIComponent(company);
+  const settings=useSettings<CompanySettings>(endpoint);
+  const [security,setSecurity]=useState(false);
+  const general=useSettings<Workspace>(security?settingsUrl:'');
+  const [pin,setPin]=useState<PinStatus>();
+  return <div className="mx-auto max-w-4xl space-y-4 text-slate-900">
+    <Link className={secondary} to={'/admin/billing/fees?company='+encodeURIComponent(company)}>Return to fee agreement</Link>
+    <h1 className="text-2xl font-bold">Manage Billing Contacts</h1>
+    {settings.loading && <p role="status">Loading company billing contacts…</p>}
+    {settings.error && <><FormMessage error={settings.error}/><button type="button" className={secondary} onClick={settings.reload}>Retry</button></>}
+    {settings.data && <div hidden={security}><BillingContactsForm companyName={settings.data.companyDetails.legalName+' ('+company+')'}
+      endpoint={endpoint} initial={settings.data.contacts} candidates={settings.data.candidates} onSecurity={()=>setSecurity(true)}/></div>}
+    {security && <div className="space-y-3">
+      <button type="button" className={secondary} onClick={()=>setSecurity(false)}>Return to billing contacts</button>
+      {general.loading && <p role="status">Loading Security PIN settings…</p>}
+      {general.error && <><FormMessage error={general.error}/><button type="button" className={secondary} onClick={general.reload}>Retry</button></>}
+      {general.data && <SecurityForm status={pin??general.data.pin} setStatus={setPin}/>}
+    </div>}
+  </div>;
+}
+
+function GeneralBillingSettings() {
   const {data,loading,error,reload}=useSettings<Workspace>(settingsUrl);
   return <div className="mx-auto max-w-5xl space-y-4 text-slate-900">
     <header><h1 className="text-2xl font-bold tracking-tight">Billing Settings</h1>

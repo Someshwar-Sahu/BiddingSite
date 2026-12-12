@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { hasCompanyFee } from '../billing/company-fee-access.js';
 import { clearRegistrationSession, registrationCookie, registrationLogin } from '../customer-registration-auth.js';
 import Database from 'better-sqlite3';
 import type { Server as SocketIOServer } from 'socket.io';
@@ -256,7 +257,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       return res.status(401).json({ authenticated: false });
     }
     const { sessionId: _sessionId, ...user } = session;
-    res.json({ authenticated: true, user });
+    res.json({ authenticated: true, user, companyFeeAgreed:hasCompanyFee(db,user.organizationId) });
   });
 
   // Helper to resolve ctok_ setup token across pending customer team users and organizations

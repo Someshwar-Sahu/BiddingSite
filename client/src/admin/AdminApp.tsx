@@ -8,6 +8,7 @@ import { CompanyEmployees } from './pages/CompanyEmployees';
 import { VendorsManager } from './pages/VendorsManager';
 import { AuctionBuilder } from './pages/AuctionBuilder';
 import { BillingSettings } from './pages/BillingSettings';
+import { AdminFeeWorkspace } from '../components/FeeWorkspace';
 import { NotificationBell } from '../components/NotificationBell';
 import { AdminLogin } from './AdminLogin';
 import { AdminSetup } from './AdminSetup';
@@ -94,6 +95,10 @@ const AdminLayout: React.FC = () => {
               className={`rounded-lg px-3.5 py-1.5 font-bold ${isNavActive('/admin/billing/settings')?'bg-blue-600 text-white shadow-sm':'text-slate-300 hover:bg-slate-700/60 hover:text-white'}`}>
               Billing Settings
             </Link>
+            <Link to="/admin/billing/fees" aria-current={isNavActive('/admin/billing/fees')?'page':undefined}
+              className={`rounded-lg px-3.5 py-1.5 font-bold ${isNavActive('/admin/billing/fees')?'bg-blue-600 text-white':'text-slate-300 hover:text-white'}`}>
+              Fee Agreements
+            </Link>
           </nav>
 
           <div className="flex items-center gap-3 text-xs">
@@ -119,6 +124,7 @@ const AdminLayout: React.FC = () => {
           <Route path="/admin/registrations" element={<RegistrationManager />} />
           <Route path="/admin/vendors" element={<VendorsManager />} />
           <Route path="/admin/billing/settings" element={<BillingSettings />} />
+          <Route path="/admin/billing/fees" element={<AdminFeeWorkspace />} />
           <Route path="/admin/*" element={<Navigate to="/admin/auctions" replace />} />
         </Routes>
       </main>

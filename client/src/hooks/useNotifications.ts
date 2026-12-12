@@ -4,6 +4,7 @@ import { NotificationItem } from '../types/procurement';
 
 export const customerAuctionsUpdated = 'nextrade:customer-auctions-updated';
 export const customerSessionInvalidated = 'nextrade:customer-session-invalidated';
+export const feeActivityChanged = 'nextrade:fee-activity-changed';
 
 export function useNotifications(realm: 'admin' | 'customer') {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -39,6 +40,7 @@ export function useNotifications(realm: 'admin' | 'customer') {
       socket.emit('authenticate_notifications', { realm });
       void refresh();
       if (realm === 'customer') refreshAuctions();
+      window.dispatchEvent(new CustomEvent(feeActivityChanged,{detail:{realm}}));
     });
     if (realm === 'customer') socket.on('auctions_updated', refreshAuctions);
     if (realm === 'customer') {
@@ -52,6 +54,8 @@ export function useNotifications(realm: 'admin' | 'customer') {
       // Client-side guard
       if (realm === 'admin' && notif.recipient_role !== 'admin' && notif.recipient_role !== 'all') return;
       if (realm === 'customer' && notif.recipient_role !== 'customer' && notif.recipient_role !== 'all') return;
+      if (notif.type==='billing_policy_changed' || notif.type==='billing_contact_changed')
+        window.dispatchEvent(new CustomEvent(feeActivityChanged,{detail:{realm,company:notif.reference_id}}));
 
       void refresh();
     });

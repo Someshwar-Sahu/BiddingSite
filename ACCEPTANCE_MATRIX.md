@@ -318,3 +318,50 @@ All 18 manual checks passed. The owner confirmed original upload, preview, persi
 ### Phase 10 clean native dependency gate
 
 Verify a reproducible installation from the committed lockfile on clean Windows x64 and the intended production runtime and OS. The extracted release must load and exercise the pinned SQLite and Sharp native modules, start successfully and pass its production smoke checks using its own dependencies. Capture OS, architecture, Node and npm versions and actual execution evidence. QA junctions and existing dependency trees cannot satisfy this gate. Document tested installation and recovery commands. Phase 3 establishes working native modules on the owner’s current QA runtime. Proof of a clean install and extracted production startup remains pending.
+## Phase 4 focused verification · 2026-12-12
+
+| Gate | Prepared coverage | Evidence |
+|---|---|---|
+| A01 / R19 | Disposable Phase 3 database upgrade, rerun, foreign-key check, no fabricated initial acceptance, immutable fee history. | Pending owner run. |
+| A02–A04 / R02–R04 | Same-name companies, initial REST, SPA and socket restrictions, external observer access, role and organization scope, strict paise, opposite-party response, terms checkbox, version checks, idempotent replay and concurrent contact acceptance. | Pending `phase4-fees`, `phase0a1-isolation`, `phase0a2-registration` and `phase2-responsibility`. |
+| A05 / R05 | Controlled server clock, 30/10 boundary, seven-day counteroffer, last-day proposal, no-proposal renewal, genuine rejection/expiry, explicit suspension and existing-fee continuation, persistence across close and reopen. | Pending `phase4-fees` and owner acceptance. |
+| A18 / R14 | Billing-contact-only approval notice and email queue, company scope, read-state and existing Socket.IO notification isolation. | Pending `phase4-fees` and `phase2-responsibility`. |
+| A20–A21 / R16, R18 | Search and same-name selection, mobile buyer restricted screen, confirmation and affirmative terms, proposal, counteroffer and approval, unlock and IST. Manual UI evidence and legal publication review are separate. | Pending `phase4-fees` and owner UI acceptance. |
+| A22 / R22 | Both typechecks, fresh backend and SPA builds, fingerprints and affected tender/procurement/registration/isolation/realtime regressions. | Pending `tests\run-phase4.cmd`. Phase 3 owner evidence remains bound to `02d436a`. |
+
+### Phase 4 interface correction evidence
+
+Historical Phase 4 build `phase4-fees-MfHHEB` completed 14 automated checks with `PHASE_4_FOCUSED_PASSED` per the owner. Manual acceptance was withheld. The corrected build is pending.
+
+| Gate | Focused correction coverage | Status |
+|---|---|---|
+| A02–A04 / R02–R05 | Directory queue counts and filtering, same-name company and contact disambiguation, scoped contact-management link and protected designation, ordinary buyer restrictions, state-specific proposal, counteroffer and rejection, existing transaction checks. | Pending `phase4-fees`. |
+| A18 / R14 | Scoped notification-triggered refresh, no second socket architecture, agreement unlock without manual refresh, existing notification and company isolation regressions. | Pending fee, isolation and responsibility suites. |
+| A20–A21 / R16–R18 | Touch-width onboarding, terms reader and unchecked assent, shared amount entry and confirmation, history pagination, keyboard help, grace label and retained value. | Pending corrected automated evidence and owner UI acceptance. |
+Correction stage `phase4-corrections-cSbHqs`: owner evidence passed staging, native dependencies, both typechecks, both builds and both fingerprints. `phase4-fees.log` records a Playwright locator collision at the Verification Grace field after the initial commercial assertions passed. The locator now selects the numeric control by role. Corrected suite results, remaining regressions and manual acceptance are pending.
+
+Retry `retry-HpkoRt` passed the commercial browser workflow and Grace checks. History pagination fixture setup then failed with `TypeError: The database connection is not open`. Corrected the test fixture to prepare the insert on the upgraded connection. Pagination, restart, remaining regressions and manual acceptance still require execution evidence.
+### Phase 4 final polish and Phase 4A entry
+
+The owner reported `PHASE_4_CORRECTIONS_PASSED` and the three suite logs in `retry-D4VXR9` corroborate it for the prior build. The final polish suite adds restricted and unlocked navigation, active-state checks, dashboard-only tender creation, responsive containment, contact and history disclosures, cross-page history search and tenant-scope checks. Final evidence is pending. The Phase 4A vendor inventory and verification evidence remain pending Phase 4 commit confirmation.
+
+Polish stage `phase4-corrections-mKHzGx` passed both typechecks, both production builds and their fingerprints. The browser assertion read the navigation before the SPA render caught up with the new URL. It now waits for the corresponding rendered attribute at each transition. The corrected test and the remaining suites have yet to run.
+
+#### Final Phase 4 acceptance
+
+Accepted build `phase4-corrections-mKHzGx`, final retry `retry-Rramqm`. Owner reported `PHASE_4_CORRECTIONS_PASSED` and 12 named automated checks passed across the build and retry. Final fee workflow, searchable bounded history, restart, tenant isolation and responsibility logs were inspected. Source and build-input SHA-256 `62ee2856d591a6c23c0c014b13e1bfe3fa8bf9650f80eb71bdc1fa29918150d2` matches the accepted stage. Backend, frontend source and frontend asset fingerprints match their markers.
+
+| Owner manual checkpoint | Result |
+|---|---|
+| Customer navigation | Pass |
+| Active navigation state | Pass |
+| New Tender placement | Pass |
+| Customer fee agreement layout | Pass |
+| Admin fee agreement layout | Pass |
+| Billing contact presentation | Pass |
+| Terms and agreement history | Pass |
+| History search and pagination | Pass |
+| Automatic state updates | Pass |
+| Overall Phase 4 acceptance | Pass |
+
+Owner total 10/10, zero failed, blocked or pending, and no observations. Phase 4A evidence is pending Phase 4 commit confirmation.

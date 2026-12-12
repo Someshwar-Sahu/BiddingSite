@@ -48,6 +48,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
         className="relative p-2 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors focus:outline-none flex items-center justify-center cursor-pointer"
         title="Notifications"
         aria-label="Notifications"
+        aria-expanded={isOpen}
       >
         <span className="text-base select-none">🔔</span>
         {unreadCount > 0 && (
