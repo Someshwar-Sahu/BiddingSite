@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { hasCompanyFee } from '../billing/company-fee-access.js';
+import { vendorReturnPath } from '../vendor-return-path.js';
 import { clearRegistrationSession, registrationCookie, registrationLogin } from '../customer-registration-auth.js';
 import Database from 'better-sqlite3';
 import type { Server as SocketIOServer } from 'socket.io';
@@ -555,8 +556,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
 
       // Preserve the auction destination after supplier PIN authentication.
       const next = parseCookies(req.headers.cookie)['nta_vendor_next'];
-      const redirect = next && /^\/(live-auction|auction)\/[^/\?]+\?key=[A-Za-z0-9_-]+$/.test(next)
-        ? next : '/vendor/dashboard';
+      const redirect = vendorReturnPath(next) ?? '/vendor/dashboard';
       res.append('Set-Cookie', sessionCookie('nta_vendor_next', '', 0));
       res.json({
         success: true,
@@ -583,6 +583,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
         terminateSessionSockets('nta_vendor_session', sessionId);
       }
       res.setHeader('Set-Cookie', sessionCookie('nta_vendor_session', '', 0));
+      res.append('Set-Cookie', sessionCookie('nta_vendor_next', '', 0));
       res.json({ success: true, redirect: '/vendor/login' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });

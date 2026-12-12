@@ -365,3 +365,33 @@ Accepted build `phase4-corrections-mKHzGx`, final retry `retry-Rramqm`. Owner re
 | Overall Phase 4 acceptance | Pass |
 
 Owner total 10/10, zero failed, blocked or pending, and no observations. Phase 4A evidence is pending Phase 4 commit confirmation.
+
+### Phase 4A vendor functionality inventory and verification
+
+Entry checkpoint `e6ad817`. The existing capabilities and planned evidence below are based on source and test inspection. Phase 4A execution and owner UI acceptance are pending.
+
+| Existing capability | Source and Phase 4A evidence route | Status |
+|---|---|---|
+| Vendor login, logout, authenticated profile and KYC eligibility | `auth.routes.ts`, `auth.ts`, `vendor.routes.ts`. Independent Playwright sessions plus HTTP login, invalid PIN, pending and deactivated vendor, expiry, revocation and fresh-login regression. | Pending |
+| Full KYC, placeholder email verification, pre-verified PIN setup and Admin approval | `vendor-onboarding.ts`, `VendorOnboarding.tsx`, Admin vendor routes. Existing onboarding suite covers actual HTTP and SQLite with simulated email. New Playwright journey covers pre-verified activation. | Pending |
+| Vendor dashboard, current auction states, terms and lot details | `VendorDashboardApp.tsx`, `VendorBiddingApp.tsx`, `/api/vendor/tenders`, `room-state`. Dedicated tenant and invitation portfolio checks, same-name vendors, signed-out cases, narrow and desktop browser sessions. | Pending |
+| Scoped invitation links, reports and credential renewal | `public.routes.ts`, `auction-invitations.ts`, `vendor.routes.ts`. HTTP covers expired and regenerated links, foreign accounts and independent room and PDF authorization. | Pending |
+| Primary bidding seat, anonymous competitor events, controls and clock | `auction-socket.ts`, `clock-ticker.ts`, `auction-repository.ts`. Real browser bidding and simulated connection loss, socket and SQLite checks for valid and rejected bids, bidder identity, independent auctions, hard-stop cap, extension, cancellation and restart. Rejoin regression preserves seat-transition coverage. | Pending |
+| Vendor certificates, cancellation notices and own bidding history | `vendor-report-generator.ts`, `/api/vendor/reports/:auctionId`. Browser download, direct authorization checks and extracted PDF text for own bids, excluded rival bids and reserves. Property regression covers bounded PDF generation and bid persistence. | Pending |
+| Invitation and OTP email, auction status and private bidding alerts | `email-service.ts`, `sockets/auction-events.ts`, `auction-socket.ts`. Existing simulated email tests plus scoped vendor Socket.IO events. `notifications.ts` exposes a persisted feed for Admin and customer realms, so vendor unread counts and per-user read state are inapplicable. Rich vendor amendment and reminder delivery remains a Phase 9B scope review. | Pending / inapplicable as noted |
+| Four-auction smoke workload, configurable down to three | Dedicated concurrent Socket.IO checks observe acknowledgments, median, p95 and max timings, disconnects, process resource figures and bid persistence. Actual target Intel Core i3 capacity verification stays in Phase 10. | Pending |
+| Additive persistent synthetic vendor fixtures | Disposable run exercises repeatable provisioning, refresh and history preservation. Owner-run manual launcher validates the build and database marker, makes a backup and appends synthetic credentials locally. | Pending |
+
+No defect is confirmed by this inventory. Bid validation currently accepts finite positive numeric amounts within the applicable ceiling and decrement. Phase 4A keeps the existing precision behavior.
+
+First Phase 4A run `phase4a-vendor-m3sRkH`: native dependency check and both fingerprints passed. The new suite passed its fixture/API/PDF and browser blocks. The schedule test was blocked by a seat reserved for the earlier browser login during its reconnect grace. The fixture now gives the schedule test an independent room and requires a primary seat before exercising the clock guard. The clock, remaining dedicated checks and subsequent named suites are pending.
+
+Retry `retry-SeGG2O`: dedicated `phase4a-vendor` passed, including scoped Socket.IO, pre-start and terminal bidding restrictions, browser reconnection, PDF scope and restart persistence. Concurrency output recorded 4 auctions, 3 vendors, 8 sockets, 16 measured bids, 8 accepted, 8 expected rejections, 0 unexpected failures and 0 unexpected disconnects. Acknowledgments were 2.93 ms median and 10.23 ms p95 and maximum. `onboarding-regression` failed in the old test setup and then logged a Windows libuv exit assertion. Updated fixture activation, responsibility and auction-reference handling preserve all onboarding assertions. Onboarding and subsequent legacy suites await retry. Persistent manual QA remains pending.
+
+Final remaining-suite logs from `phase4a-vendor-m3sRkH/retry-rJeo8p` show passing native dependency and build fingerprint checks, 33 onboarding checks, 12 vendor revocation checks, 10 same-socket role-transition checks, 10 auction-event scoping checks and 14 property, boundary, stress and migration checks. Combined with `retry-SeGG2O`, automated Phase 4A verification is complete on this stage. The mandatory persistent synthetic fixture operation and owner manual checklist are pending.
+
+Final correction gate pending. Owner confirmed persistent fixture preparation. The targeted Chromium test exercises ordinary and keyed URLs, authorized entry, generic denial with retained vendor identity, return to hub, logout, safe redirects and plain-text onboarding. Prior concurrency and seat evidence applies to unchanged logic. PIN recovery tests are inapplicable because the workflow does not exist.
+
+Stage `phase4a-corrections-2mBQuN` passed preflight, typechecks, builds and fingerprints. Navigation verification stopped after successful login because Chromium discarded the response body during navigation. The test now checks the actual browser navigation destination and the successful login status. Corrected navigation and the remaining regressions are pending.
+
+Final retry `retry-u96DSi` passed vendor navigation, 33 onboarding checks and 12 revocation checks on the same verified stage. The owner approved Phase 4A for progression. The owner-reported fresh-login seat state after explicit logout remains open and is carried forward to the preliminary Phase 5 correction and its final checklist. No individual manual pass counts were supplied for this closure.

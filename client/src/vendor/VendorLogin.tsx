@@ -30,7 +30,7 @@ export const VendorLogin: React.FC = () => {
         throw new Error(data.error || 'Failed to authenticate supplier.');
       }
 
-      // Successful login -> Redirect to Supplier Hub
+      // Continue to the server-validated auction destination or Supplier Hub.
       window.location.href = data.redirect || '/vendor/dashboard';
     } catch (err: any) {
       setError(err.message || 'Authentication failed. Please check your credentials.');
@@ -123,7 +123,7 @@ export const VendorLogin: React.FC = () => {
           {/* Enterprise Onboarding Help */}
           <div className="pt-4 border-t border-slate-800/80 text-[11px] text-slate-400 space-y-1 text-center">
             <p>
-              First time participating? Open the <strong className="text-blue-400 font-semibold">onboarding or PIN setup link</strong> sent to your corporate email.
+              First time participating? Activate your supplier account using the secure onboarding or PIN setup link sent to your registered corporate email address.
             </p>
           </div>
         </div>

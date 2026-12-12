@@ -1,4 +1,5 @@
 import { settingVersion } from '../billing/settings-history.js';
+import { vendorReturnPath } from '../vendor-return-path.js';
 import { hasCompanyFee } from '../billing/company-fee-access.js';
 import { requireCompanyFee } from './fee-agreements.routes.js';
 import { resolveOnboardingType } from '../vendor-onboarding.js';
@@ -18,15 +19,6 @@ import {
   validateSession,
   sessionCookie,
 } from '../auth.js';
-
-function escapeHtml(val: any): string {
-  return String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export function createPublicRouter(repo: AuctionRepository, db: Database.Database): Router {
   const router = Router();
@@ -219,15 +211,13 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
   // Vendor Portal Public Views (Login, Onboarding KYC, PIN Setup)
   router.get('/vendor/login', (req, res) => {
-    const next = String(req.query.next || '');
-    if (next && /^\/(live-auction|auction)\/[^/\?]+\?key=[A-Za-z0-9_-]+$/.test(next)) {
-      res.setHeader('Set-Cookie', sessionCookie('nta_vendor_next', encodeURIComponent(next), 10 / 1440));
-      return sendVendorBundle(req, res);
-    }
+    const next = vendorReturnPath(req.query.next);
     const cookies = parseCookies(req.headers.cookie);
-    const token = cookies['nta_vendor_session'];
-    if (token && validateSession(db, token, 'vendor')) {
-      return res.redirect('/vendor/dashboard');
+    const session = validateSession(db,cookies['nta_vendor_session'],'vendor');
+    const returnPath = session ? undefined : next;
+    res.setHeader('Set-Cookie', sessionCookie('nta_vendor_next', returnPath ? encodeURIComponent(returnPath) : '', returnPath ? 10/1440 : 0));
+    if (session) {
+      return res.redirect(next ?? '/vendor/dashboard');
     }
     return sendVendorBundle(req, res);
   });
@@ -241,46 +231,45 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/vendor/dashboard', vendorAuth, sendVendorBundle);
 
   // Vendor Live Room Handler (supports both Tokenized URL & In-Session Cookie)
+  const vendorAuctionUnavailable = (res: Response) => res.status(403).send(`
+    <!DOCTYPE html>
+    <html lang="en">
+    <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Auction unavailable | NexTrade Auctions</title><link rel="stylesheet" href="/assets/portal.css"></head>
+    <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
+      <main class="w-full max-w-md rounded-xl border border-slate-700 bg-slate-800 p-6">
+        <p class="text-sm font-semibold text-blue-300">NexTrade Auctions · Supplier Portal</p>
+        <h1 class="my-3 text-xl font-bold">Auction unavailable</h1>
+        <p class="text-sm text-slate-300">This link is unavailable for your account. Check your assigned auctions in the Supplier Hub.</p>
+        <a href="/vendor/dashboard" class="mt-5 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold">Return to Supplier Hub</a>
+      </main>
+    </body></html>`);
+
   const handleVendorBiddingAccess = (req: Request, res: Response) => {
-    let token = req.query.key as string;
+    const auctionPath = vendorReturnPath('/live-auction/'+encodeURIComponent(String(req.params.id)));
+    const vendorSession = validateSession(db,parseCookies(req.headers.cookie)['nta_vendor_session'],'vendor');
+    if (!auctionPath || (req.query.key !== undefined &&
+      (typeof req.query.key !== 'string' || !vendorReturnPath(auctionPath+'?key='+req.query.key)))) return vendorAuctionUnavailable(res);
+    const token = req.query.key as string | undefined;
+    const signIn = (destination: string) => res.redirect('/vendor/login?next='+encodeURIComponent(destination));
 
     // If no token in query, check if user has active vendor session cookie
     if (!token) {
-      const cookies = parseCookies(req.headers.cookie);
-      const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
+      if (!vendorSession) return signIn(auctionPath);
       if (vendorSession && vendorSession.organizationId) {
         const invite = db
           .prepare(`SELECT token FROM auction_invites WHERE auction_id = ? AND vendor_id = ? AND is_revoked = 0
             AND datetime(expires_at) > datetime('now') ORDER BY datetime(expires_at) DESC LIMIT 1`)
           .get(req.params.id, vendorSession.organizationId) as any;
         if (invite) {
-          token = invite.token;
-          return res.redirect(`/live-auction/${req.params.id}?key=${encodeURIComponent(token)}`);
+          return res.redirect(auctionPath+'?key='+encodeURIComponent(invite.token));
         }
       }
 
-      return res.status(403).send(`
-        <!DOCTYPE html>
-        <html lang="en">
-        <head><meta charset="UTF-8"><title>Invitation Required - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
-        <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
-          <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
-            <div class="text-amber-400 text-4xl">⚠️</div>
-            <h1 class="text-xl font-bold">Vendor Magic Link Required</h1>
-            <p class="text-xs text-slate-400">NexTrade live bidding rooms require an authorized invitation key. Please click the full invitation link received in your email or WhatsApp notification.</p>
-            <div class="p-3 bg-slate-900 rounded-xl text-[11px] text-slate-400 font-mono">Example: /live-auction/${escapeHtml(req.params.id)}?key=token_...</div>
-            <div class="pt-2">
-              <a href="/vendor/login" class="inline-block bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-lg text-xs">Supplier Portal Login</a>
-            </div>
-          </div>
-        </body>
-        </html>
-      `);
+      return vendorAuctionUnavailable(res);
     }
 
     try {
-      const cookies = parseCookies(req.headers.cookie);
-      const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
       if (vendorSession?.organizationId) {
         const old = db.prepare("SELECT vendor_id FROM auction_invites WHERE token = ? AND auction_id = ? AND role = 'vendor'")
           .get(token, req.params.id) as any;
@@ -299,19 +288,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
         const isExpired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
 
       if (!invite || invite.is_revoked || isExpired) {
-        return res.status(403).send(`
-          <!DOCTYPE html>
-          <html lang="en">
-          <head><meta charset="UTF-8"><title>Invalid Invitation - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
-          <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
-            <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
-              <div class="text-red-400 text-4xl">🚫</div>
-              <h1 class="text-xl font-bold">Invalid or Revoked Invitation</h1>
-              <p class="text-xs text-slate-400">The access token provided is invalid, expired, or revoked for auction <strong>${escapeHtml(req.params.id)}</strong>.</p>
-            </div>
-          </body>
-          </html>
-        `);
+        return vendorAuctionUnavailable(res);
       }
 
       if (invite.role === 'customer_observer') {
@@ -320,7 +297,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
       // Valid supplier token -> Enforce supplier verification status before granting access or session cookie
       if (invite.vendor_id) {
-        const uId = `usr_${invite.vendor_id}`;
+        if (vendorSession && vendorSession.organizationId !== invite.vendor_id) return vendorAuctionUnavailable(res);
         const vnd = db.prepare('SELECT * FROM vendors WHERE id = ?').get(invite.vendor_id) as any;
 
         if (!vnd || vnd.status === 'blacklisted' || vnd.approval_revoked) {
@@ -348,7 +325,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
               <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
                 <div class="text-amber-400 text-4xl">⏳</div>
                 <h1 class="text-xl font-bold">KYC Verification In Progress</h1>
-                <p class="text-xs text-slate-400">Your compliance profile for <strong>${escapeHtml(vnd.company_name)}</strong> is currently under review by NexTrade Operations Desk.</p>
+                <p class="text-xs text-slate-400">Your supplier compliance profile is currently under review by NexTrade Operations Desk.</p>
               </div>
             </body>
             </html>
@@ -366,12 +343,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
         // The invitation establishes auction eligibility, not employee identity.
         // Preserve the link and PIN login workflow; never mint a vendor session from a URL alone.
-        const cookies = parseCookies(req.headers.cookie);
-        const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
-        if (!vendorSession || vendorSession.organizationId !== invite.vendor_id) {
-          const next = `/live-auction/${encodeURIComponent(String(req.params.id))}?key=${encodeURIComponent(token)}`;
-          return res.redirect(`/vendor/login?next=${encodeURIComponent(next)}`);
-        }
+        if (!vendorSession) return signIn(auctionPath+'?key='+encodeURIComponent(token));
       }
 
       // Valid supplier token -> serve compiled React vendor bundle
