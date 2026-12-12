@@ -395,3 +395,40 @@ Final correction gate pending. Owner confirmed persistent fixture preparation. T
 Stage `phase4a-corrections-2mBQuN` passed preflight, typechecks, builds and fingerprints. Navigation verification stopped after successful login because Chromium discarded the response body during navigation. The test now checks the actual browser navigation destination and the successful login status. Corrected navigation and the remaining regressions are pending.
 
 Final retry `retry-u96DSi` passed vendor navigation, 33 onboarding checks and 12 revocation checks on the same verified stage. The owner approved Phase 4A for progression. The owner-reported fresh-login seat state after explicit logout remains open and is carried forward to the preliminary Phase 5 correction and its final checklist. No individual manual pass counts were supplied for this closure.
+
+### Phase 5 focused gate
+
+| Gate | Prepared owner-run evidence | Status |
+|---|---|---|
+| Seat / Phase 5 preliminary correction | Valid transport reconnect, explicit logout with the socket connected or detached, voluntary release, and another session’s exclusive seat. | Pending `phase5-vendor-seat`. |
+| A06 / R03–R06 | Linked source, fixed company fee, immutable versions, scope, explicit acceptance, replay, concurrent requests, expiry and nonretroactive replacement. | Pending `phase5-quotations`. |
+| A19–A21 / R16–R18 | Direct PDF authorization, frozen branding and profiles, no bank details before acceptance or on expired/superseded documents, accepted bank snapshot, extracted amounts and rendered A4 samples, and buyer Chromium acceptance. | Pending `phase5-quotations` and owner visual acceptance. |
+| A22 / R20 | Backend/frontend typechecks and fresh verified builds, direct auction path and historical scope regression, and tender review, spec approval and conversion preserving the prelinked obligation. | Pending focused runner. |
+
+Owner reported all twelve checks passed on `phase5-quotations-g9fA1Y`. Local seat, quotation and tender logs corroborate those suite results. The owner rejected the PDF appearance during manual review, so the new design and commercial workflow need separate acceptance.
+
+| Correction gate | Evidence prepared | Status |
+|---|---|---|
+| A01 / R19 | Upgrade from the original verified quotation schema and restart with an accepted legacy quote and unchanged snapshot and acceptance. | Pending owner run |
+| A06–A07 / R04–R06 | Tender draft then automatic issue after current approvals, direct issue, missing prerequisites, keyed HTTP replays, recipient isolation, conversion with one obligation, declined intake archive. Financial launch authorization stays Phase 7. | Pending owner run |
+| A04, A06, A19 / R04, R06, R11, R17 | Standalone draft and acceptance, quantity and range validation, independent company scope, multiplication, historical amount after a fee change, explicit acceptance and no financial ledger entry. Future fulfillment remains Phase 6. | Pending owner run |
+| A19–A21 / R16–R18 | Eleven actual PDFs/PNG renders, normal versus stress layout, right-aligned amounts, correct terms and bank visibility, historical branding, Chromium navigation, procurement context and Admin token creation. | Pending owner run and visual approval |
+| A03, A04, A22 | Fresh Windows build, verified fingerprints, scoped isolation, fee, and tender regressions. The prior dedicated vendor bidding-seat evidence applies to the unchanged seat code and test. | New checks pending |
+
+`phase5-corrections-Hjsb1m`: Owner verified both typechecks, both builds and both fingerprints. A19 stopped at the first draft alignment assertion because Xpdf page-layout extraction moved amounts to separate lines. Table-mode inspection of the saved PDF associates both INR 5,000.00 amounts with their original rows. Updated the test to check amounts and rightmost-column alignment using the installed extractor's table-aware output. The same build can be reused. Remaining automated suites and manual/visual acceptance are pending.
+
+`retry-NXCdU0`: The draft and issued samples passed one-page A4 and alignment checks. The normal accepted sample failed at two pages because only the sign-off and correspondence address landed on its last page. Adjusted section spacing and sign-off arrangement without reducing font sizes or changing access to bank details. A19 and the remaining suites require evidence from a fresh build. Owner visual approval is pending.
+
+`phase5-corrections-mIG4hX`: Both typechecks, builds and fingerprints passed. The revised accepted PDF and six other samples passed the shared one-page and amount alignment checks and rendered successfully. The expired sample's explicit status assertion failed on a line break within its status value. The test now requires the same complete wording across that whitespace. Replay on the same build. The later checks and manual acceptance remain pending.
+
+`retry-K4a3Oa`: The first seven samples still render. Page-layout extraction interleaves an unrelated GSTIN from the left column between the two status lines. The saved expired PDF has the complete status in consecutive content-order lines. The test now verifies those consecutive lines directly and retains the expired API status, no-bank-details and rejected-acceptance checks. The unchanged build still awaits the remaining verification.
+
+`phase5-corrections-mIG4hX/retry-TtoSgM`: Owner reported all 13 named checks passed. Local quotation, tender, fee and isolation logs confirm the passing suites. The owner accepted the overall PDF structure and requested the following final checks against fresh application and test inputs.
+
+| Gate | Prepared evidence | Status |
+|---|---|---|
+| A19 / R17 | Custom and default logo output, corrupt-logo fallback, distinct original/new logo dimensions, immutable issuer and customer snapshots, labelled contacts, one-page A4 and long-content continuation. | Pending owner run and visual inspection |
+| A18 and A21 / R14, R16 | Desktop, intermediate and narrow notification placement, long-feed scrolling, keyboard dismissal, mark-all and live unread delivery, notification deep link and customer isolation. | Pending owner run |
+| A21 / R16 | Admin Billing sections and deep links, aligned inputs in three directories, role-specific empty states, visible token creation through Admin and authorized customer acceptance. | Pending owner run and manual acceptance |
+
+`phase5-corrections-q7xyoI` is the final owner-accepted Phase 5 build. The owner reported 11 named passes. Final local logs record passing quotation/PDF/Chromium and isolation suites. The source, build inputs and focused test copies match the verified stage. Phase 5 is owner-approved for progression with the reported draft cancellation and financial logo observations carried forward. Individual manual checklist outcomes remain unrecorded. The Phase 6 matrix must continue to cover pending versus verified payment, role and company scope, exact quote version, bank rotation, duplicate references and concurrent decisions, cash and TDS reconciliation, PIN-protected reversals, immutable receipts, and exact verified token issuance and available count.

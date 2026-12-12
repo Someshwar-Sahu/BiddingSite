@@ -128,7 +128,7 @@ export function AdminFeeWorkspace() {
         <span className="block text-lg font-bold">{list.summary[key]}</span><span className="text-xs font-semibold">{label}</span>
       </button>)}</div>}
     <div className="grid gap-3 sm:grid-cols-2">
-      <SearchInput value={query} onChange={setQuery} onSearch={onSearch} label="Search companies" placeholder="Company name, email or ID" />
+      <SearchInput showLabel value={query} onChange={setQuery} onSearch={onSearch} label="Search companies" placeholder="Company name, email or ID" />
       <SearchableSelect label="Commercial status" placeholder="All commercial statuses" value={filter}
         options={[...summaryOptions,['protected','Fee protected'],['revision_window','Revision window open']].map(([id,label])=>({id,primary:label}))}
         onChange={value=>{setFilter(value);setPage(0);}}/>

@@ -1,5 +1,6 @@
 import { tenderTimeLabel } from '../types/tender-schedule';
-import React, { useState } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNotifications } from '../hooks/useNotifications';
 import { NotificationItem } from '../types/procurement';
 
@@ -13,6 +14,60 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [readError, setReadError] = useState('');
   const [savingRead, setSavingRead] = useState(false);
+  const [position,setPosition] = useState<React.CSSProperties>();
+  const trigger=useRef<HTMLButtonElement>(null);
+  const panel=useRef<HTMLDivElement>(null);
+  const panelId=useId();
+  const title=realm==='admin'?'Desk Operations Feed':'Official Notifications';
+
+  useLayoutEffect(()=>{
+    if (!isOpen) return;
+    const viewport=window.visualViewport;
+    const margin=8;
+    const place=()=>{
+      const rect=trigger.current?.getBoundingClientRect();
+      if (!rect) return;
+      const x=viewport?.offsetLeft??0;
+      const y=viewport?.offsetTop??0;
+      const right=x+(viewport?.width??document.documentElement.clientWidth);
+      const bottom=y+(viewport?.height??window.innerHeight);
+      const width=Math.min(384,right-x-2*margin);
+      const below=bottom-rect.bottom-2*margin;
+      const above=rect.top-y-2*margin;
+      const upwards=below<240&&above>below;
+      setPosition({width,left:Math.max(x+margin,Math.min(rect.right-width,right-width-margin)),
+        maxHeight:Math.max(0,Math.min(440,upwards?above:below)),
+        ...(upwards?{bottom:window.innerHeight-rect.top+margin}:{top:rect.bottom+margin})});
+    };
+    const outside=(event:PointerEvent)=>{
+      if (event.target instanceof Node && !panel.current?.contains(event.target) && !trigger.current?.contains(event.target)) setIsOpen(false);
+    };
+    const escape=(event:KeyboardEvent)=>{
+      if (event.key!=='Escape'||event.defaultPrevented) return;
+      event.preventDefault();
+      setIsOpen(false);
+      trigger.current?.focus();
+    };
+    place();
+    panel.current?.focus({preventScroll:true});
+    const observer=new ResizeObserver(place);
+    if (trigger.current) observer.observe(trigger.current);
+    window.addEventListener('resize',place);
+    window.addEventListener('scroll',place,true);
+    viewport?.addEventListener('resize',place);
+    viewport?.addEventListener('scroll',place);
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('keydown',escape);
+    return ()=>{
+      observer.disconnect();
+      window.removeEventListener('resize',place);
+      window.removeEventListener('scroll',place,true);
+      viewport?.removeEventListener('resize',place);
+      viewport?.removeEventListener('scroll',place);
+      document.removeEventListener('pointerdown',outside);
+      document.removeEventListener('keydown',escape);
+    };
+  },[isOpen]);
 
   const saveRead = async (id?: string) => {
     setReadError('');
@@ -43,12 +98,14 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
   return (
     <div className="relative inline-block text-left">
       <button
+        ref={trigger}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="relative p-2 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors focus:outline-none flex items-center justify-center cursor-pointer"
         title="Notifications"
         aria-label="Notifications"
         aria-expanded={isOpen}
+        aria-controls={isOpen?panelId:undefined}
       >
         <span className="text-base select-none">🔔</span>
         {unreadCount > 0 && (
@@ -58,11 +115,12 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
         )}
       </button>
 
-      {isOpen && (
-        <div className="fixed left-3 right-3 top-16 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white text-xs text-slate-800 shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96">
-          <div className="p-3 bg-[#1e2238] text-white flex items-center justify-between border-b border-slate-800">
+      {isOpen && createPortal(
+        <div ref={panel} id={panelId} role="region" aria-label={title} tabIndex={-1} style={position}
+          className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-xs text-slate-800 shadow-2xl outline-none">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-[#1e2238] p-3 text-white">
             <div className="flex items-center gap-2 font-bold text-xs">
-              <span>🔔</span> {realm === 'admin' ? 'Desk Operations Feed' : 'Official Notifications'}
+              <span aria-hidden="true">🔔</span> {title}
             </div>
             {unreadCount > 0 && (
               <button
@@ -77,7 +135,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
           </div>
 
           {readError && <p role="alert" className="px-3 py-2 text-red-700">{readError}</p>}
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+          <div role="group" className="min-h-0 max-h-80 overflow-y-auto overscroll-contain divide-y divide-slate-100" aria-label="Notification history" tabIndex={0}>
             {notifications.length === 0 ? (
               <div className="p-6 text-center text-slate-400">
                 <span className="text-xl block mb-1">📭</span>
@@ -95,8 +153,8 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
                   }`}
                 >
                   <span className="text-lg flex-shrink-0 mt-0.5">⚡</span>
-                  <div className="flex-1 space-y-0.5">
-                    <div className="flex items-center justify-between gap-1">
+                  <div className="min-w-0 flex-1 space-y-0.5 break-words">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2">
                       <strong className="font-bold text-slate-900 leading-snug">{n.title}</strong>
                       <span className="text-[10px] text-slate-400 whitespace-nowrap">
                         {tenderTimeLabel(n.created_at)}
@@ -110,13 +168,13 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
             )}
           </div>
 
-          <div className="p-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500 px-3">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3 py-2 text-[10px] text-slate-500">
             <span>NexTrade Real-Time Ledger</span>
             <span className="text-emerald-600 font-semibold flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Connected
             </span>
           </div>
-        </div>
+        </div>,document.body
       )}
     </div>
   );

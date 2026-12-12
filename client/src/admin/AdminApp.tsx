@@ -9,6 +9,7 @@ import { VendorsManager } from './pages/VendorsManager';
 import { AuctionBuilder } from './pages/AuctionBuilder';
 import { BillingSettings } from './pages/BillingSettings';
 import { AdminFeeWorkspace } from '../components/FeeWorkspace';
+import { BillingNavigation, QuotationWorkspace } from '../components/QuotationWorkspace';
 import { NotificationBell } from '../components/NotificationBell';
 import { AdminLogin } from './AdminLogin';
 import { AdminSetup } from './AdminSetup';
@@ -32,18 +33,18 @@ const AdminLayout: React.FC = () => {
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
       {/* TOP ENTERPRISE DESK NAV */}
       <header className="bg-[#1e2238] border-b border-slate-800 text-white sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-y-2">
-          <div className="flex items-center gap-3">
-            <Link to="/admin/auctions" className="flex items-center gap-2.5 hover:opacity-90">
+        <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+          <div className="min-w-0">
+            <Link to="/admin/auctions" className="flex min-w-0 items-center gap-2.5 hover:opacity-90">
               <BrandMark/>
-              <div>
-                <span className="text-sm font-bold text-white tracking-tight block">NexTrade Auctions</span>
-                <span className="text-[10px] text-blue-400 block -mt-0.5 font-mono font-medium">Enterprise Operations Desk</span>
+              <div className="min-w-0">
+                <span className="block truncate text-sm font-bold tracking-tight text-white">NexTrade Auctions</span>
+                <span className="-mt-0.5 hidden truncate font-mono text-[10px] font-medium text-blue-400 sm:block">Enterprise Operations Desk</span>
               </div>
             </Link>
           </div>
 
-          <nav aria-label="Admin navigation" className="order-last flex w-full items-center gap-1.5 overflow-x-auto whitespace-nowrap bg-slate-800/80 p-1.5 rounded-xl text-xs font-semibold border border-slate-700/60 lg:order-none lg:w-auto">
+          <nav aria-label="Admin navigation" className="col-span-2 row-start-2 flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap rounded-xl border border-slate-700/60 bg-slate-800/80 p-1.5 text-xs font-semibold lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:justify-self-center">
             <Link
               to="/admin/auctions"
               className={`px-3.5 py-1.5 rounded-lg transition-all font-bold flex items-center gap-1.5 ${
@@ -91,22 +92,18 @@ const AdminLayout: React.FC = () => {
             >
               <span>👥</span> Vendor KYC
             </Link>
-            <Link to="/admin/billing/settings" aria-current={isNavActive('/admin/billing/settings')?'page':undefined}
-              className={`rounded-lg px-3.5 py-1.5 font-bold ${isNavActive('/admin/billing/settings')?'bg-blue-600 text-white shadow-sm':'text-slate-300 hover:bg-slate-700/60 hover:text-white'}`}>
-              Billing Settings
-            </Link>
-            <Link to="/admin/billing/fees" aria-current={isNavActive('/admin/billing/fees')?'page':undefined}
-              className={`rounded-lg px-3.5 py-1.5 font-bold ${isNavActive('/admin/billing/fees')?'bg-blue-600 text-white':'text-slate-300 hover:text-white'}`}>
-              Fee Agreements
+            <Link to="/admin/billing/quotations" aria-current={location.pathname.startsWith('/admin/billing/')?'location':undefined}
+              className={`rounded-lg px-3.5 py-1.5 font-bold ${location.pathname.startsWith('/admin/billing/')?'bg-blue-600 text-white':'text-slate-300 hover:text-white'}`}>
+              Billing
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div role="group" aria-label="Admin notifications and account" className="col-start-2 row-start-1 flex items-center gap-2 whitespace-nowrap text-xs lg:col-start-3">
             <NotificationBell realm="admin" onNavigate={(url) => navigate(url)} />
             <button
               type="button"
               onClick={handleLogout}
-              className="bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white font-bold px-3 py-1.5 rounded-lg border border-slate-700 transition-colors cursor-pointer"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 font-bold text-slate-300 transition-colors hover:bg-red-600 hover:text-white"
             >
               Sign Out
             </button>
@@ -116,6 +113,7 @@ const AdminLayout: React.FC = () => {
 
       {/* MAIN BODY */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
+        {location.pathname.startsWith('/admin/billing/')&&<BillingNavigation admin/>}
         <Routes>
           <Route path="/admin/auctions" element={<AuctionsManager />} />
           <Route path="/admin/auction-editor" element={<AuctionBuilder />} />
@@ -125,6 +123,7 @@ const AdminLayout: React.FC = () => {
           <Route path="/admin/vendors" element={<VendorsManager />} />
           <Route path="/admin/billing/settings" element={<BillingSettings />} />
           <Route path="/admin/billing/fees" element={<AdminFeeWorkspace />} />
+          <Route path="/admin/billing/quotations" element={<QuotationWorkspace admin/>} />
           <Route path="/admin/*" element={<Navigate to="/admin/auctions" replace />} />
         </Routes>
       </main>

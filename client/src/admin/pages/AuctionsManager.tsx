@@ -50,6 +50,8 @@ export const AuctionsManager: React.FC = () => {
   const [declineTargetRequest, setDeclineTargetRequest] = useState<TenderRequest | null>(null);
   const [isDecliningRequest, setIsDecliningRequest] = useState(false);
   const [deletePermanently, setDeletePermanently] = useState(false);
+  const [requestActionError,setRequestActionError]=useState('');
+  const archiveIntake=deletePermanently&&Boolean(declineTargetRequest?.linked_billing);
 
   // URL Deep Links
   const reviewReqId=searchParams.get('reviewRequest');
@@ -127,23 +129,23 @@ export const AuctionsManager: React.FC = () => {
   const handleConfirmDeclineRequest = async () => {
     if (!declineTargetRequest) return;
     setIsDecliningRequest(true);
+    setRequestActionError('');
     try {
-      if (deletePermanently) {
-        await fetch(`/api/admin/tender-requests/${declineTargetRequest.id}`, {
+      const result=deletePermanently
+        ? await fetch(`/api/admin/tender-requests/${declineTargetRequest.id}`, {
           method: 'DELETE',
-        });
-      } else {
-        await fetch(`/api/admin/tender-requests/${declineTargetRequest.id}/reject`, {
+        })
+        : await fetch(`/api/admin/tender-requests/${declineTargetRequest.id}/reject`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reason: 'Declined by NexTrade Operations Desk per buyer requirements.' }),
         });
-      }
+      if (!result.ok) throw new Error((await result.json()).error??'Unable to update the tender request.');
       setDeclineTargetRequest(null);
       setDeletePermanently(false);
       loadData();
     } catch (err) {
-      console.error(err);
+      setRequestActionError(err instanceof Error?err.message:'Unable to update the tender request.');
     } finally {
       setIsDecliningRequest(false);
     }
@@ -447,7 +449,7 @@ export const AuctionsManager: React.FC = () => {
                       }}
                       className="text-red-500 hover:text-red-700 text-xs font-bold hover:bg-red-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
                     >
-                      🗑️ Delete Permanently
+                      {r.linked_billing?'Archive from intake':'Delete Permanently'}
                     </button>
                   </div>
                 </div>
@@ -662,19 +664,20 @@ export const AuctionsManager: React.FC = () => {
       <ConfirmModal
         isOpen={!!declineTargetRequest}
         variant="danger"
-        title={deletePermanently ? "Delete Tender Request Permanently" : "Decline Client Tender Request"}
+        title={archiveIntake?'Archive Tender Request':deletePermanently ? 'Delete Tender Request Permanently' : 'Decline Client Tender Request'}
         message={
-          deletePermanently
+          requestActionError|| (archiveIntake ? 'Remove this declined tender from the Admin intake list and retain its quotation and history.' : deletePermanently
             ? `Permanently purge "${declineTargetRequest?.title}" (${declineTargetRequest?.request_number}) from the system? This action cannot be undone.`
-            : `Are you sure you want to decline "${declineTargetRequest?.title}" (${declineTargetRequest?.request_number})? It will be removed from your active intake queue.`
+            : `Are you sure you want to decline "${declineTargetRequest?.title}" (${declineTargetRequest?.request_number})? It will be removed from your active intake queue.`)
         }
-        confirmText={deletePermanently ? "Purge Permanently" : "Decline Request"}
+        confirmText={archiveIntake?'Archive request':deletePermanently ? 'Purge Permanently' : 'Decline Request'}
         cancelText="Cancel"
         isLoading={isDecliningRequest}
         onConfirm={handleConfirmDeclineRequest}
         onCancel={() => {
           setDeclineTargetRequest(null);
           setDeletePermanently(false);
+          setRequestActionError('');
         }}
       />
     </div>

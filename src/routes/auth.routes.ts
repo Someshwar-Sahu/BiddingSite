@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { hasCompanyFee } from '../billing/company-fee-access.js';
 import { vendorReturnPath } from '../vendor-return-path.js';
+import { releaseDisconnectedVendorSeats } from '../sockets/auction-socket.js';
 import { clearRegistrationSession, registrationCookie, registrationLogin } from '../customer-registration-auth.js';
 import Database from 'better-sqlite3';
 import type { Server as SocketIOServer } from 'socket.io';
@@ -580,6 +581,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       const sessionId = cookies['nta_vendor_session'];
       if (sessionId) {
         db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(sessionId);
+        releaseDisconnectedVendorSeats(io,sessionId);
         terminateSessionSockets('nta_vendor_session', sessionId);
       }
       res.setHeader('Set-Cookie', sessionCookie('nta_vendor_session', '', 0));

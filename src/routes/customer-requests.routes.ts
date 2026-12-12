@@ -1,4 +1,5 @@
 import { allocateAuctionReference } from '../auction-reference.js';
+import { advanceProcurementQuotation, linkQuotationObligation, quotationCreationRequest, QuotationError } from '../billing/quotations.js';
 import { canManageProcurement, recordAssignment, requireEligibleAssignee, responsibleRecipient } from '../responsibility.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
@@ -794,8 +795,15 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       const effectiveCompanyName = String(org.name || 'Corporate Buyer').trim();
 
       const employeeId = (req as any).customerUser.userId as string;
-      const {requestNumber,requestId}=db.transaction(()=>{
+      const {requestNumber,requestId,replayed,quotationNotices}=db.transaction(()=>{
         if (!currentBuyer(req)) throw new TenderWorkflowError('Your buyer session is no longer active.',401);
+        const creation=quotationCreationRequest(db,employeeId,'tender',req.get('Idempotency-Key'),[org.id,req.body]);
+        if (creation.existing) {
+          const number=db.prepare('SELECT request_number FROM tender_requests WHERE id=? AND customer_org_id=?').pluck()
+            .get(creation.existing,org.id);
+          if (typeof number!=='string') throw new QuotationError('The previous submission is unavailable.');
+          return {requestNumber:number,requestId:creation.existing,replayed:true,quotationNotices:[]};
+        }
         // 2. Generate unique sequential tracking number: REQ-{CODE}-{SEQ}
         const rawCode = effectiveCompanyName.replace(/[^a-zA-Z0-9]/g, '').slice(0, 5).toUpperCase() || 'BUYER';
         const existingReqs = db
@@ -839,10 +847,13 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         );
         recordAssignment(db,{organizationId:org.id,kind:'tender',recordId:requestId,actorId:employeeId,employeeId,
           reason:'Responsibility established at buyer submission.'},null,1);
-        return {requestNumber,requestId};
+        const quotationNotices=advanceProcurementQuotation(db,org.id,requestId,null,employeeId);
+        creation.record(requestId);
+        return {requestNumber,requestId,replayed:false,quotationNotices};
       }).immediate();
 
-      createNotification(db, io || null, {
+      quotationNotices.forEach(notice=>publishNotification(io??null,notice));
+      if (!replayed) createNotification(db, io || null, {
         recipient_role: 'admin',
         title: `New Tender Request: ${requestNumber}`,
         message: `${effectiveCompanyName} submitted tender specifications for "${title}" (${lots.length} lots).`,
@@ -858,7 +869,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         message: 'Tender request successfully submitted to NexTrade Procurement Desk.',
       });
     } catch (err: any) {
-      res.status(err instanceof TenderWorkflowError?err.status:500).json({ error: err.message || 'Failed to submit tender request.' });
+      res.status(err instanceof TenderWorkflowError||err instanceof QuotationError?err.status:500).json({ error: err.message || 'Failed to submit tender request.' });
     }
   });
 
@@ -917,11 +928,12 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
   router.get('/admin/tender-requests', (req, res) => {
     try {
       const status = req.query.status as string;
-      let query = 'SELECT * FROM tender_requests';
+      let query = `SELECT tr.*, EXISTS(SELECT 1 FROM billing_obligations b WHERE b.tender_id=tr.id) AS linked_billing
+        FROM tender_requests tr WHERE NOT EXISTS (SELECT 1 FROM billing_tender_intake_archive a WHERE a.tender_id=tr.id)`;
       const params: any[] = [];
 
       if (status) {
-        query += ' WHERE status = ?';
+        query += ' AND tr.status = ?';
         params.push(status);
       }
 
@@ -984,7 +996,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
   router.post('/admin/tender-requests/:id/review', (req,res)=>{
     try {
-      const request=db.transaction(()=>{
+      const {request,notices}=db.transaction(()=>{
         const current=byTenderId.get(req.params.id,req.params.id) as any;
         requirePendingTender(current);
         requireTenderVersion(current,req.body?.specification_version);
@@ -996,8 +1008,10 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           db.prepare(`UPDATE tender_requests SET admin_reviewed_version=specification_version,
             admin_reviewed_at=CURRENT_TIMESTAMP,admin_reviewed_by=? WHERE id=?`).run((req as any).adminUser.userId,current.id);
         }
-        return byTenderId.get(current.id,current.id) as any;
+        const notices=advanceProcurementQuotation(db,current.customer_org_id,current.id,null,(req as any).adminUser.userId);
+        return {request:byTenderId.get(current.id,current.id) as any,notices};
       }).immediate();
+      notices.forEach(notice=>publishNotification(io??null,notice));
       res.json({success:true,request:presentTender(request),message:'Admin operational review complete.'});
     } catch(err:any) {res.status(err instanceof TenderWorkflowError?err.status:500).json({error:err.message});}
   });
@@ -1007,7 +1021,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
     try {
       const orgId=requireSessionOrgId(req,res);
       if (!orgId) return;
-      const {request,approved}=db.transaction(()=>{
+      const {request,approved,notices}=db.transaction(()=>{
         const current=byBuyerTenderId.get(req.params.id,req.params.id,orgId) as any;
         requirePendingTender(current);
         if (!canManageProcurement(currentBuyer(req)??undefined,current.responsible_user_id)) throw new TenderWorkflowError('Only the responsible buyer may approve this tender.',403);
@@ -1019,8 +1033,10 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         const approved=!tenderWorkflow(current).buyer_approved;
         if (approved) db.prepare(`UPDATE tender_requests SET customer_approved=1,
           customer_approved_at=CURRENT_TIMESTAMP,buyer_approved_version=specification_version WHERE id=?`).run(current.id);
-        return {request:byTenderId.get(current.id,current.id) as any,approved};
+        const notices=advanceProcurementQuotation(db,current.customer_org_id,current.id,null,(req as any).customerUser.userId);
+        return {request:byTenderId.get(current.id,current.id) as any,approved,notices};
       }).immediate();
+      notices.forEach(notice=>publishNotification(io??null,notice));
       if (approved) createNotification(db,io||null,{
         recipient_role:'admin',title:`Tender Specs Approved: ${request.request_number}`,
         message:`The corporate buyer approved the current specifications for "${request.title}".`,
@@ -1072,15 +1088,23 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
   // Admin: Delete / Remove a Tender Request (De-cluttering)
   router.delete('/admin/tender-requests/:id', (req, res) => {
     try {
-      const existing = db.prepare('SELECT * FROM tender_requests WHERE id = ? OR request_number = ?').get(req.params.id, req.params.id) as any;
-      if (!existing) return res.status(404).json({ error: 'Tender request not found.' });
-
-      db.prepare('DELETE FROM tender_requests WHERE id = ?').run(existing.id);
-
+      const archived=db.transaction(()=>{
+        const existing = db.prepare('SELECT id,status FROM tender_requests WHERE id = ? OR request_number = ?')
+          .get(req.params.id, req.params.id) as {id:string;status:string}|undefined;
+        if (!existing) throw new TenderWorkflowError('Tender request not found.',404);
+        if (db.prepare('SELECT 1 FROM billing_obligations WHERE tender_id=?').get(existing.id)) {
+          if (existing.status!=='rejected') throw new TenderWorkflowError('This tender is linked to billing history and cannot be deleted.',409);
+          db.prepare('INSERT INTO billing_tender_intake_archive(tender_id,actor_id) VALUES (?,?) ON CONFLICT(tender_id) DO NOTHING')
+            .run(existing.id,(req as any).adminUser.userId);
+          return true;
+        }
+        db.prepare('DELETE FROM tender_requests WHERE id = ?').run(existing.id);
+        return false;
+      }).immediate();
       if (io) io.emit('requests_updated');
-      res.json({ success: true, message: 'Tender request permanently removed from database.' });
+      res.json({success:true,archived,message:archived?'Tender removed from the intake list. Billing history was retained.':'Tender request permanently removed from database.'});
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(err instanceof TenderWorkflowError?err.status:500).json({error:err.message});
     }
   });
 
@@ -1131,6 +1155,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           request.delivery_timeline || null,
           request.compliance_requirements || null,request.responsible_user_id,request.responsible_user_id ? 1 : 0,request.created_by_user_id
         );
+        linkQuotationObligation(db,request.customer_org_id,request.id,auctionId);
         if (request.responsible_user_id) recordAssignment(db,{organizationId:request.customer_org_id,kind:'auction',recordId:auctionId,
           actorId:(req as any).adminUser.userId,employeeId:request.responsible_user_id,reason:'Responsibility carried forward from tender conversion.'},null,1);
 

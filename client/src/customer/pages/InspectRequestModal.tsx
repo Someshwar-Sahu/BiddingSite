@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { TenderRequest } from '../../types/procurement';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { ProcurementQuotation } from '../../components/QuotationWorkspace';
 import { tenderTimeLabel } from '../../types/tender-schedule';
 
 interface Props {
@@ -177,6 +178,7 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                 </details>}
 
                 {/* Lots Table */}
+                {request&&<ProcurementQuotation kind="tender" source={request.id} refresh={request}/>}
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between">
                     <h3 className="font-bold text-slate-800">Procurement Lots & Reserve Ceilings</h3>

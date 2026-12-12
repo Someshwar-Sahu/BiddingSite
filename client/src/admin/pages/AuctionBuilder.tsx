@@ -3,7 +3,8 @@ import { ProcurementNumberInput } from '../../components/ProcurementNumberInput'
 import { lotInputError, lotPayload, procurementNumber, type NumericDraft } from '../../types/procurement-numbers';
 import { tenderStartInput, tenderStartIso } from '../../types/tender-schedule';
 import { IstScheduleInput } from '../../components/IstScheduleInput';
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { ProcurementQuotation } from '../../components/QuotationWorkspace';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { SearchInput } from '../../components/SearchInput';
 import { CompanyPicker, read, errorMessage, type Company } from './CompanyPeople';
@@ -52,6 +53,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const creationRequest=useRef<{body:string;key:string}|null>(null);
   const [alert, setAlert] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   // Form Fields
@@ -436,10 +438,12 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
     const method = isEditing ? 'PUT' : 'POST';
 
     try {
+      const body=JSON.stringify(payload);
+      if (!isEditing&&creationRequest.current?.body!==body) creationRequest.current={body,key:crypto.randomUUID()};
       const res = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json',...(!isEditing&&creationRequest.current?{'Idempotency-Key':creationRequest.current.key}:{}) },
+        body,
       });
 
       const data = await res.json();
@@ -555,6 +559,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
           </span>
         </div>
 
+        {auctionIdParam&&<ProcurementQuotation admin kind="auction" source={auctionIdParam}/>}
         <form onSubmit={handleSubmit} className="space-y-6 text-xs">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <CompanyPicker directory={{companies,suggestions:[]}} value={customerOrgId}

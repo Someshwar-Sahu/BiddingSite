@@ -38,6 +38,7 @@ export interface TenderRequest {
   suggested_vendors: any[];
   status: 'pending_review' | 'approved' | 'rejected';
   rejection_reason?: string;
+  linked_billing?: number;
   admin_revised?: number;
   admin_revised_at?: string;
   customer_approved?: number;

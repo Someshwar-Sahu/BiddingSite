@@ -101,6 +101,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/admin/vendors', adminAuth, sendAdminBundle);
   router.get('/admin/billing/settings', adminAuth, sendAdminBundle);
   router.get('/admin/billing/fees', adminAuth, sendAdminBundle);
+  router.get('/admin/billing/quotations', adminAuth, sendAdminBundle);
 
   // ==========================================
   // REALM 2: CORPORATE BUYER WORKSPACE (TENANT ISOLATED)
@@ -123,6 +124,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/customer', customerAuth, (_req, res) => res.redirect('/customer/dashboard'));
   const companyFee = requireCompanyFee(db,true);
   router.get('/customer/billing', customerAuth, sendCustomerBundle);
+  router.get('/customer/billing/quotations', customerAuth, sendCustomerBundle);
   router.get('/customer/dashboard', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/request-tender', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/auctions/:id', customerAuth, companyFee, sendCustomerBundle);

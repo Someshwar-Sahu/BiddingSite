@@ -169,6 +169,7 @@ export const TenderCreationWizard: React.FC = () => {
   };
 
   const uploadSequence = useRef(0);
+  const creationRequest=useRef<{body:string;key:string}|null>(null);
   const [csvPending, setCsvPending] = useState(false);
   const [csvError, setCsvError] = useState('');
   const handleCsvUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -376,10 +377,12 @@ export const TenderCreationWizard: React.FC = () => {
     };
 
     try {
+      const body=JSON.stringify(payload);
+      if (creationRequest.current?.body!==body) creationRequest.current={body,key:crypto.randomUUID()};
       const res = await fetch('/api/customer/tender-requests', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json','Idempotency-Key':creationRequest.current.key },
+        body,
       });
 
       const data = await res.json();

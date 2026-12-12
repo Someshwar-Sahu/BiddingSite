@@ -224,9 +224,7 @@ export const VendorBiddingApp: React.FC = () => {
       if (typeof data.isPrimaryBidder === 'boolean') {
         setIsPrimaryBidder(data.isPrimaryBidder);
       }
-      if (data.activeBidderSeatHeld === true && !data.isPrimaryBidder) {
-        setIsSeatAvailable(false);
-      }
+      setIsSeatAvailable(data.activeBidderSeatHeld===false && data.isPrimaryBidder===false);
 
       if (Array.isArray(data.lots) && data.lots.length > 0) {
         setLots((prevLots) => {
@@ -345,12 +343,14 @@ export const VendorBiddingApp: React.FC = () => {
     });
 
     // Seat Concurrency Listeners
-    socket.on('bidding_seat_available', () => {
+    socket.on('bidding_seat_available', (event:{auctionId:string}) => {
+      if (event.auctionId!==auctionId) return;
       setIsSeatAvailable(true);
       addToast('💡 The active bidding seat for your company is now available.', 'info');
     });
 
-    socket.on('bidding_seat_occupied', () => {
+    socket.on('bidding_seat_occupied', (event:{auctionId:string}) => {
+      if (event.auctionId!==auctionId) return;
       setIsSeatAvailable(false);
     });
 
@@ -644,7 +644,9 @@ export const VendorBiddingApp: React.FC = () => {
         <aside aria-label="Mirror Mode Notification" className="bg-amber-950/80 border-b border-amber-700/60 text-amber-200 px-4 py-2.5 text-center text-xs flex items-center justify-center gap-2">
           <span>👀</span>
           <span>
-            <strong>Read-Only Mirror Mode:</strong> A colleague holds the active bidding seat for your company. Controls are locked to prevent conflicting submissions.
+            <strong>Read-Only Mirror Mode:</strong> {isSeatAvailable
+              ? 'The bidding seat is available to claim.'
+              : 'The bidding seat is in use or reserved for a reconnecting session.'}
           </span>
           {isSeatAvailable && (
             <button

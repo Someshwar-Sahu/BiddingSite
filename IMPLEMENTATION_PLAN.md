@@ -175,3 +175,19 @@ Phase 4 is owner-accepted on `phase4-corrections-mKHzGx/retry-Rramqm`. Gate Phas
 Phase 4A is owner-approved for progression on `phase4a-corrections-2mBQuN/retry-u96DSi`. After confirmation of the Phase 4A commit, begin Phase 5 by investigating the reported explicit-logout and fresh-login bidding-seat state. Preserve the existing exclusive seat model and original logout, disconnect and relinquishment rules. Include the focused regression and final manual check within Phase 5. The next deliverable is the approved original A4 quotation in [QUOTATION_DESIGN_SPEC.md](QUOTATION_DESIGN_SPEC.md).
 
 Phase 9B must deliver vendor account settings, change PIN with the current credential, verified-email forgotten-PIN recovery and appropriate Admin-assisted recovery. Reset links must expire and be single-use. Invalidate sessions after reset, notify the vendor of credential changes, and enforce rate limits and failed-attempt controls. Keep vendor and Admin financial PINs separate. Preserve the vendor presentation scope, native dependency release checks and the actual hosting-laptop capacity test.
+
+### Phase 5 correction and dependent phase gates
+
+| Phase | Gate |
+|---|---|
+| 5 | Automatic company-scoped quotation association and issue rules, standalone token quotations, acceptance and history, direct Billing navigation and procurement links, and visual approval of the Tele Services-inspired PDF. Reopen no previous financial decisions. |
+| 6 | Manual UTR and bank-credit verification, TDS and adjustments, secure finance links, and eligible advance token issuance. Use the immutable quote unit price and quantity to determine the amount to settle and preserve per-token attributable payment. |
+| 7 | Customer-initiated pay-later request and Admin decision, terms/capacity/overdue/grace enforcement, and authorization before auction launch. Integrate pay now and eligible token or pass reservation without price-difference charges. |
+| 8 | Cancellation, restoration, eligible pass issuance, and mutually exclusive redemption and refunds. Base refunds on original attributable eligible payment and prior adjustments. |
+| 9 | Integrated Billing dashboard, expanded documents and usability, plus the deferred vendor improvements and secure PIN change and recovery. |
+
+Phase 5 uses additive SQLite tables for immutable standalone quantity and keyed procurement replays. The established fee version foreign key stays tied to the unit price. The standalone settlement total is unit price multiplied by quantity, bounded to safe integer paise. Current acceptance stores the existing immutable quote revision. Existing procurement, logo, issuer, terms and bank snapshots survive the migration. Back up the persistent synthetic QA database using the existing launcher after automated gates pass.
+
+Final Phase 5 polish covers the default and historical quote logo, clear buyer billing details, one Admin Billing entry, notification positioning and aligned Billing filters. Phase 6 includes the available-token count only after eligible verified issuance. Phase 9A completes the Admin/customer Billing dashboards, Phase 9B covers vendor UX and secure PIN change and recovery, and Phase 9C covers the remaining shared UI and financial document consistency. The Phase 10 Windows clean-install and hosting-laptop capacity gates remain unchanged.
+
+Phase 5 is owner-approved for progression from `phase5-corrections-q7xyoI` with the draft cancellation and logo observations carried forward. Begin Phase 6 after the owner confirms the Phase 5 commit. Review the approved payment and entitlement foundations, then deliver manual verification and reconciliation, scoped finance links, actual token issuance and visibility, and shared branded acknowledgment and receipt documents. Keep due dates, overdue/credit restrictions, redemption and auction launch authorization in Phase 7. Keep paid cancellation, restoration, refunds and outward bank transfers in Phase 8.

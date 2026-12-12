@@ -11,6 +11,7 @@ import { registrationCookie } from '../customer-registration-auth.js';
 
 interface ActiveSeat {
   socketId: string;
+  auctionId: string;
   vendorId: string;
   claimedAt: Date;
   ownerSessionId: string;
@@ -20,6 +21,26 @@ interface ActiveSeat {
 // In-memory state tracking:
 // 1. Primary Bidding Seat: (auctionId:vendorId) -> ActiveSeat
 const activeBiddingSeats = new Map<string, ActiveSeat>();
+
+export function releaseDisconnectedVendorSeats(io: SocketIOServer|undefined, sessionId: string) {
+  for (const [key,seat] of activeBiddingSeats) {
+    if (seat.ownerSessionId!==sessionId||!seat.disconnectTimeout) continue;
+    clearTimeout(seat.disconnectTimeout);
+    activeBiddingSeats.delete(key);
+    io?.to(`auction:${seat.auctionId}:vendor:${seat.vendorId}`).emit('bidding_seat_available',{
+      auctionId:seat.auctionId,vendorId:seat.vendorId,
+    });
+  }
+}
+
+function eligibleSeat(db: Database.Database, key: string, vendorId: string) {
+  const seat = activeBiddingSeats.get(key);
+  if (!seat?.disconnectTimeout) return seat;
+  if (validateSession(db,seat.ownerSessionId,'vendor')?.organizationId===vendorId) return seat;
+  clearTimeout(seat.disconnectTimeout);
+  activeBiddingSeats.delete(key);
+  return undefined;
+}
 
 // 2. Presence tracking: auctionId -> (vendorId -> Set<socketId>)
 const auctionVendorPresence = new Map<string, Map<string, Set<string>>>();
@@ -145,7 +166,7 @@ export function registerAuctionSockets(
         const seat = activeBiddingSeats.get(seatKey);
         if (seat?.socketId === socket.id) {
           if (seat.disconnectTimeout) clearTimeout(seat.disconnectTimeout);
-          if (retainDisconnectGrace) {
+          if (retainDisconnectGrace && validateSession(db,seat.ownerSessionId,'vendor')?.organizationId===vendorId) {
             seat.disconnectTimeout = setTimeout(() => {
               // Never delete a newly claimed/reconnected seat.
               if (activeBiddingSeats.get(seatKey) === seat && seat.socketId === socket.id) {
@@ -433,16 +454,20 @@ export function registerAuctionSockets(
           vMap.get(invite.vendor_id)!.add(socket.id);
 
           // Evaluate Primary Bidder Seat
-          const currentSeat = activeBiddingSeats.get(seatKey);
+          const currentSeat = eligibleSeat(db,seatKey,invite.vendor_id);
           if (!currentSeat) {
             // First member to join claims the seat
             activeBiddingSeats.set(seatKey, {
               socketId: socket.id,
+              auctionId:data.auctionId,
               vendorId: invite.vendor_id,
               claimedAt: new Date(),
               ownerSessionId: vendorSession!.sessionId,
             });
             isPrimaryBidder = true;
+            io.to(`auction:${data.auctionId}:vendor:${invite.vendor_id}`).emit('bidding_seat_occupied',{
+              auctionId:data.auctionId,vendorId:invite.vendor_id,
+            });
           } else if (currentSeat.disconnectTimeout && currentSeat.ownerSessionId === vendorSession!.sessionId) {
             // Reconnect recovery is reserved for the SAME authenticated session.
             clearTimeout(currentSeat.disconnectTimeout);
@@ -513,6 +538,7 @@ export function registerAuctionSockets(
       const seat = activeBiddingSeats.get(seatKey);
 
       if (seat && seat.socketId === socket.id) {
+        if (seat.disconnectTimeout) clearTimeout(seat.disconnectTimeout);
         activeBiddingSeats.delete(seatKey);
         session.isPrimaryBidder = false;
         socket.emit('seat_relinquished');
@@ -529,7 +555,6 @@ export function registerAuctionSockets(
       if (!session || !session.auctionId || !session.vendorId || session.role !== 'vendor') return;
 
       const seatKey = `${session.auctionId}:${session.vendorId}`;
-      const seat = activeBiddingSeats.get(seatKey);
 
       const cookies = parseCookies(socket.handshake.headers.cookie);
       const vendorSession = validateSession(db, cookies['nta_vendor_session'], 'vendor');
@@ -542,9 +567,11 @@ export function registerAuctionSockets(
           inv.status !== 'approved' || !inv.password_hash) {
         return socket.emit('error_message', {code: 'UNAUTHORIZED', message: 'Reauthenticate with an active supplier invitation.'});
       }
+      const seat = eligibleSeat(db,seatKey,session.vendorId);
       if (!seat) {
         activeBiddingSeats.set(seatKey, {
           socketId: socket.id,
+          auctionId:session.auctionId,
           vendorId: session.vendorId,
           ownerSessionId: vendorSession.sessionId,
           claimedAt: new Date(),

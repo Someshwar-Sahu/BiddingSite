@@ -11,6 +11,7 @@ import { CustomerRegistration, CustomerRegistrationStatus } from './CustomerRegi
 import { CustomerSetupPassword } from './pages/CustomerSetupPassword';
 import { customerSessionInvalidated } from '../hooks/useNotifications';
 import { FeeWorkspace } from '../components/FeeWorkspace';
+import { BillingNavigation, QuotationWorkspace } from '../components/QuotationWorkspace';
 
 const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed,onAgreed}) => {
   const [org, setOrg] = useState<Organization | null>(null);
@@ -65,7 +66,7 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
 
           <nav aria-label="Buyer navigation" className="col-span-2 row-start-2 flex flex-wrap items-center gap-1 border-t border-slate-700 pt-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-0 lg:pt-0">
             {agreed && <Link to="/customer/dashboard" aria-current={pathname==='/customer/dashboard'?'page':pathname.startsWith('/customer/auctions/')||pathname==='/customer/request-tender'?'location':undefined}
-              className={navClass(pathname!=='/customer/billing')}>Procurement Dashboard</Link>}
+              className={navClass(!pathname.startsWith('/customer/billing'))}>Procurement Dashboard</Link>}
             <NavLink to="/customer/billing" className={({isActive})=>navClass(isActive)}>Billing</NavLink>
           </nav>
           <div className="col-start-2 row-start-1 flex items-center gap-1 lg:col-start-3" role="group" aria-label="Notifications and account">
@@ -85,8 +86,10 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
 
       {/* MAIN BODY */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
+        {pathname.startsWith('/customer/billing')&&<BillingNavigation quotations={agreed}/>}
         <Routes>
           <Route path="/customer/billing" element={<FeeWorkspace onAgreed={onAgreed}/>} />
+          <Route path="/customer/billing/quotations" element={agreed?<QuotationWorkspace/>:<Navigate to="/customer/billing" replace/>} />
           {agreed && <Route path="/customer/dashboard" element={<CustomerDashboard />} />}
           {agreed && <Route path="/customer/request-tender" element={<TenderCreationWizard />} />}
           {agreed && <Route path="/customer/auctions/:id" element={<CustomerAuctionDetail />} />}

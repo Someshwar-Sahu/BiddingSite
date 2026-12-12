@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { SearchIcon, searchField } from './SearchInput';
+import { SearchIcon, searchField, searchLabel } from './SearchInput';
 
 export type SearchOption = { id: string; primary: string; secondary?: string; searchFields?: readonly string[] };
 
@@ -90,7 +90,7 @@ export function SearchableSelect({ options, value, onChange, label, placeholder,
     if (event.relatedTarget instanceof Node && (root.current?.contains(event.relatedTarget) || popup.current?.contains(event.relatedTarget))) return;
     if (expanded) close();
   }}>
-    <label htmlFor={id} className="mb-1 block text-sm font-semibold text-slate-800">{label}{required && <span aria-hidden="true"> *</span>}</label>
+    <label htmlFor={id} className={searchLabel}>{label}{required && <span aria-hidden="true"> *</span>}</label>
     <div className="relative">
       <span className="pointer-events-none absolute left-3 top-4 text-slate-500"><SearchIcon/></span>
       <input ref={input} id={id} role="combobox" type="text" autoComplete="off" disabled={disabled} aria-required={required}

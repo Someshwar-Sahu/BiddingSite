@@ -4,6 +4,7 @@ import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useState } from 'react';
 import { TenderRequest, Lot } from '../../types/procurement';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { ProcurementQuotation } from '../../components/QuotationWorkspace';
 import { tenderStartInput, tenderStartIso, tenderTimeLabel } from '../../types/tender-schedule';
 
 interface Props {
@@ -328,6 +329,7 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
                 </div>
 
                 {/* Lots Editor */}
+                {request&&<ProcurementQuotation admin kind="tender" source={request.id} refresh={request}/>}
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <div className="flex items-center justify-between">
                     <h3 className="font-bold text-slate-800">Procurement Lots & Ceilings</h3>

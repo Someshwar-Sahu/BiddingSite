@@ -1,6 +1,6 @@
 # NexTrade platform terms · drafting record
 
-Status: Phase 4 working draft. Company fee assent is implemented for isolated verification under `company-fee-draft-v1`. The owner and qualified Indian legal and accounting advisers must review commercial wording and provider details before publication.
+Status: Phase 5 working draft. Isolated QA currently uses `company-fee-draft-v1`, `auction-quote-draft-v1`, and `advance-token-quote-v1` for their respective acceptance records. The owner and qualified Indian legal and accounting advisers must review commercial wording and provider details before publication.
 
 The archived application describes NexTrade as a digital auction facilitator. Buyer-side auction reports present indicative savings and require buyer confirmation of award and settlement. Vendor auction screens describe descending bids and show the underlying tender conditions. Platform billing terms must explain the distinct hosting service, the role of corporate buyers and suppliers and the separate procurement contract.
 
@@ -44,3 +44,8 @@ The agreed fee takes effect at mutual acceptance and is protected for 30 elapsed
 After a genuine failed revision outside protection and with no live response opportunity, Operations may explicitly keep the fee and begin another protection period or suspend future eligible cash and credit commitments, with a recorded reason. Fee suspension preserves the agreed price and existing approved rights. The separate quotation, payment and pass workflows will specify how eligibility is enforced. Fee suspension does not deactivate employee accounts, interrupt bidding or prevent access to concluded reports.
 
 The in-app Phase 4 text marks payment, refund and pass workflows as prospective. Publication still requires the approved operator identity and contacts, tax treatment, bank suitability, dispute and jurisdiction terms, privacy and retention language, and refund timing and liability review. A new published terms version must preserve historical assent and must never replace the wording of the recorded draft version.
+### Advance service quotations and financial arrangement requests
+
+An advance purchase quotation states the number of whole NexTrade auction tokens, the agreed unit price, and the total. Authorized customer acceptance records agreement to those terms. Eligible verified payment is required before any token is credited. An eligible token covers one auction service. Its coverage continues when the service fee changes and does not create a cash balance or a price difference. Cancellation, restoration and approved refund eligibility follow the applicable policy. An eligible refund is based on the original verified amount attributable to the entitlement, with applicable withholding and earlier adjustments accounted for.
+
+Where the applicable company policy allows it, authorized customer users may request deferred payment for a procurement quotation. NexTrade reviews the request against the company's limits, obligations and approved deadlines. A request alone does not authorize bidding or create an entitlement. Review the recorded approval and payment deadline before proceeding. These provisions are for the later payment, financial-authorization and cancellation phases and require owner and legal review before publication.

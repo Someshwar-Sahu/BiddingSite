@@ -1,4 +1,5 @@
 import { allocateAuctionReference } from '../auction-reference.js';
+import { advanceProcurementQuotation, quotationCreationRequest, QuotationError } from '../billing/quotations.js';
 import { recordAssignment,requireEligibleAssignee,responsibleRecipient } from '../responsibility.js';
 import { tenderSchedule } from '../tender-specifications.js';
 import { auctionNumber, validAuctionLots, isTerminalAuction, optionalTextUpdate } from '../auction-validation.js';
@@ -286,6 +287,9 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
     if (!(trigger >= 0) || !(buffer >= 0)) return res.status(400).json({error:'Enter nonnegative anti-sniping trigger and hard stop buffer values.'});
 
     const transaction = db.transaction(() => {
+      const userId=(req as any).adminUser.userId as string;
+      const creation=quotationCreationRequest(db,userId,'auction',req.get('Idempotency-Key'),req.body);
+      if (creation.existing) return {id:creation.existing,replayed:true as const};
       if (typeof responsible_user_id!=='string' || !responsible_user_id) throw new Error('Select an employee responsible for this auction.');
       requireEligibleAssignee(db,customer_org_id,responsible_user_id);
       const org = db.prepare('SELECT name FROM organizations WHERE id = ?').get(customer_org_id) as {name: string} | undefined;
@@ -318,6 +322,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       );
       recordAssignment(db,{organizationId:customer_org_id,kind:'auction',recordId:id,actorId:(req as any).adminUser.userId,
         employeeId:responsible_user_id,reason:'Admin assigned the responsible employee on creation.'},null,1);
+      const quotationNotices=advanceProcurementQuotation(db,customer_org_id,null,id,userId);
 
       if (Array.isArray(lots)) {
         lots.forEach((lot: any, index: number) => {
@@ -352,19 +357,22 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         WHERE ai.auction_id = ? AND ai.role = 'vendor' AND ai.is_revoked = 0
           AND v.status = 'approved' AND v.password_hash <> ''
       `).all(id) as {token:string;company_name:string;email:string|null}[];
-      return {id,pendingOnboarding,notification,createdInvites};
+      creation.record(id);
+      return {id,pendingOnboarding,notification,createdInvites,quotationNotices,replayed:false as const};
     });
 
     let created: ReturnType<typeof transaction>;
     try {
       created=transaction.immediate();
     } catch (err: any) {
-      return res.status(400).json({ error: err.message });
+      return res.status(err instanceof QuotationError?err.status:400).json({ error: err.message });
     }
 
-    const {id,pendingOnboarding,notification,createdInvites}=created;
+    if (created.replayed) return res.json({success:true,auctionId:created.id});
+    const {id,pendingOnboarding,notification,createdInvites,quotationNotices}=created;
     res.json({ success: true, auctionId: id });
     publishNotification(io??null,notification);
+    quotationNotices.forEach(notice=>publishNotification(io??null,notice));
     if (pendingOnboarding.length > 0) {
       dispatchVendorOnboardingEmails(pendingOnboarding).catch((err) =>
         console.error('Error sending vendor onboarding emails on auction create:', err)
