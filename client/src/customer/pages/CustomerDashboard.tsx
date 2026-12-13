@@ -376,6 +376,11 @@ export const CustomerDashboard: React.FC = () => {
                           <span>📝</span> Request Amendment
                         </button>
                       )}
+                      {isScheduled && auc.can_amend === false && (
+                        <p className="text-xs text-slate-600">{auc.responsible_name
+                          ? 'The responsible buyer can request an amendment.'
+                          : 'Contact NexTrade Operations to assign a responsible buyer before requesting changes.'}</p>
+                      )}
                       {isEnded && (
                         <a
                           href={`/api/customer/auctions/${auc.id}/pdf`}

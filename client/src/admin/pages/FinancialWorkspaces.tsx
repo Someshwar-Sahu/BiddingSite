@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useState,type ReactNode} from 'react';
 import {Link,Navigate,useLocation,useParams,useSearchParams} from 'react-router-dom';
-import {FinancialPagination,IssuedTokenRows,PaymentDetail,PaymentRows,PaymentWorkspace,PendingTokenRows,usePaymentRead,
+import {FinancialPagination,IssuedTokenRows,PaymentDetail,PaymentRows,PaymentWorkspace,PendingTokenRows,TokenAllocation,usePaymentRead,
   type DirectoryRow,type PendingPurchase,type Token} from '../../components/PaymentWorkspace';
 import {paymentButton as button,paymentMoney as money} from '../../components/PaymentSubmission';
 import {SearchInput} from '../../components/SearchInput';
@@ -272,6 +272,8 @@ export function AdminTokens() {
   const {companyId}=useParams();
   const [params]=useSearchParams();
   const legacy=params.get('company');
+  const token=params.get('token'),ordinal=params.get('ordinal');
+  if (token&&ordinal) return <TokenAllocation token={token} ordinal={ordinal} admin/>;
   if (companyId) return <CompanyTokens key={companyId} id={companyId}/>;
   if (legacy) return <Navigate replace to={companyPath(tokens,legacy)}/>;
   return <CompaniesDirectory kind="tokens"/>;

@@ -22,9 +22,10 @@ export const AuctionsManager: React.FC = () => {
   const [amendments, setAmendments] = useState<Amendment[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
+  const [financialFilter,setFinancialFilter]=useState('all');
   const [activeInvitesAuction, setActiveInvitesAuction] = useState<{ id: string; title: string } | null>(null);
 
-  const [auctionControl, setAuctionControl] = useState<{id:string; action:'end'|'extend'|'cancel'; reason:string; minutes:string}|null>(null);
+  const [auctionControl, setAuctionControl] = useState<{id:string; action:'start'|'end'|'extend'|'cancel'; reason:string; minutes:string}|null>(null);
   const [auctionControlError, setAuctionControlError] = useState('');
   const [auctionControlBusy, setAuctionControlBusy] = useState(false);
   const submitAuctionControl = async (e: React.FormEvent) => {
@@ -168,7 +169,8 @@ export const AuctionsManager: React.FC = () => {
     if (!matchesSearch) return false;
 
     if (activeTab === 'live') return a.status === 'live' || a.status === 'extended';
-    if (activeTab === 'scheduled') return a.status === 'scheduled';
+    if (activeTab === 'scheduled') return a.status === 'scheduled'&&
+      (financialFilter==='all'||(financialFilter==='held'?Boolean(a.financial_hold):!a.financial_hold));
     if (activeTab === 'ended') return a.status === 'ended' || a.status === 'cancelled';
     if (activeTab === 'all') return true;
     return false;
@@ -460,6 +462,13 @@ export const AuctionsManager: React.FC = () => {
       )}
 
       {/* 5. TAB VIEW: AUCTIONS LIST (LIVE, SCHEDULED, ENDED, ALL) */}
+      {activeTab==='scheduled'&&<label className="flex flex-wrap items-center gap-2 text-sm">
+        Financial readiness <select className="rounded-lg border bg-white p-2" value={financialFilter}
+          onChange={event=>setFinancialFilter(event.target.value)}>
+          <option value="all">All scheduled auctions</option><option value="ready">Financially ready</option>
+          <option value="held">Billing hold</option>
+        </select>
+      </label>}
       {(activeTab === 'live' || activeTab === 'scheduled' || activeTab === 'ended' || activeTab === 'all') && (
         <div className="space-y-4 animate-in fade-in duration-150">
           {displayedAuctions.length === 0 ? (
@@ -513,6 +522,9 @@ export const AuctionsManager: React.FC = () => {
                       </div>
 
                       <h3 className="text-base font-bold text-slate-900">{auc.title}</h3>
+                      {isScheduled&&<p className={auc.financial_hold?'text-amber-800':'text-green-800'}>
+                        {auc.financial_hold?'Billing hold · '+auc.financial_hold:'Financially ready'}
+                      </p>}
                       <p className="text-[11px] text-slate-500">
                         Corporate Client: <strong className="text-slate-700">{auc.customer_name || 'Direct Enterprise Client'}</strong>
                       </p>
@@ -550,6 +562,9 @@ export const AuctionsManager: React.FC = () => {
                         <button type="button" onClick={() => setAuctionControl({id:auc.id,action:'end',reason:'',minutes:''})}
                           className="px-3 py-2 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 font-semibold">■ End Now</button>
                       </>}
+                      {isScheduled&&!auc.financial_hold&&Date.parse(auc.scheduled_start??'')<=Date.now()&&
+                        <button type="button" onClick={()=>setAuctionControl({id:auc.id,action:'start',reason:'',minutes:''})}
+                          className="px-3 py-2 rounded-lg border border-green-300 text-green-800 bg-green-50 font-semibold">Start auction</button>}
                       {(isLive || isScheduled) && <button type="button"
                         onClick={() => setAuctionControl({id:auc.id,action:'cancel',reason:'',minutes:''})}
                         className="px-3 py-2 rounded-lg border border-red-300 text-red-700 bg-red-50 font-semibold">Cancel Auction</button>}
@@ -615,8 +630,10 @@ export const AuctionsManager: React.FC = () => {
 
       {auctionControl && <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
         <form onSubmit={submitAuctionControl} className="bg-white rounded-xl p-6 max-w-md w-full space-y-4 text-sm">
-          <h2 className="font-bold text-lg">{auctionControl.action === 'end' ? 'End auction immediately?' : auctionControl.action === 'extend' ? 'Extend live auction' : 'Cancel auction'} — {auctionControl.id}</h2>
-          <p className="text-xs text-slate-500">The action and reason will be stored in the audit log. Ending or cancelling stops further bidding; ending does not automatically award a contract.</p>
+          <h2 className="font-bold text-lg">{auctionControl.action==='start'?'Start scheduled auction':auctionControl.action === 'end' ? 'End auction immediately?' : auctionControl.action === 'extend' ? 'Extend live auction' : 'Cancel auction'} · {auctionControl.id}</h2>
+          <p className="text-xs text-slate-500">{auctionControl.action==='start'?
+            'Starting rechecks the approved schedule and financial authorization before opening bidding. The reason is recorded.':
+            'The action and reason are recorded. Ending or cancelling stops further bidding.'}</p>
           {auctionControl.action === 'extend' && <label className="block text-xs font-semibold">Additional minutes (1–120)
             <ProcurementNumberInput min={1} max={120} required value={auctionControl.minutes}
               onValueChange={value => setAuctionControl(c => c ? {...c,minutes:value} : c)}

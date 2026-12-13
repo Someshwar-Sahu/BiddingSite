@@ -29,3 +29,7 @@ npm run prestart
 ```
 
 Use .env.example to prepare environment settings for that installation. Set DATABASE_PATH and APP_BASE_URL for the deployment. Reports are generated under the process working directory in storage/reports and data/reports. Each new report is stored under a directory derived from its database identifiers. Download names stay the same. Preserve both report trees and use the SQLite backup procedure in FINAL_QA_REPORT.md before any release switch. Start an authorized installation with npm start.
+### Phase 7 correction and visual review
+
+Run `cd /d "E:\Projects\BiddingSite" && call tests\run-phase7-corrections.cmd` in Windows CMD. Keep the existing pinned dependencies and Chromium cache for this focused run. After the success marker, use `call tests\phase7-review.cmd "<build directory>" "<passing evidence directory>"`. The review server listens on port 3017 and uses a copy of the generated synthetic SQLite snapshot. See `visual-review\SCENARIOS.md` for sign-ins and `ui-samples\INDEX.md` for captured screens in the evidence directory. The Phase 10 clean installation and actual host capacity checks remain separate.
+Append `manual-copy` to the Phase 7 review command to use the usual saved QA accounts and records. The launcher backs up the dedicated manual QA SQLite database through a read-only connection and runs against the resulting isolated copy. Stop the prior QA server before starting another one on port 3017. Review changes in the copy do not carry back to the manual database.

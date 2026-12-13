@@ -1,4 +1,5 @@
 import { customerNotificationRoom } from '../notifications.js';
+import {mayUseOperationalInvitations} from '../billing/auction-finance.js';
 import { hasCompanyFee } from '../billing/company-fee-access.js';
 import { refreshActiveInvitations } from '../auction-invitations.js';
 import { Server as SocketIOServer, Socket } from 'socket.io';
@@ -227,6 +228,8 @@ export function registerAuctionSockets(
           allowed = !!currentInvite && currentInvite.role === 'customer_observer' &&
             !currentInvite.is_revoked && Date.now() < parseUtcTimestamp(currentInvite.expires_at).getTime();
         }
+        if ((room.realm==='vendor'||room.realm==='observer_token')&&!mayUseOperationalInvitations(db,socket.data.auctionId))
+          allowed=false;
         if (!allowed) {
           leaveAuctionParticipation(false);
           socket.emit('error_message', {code:'AUTH_EXPIRED', message:'Your auction access has ended. Sign in or obtain a current invitation.'});
@@ -345,6 +348,8 @@ export function registerAuctionSockets(
         }
 
         // B. Token-based Supplier / Observer verification
+        if (!mayUseOperationalInvitations(db,data.auctionId))
+          return socket.emit('error_message',{code:'INVALID_ROOM',message:'This auction room is currently unavailable.'});
         const invite = db
           .prepare(`
             SELECT i.*, v.company_name as vendorCompanyName, v.status as vendorStatus 

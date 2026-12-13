@@ -56,6 +56,7 @@ export interface TenderRequest {
 }
 
 export interface Auction {
+  financial_hold?: string | null;
   can_amend?: boolean;
   responsible_name?: string | null;
   id: string;

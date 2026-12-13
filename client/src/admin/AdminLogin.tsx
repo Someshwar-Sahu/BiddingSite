@@ -1,9 +1,9 @@
 import { BrandMark } from '../components/BrandMark';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export const AdminLogin: React.FC = () => {
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const passwordInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -18,8 +18,10 @@ export const AdminLogin: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const field = passwordInput.current;
+    if (!field || isLoading) return;
     setError(null);
     setIsLoading(true);
 
@@ -27,7 +29,7 @@ export const AdminLogin: React.FC = () => {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password: field.value }),
       });
 
       const data = await res.json();
@@ -35,6 +37,7 @@ export const AdminLogin: React.FC = () => {
 
       window.location.href = data.redirect || '/admin/auctions';
     } catch (err: any) {
+      field.value = '';
       setError(err.message || 'Authentication failed');
     } finally {
       setIsLoading(false);
@@ -63,8 +66,11 @@ export const AdminLogin: React.FC = () => {
         {/* LOGIN FORM */}
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="font-bold text-slate-300 block mb-1">Administrative Email</label>
+            <label htmlFor="admin-login-email" className="font-bold text-slate-300 block mb-1">Administrative Email</label>
             <input
+              id="admin-login-email"
+              name="username"
+              autoComplete="username"
               type="email"
               required
               value={email}
@@ -75,12 +81,14 @@ export const AdminLogin: React.FC = () => {
           </div>
 
           <div>
-            <label className="font-bold text-slate-300 block mb-1">Security Passkey / Password</label>
+            <label htmlFor="admin-login-password" className="font-bold text-slate-300 block mb-1">Security Passkey / Password</label>
             <input
+              id="admin-login-password"
+              name="password"
+              autoComplete="current-password"
+              ref={passwordInput}
               type="password"
               required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••••••"
               className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />

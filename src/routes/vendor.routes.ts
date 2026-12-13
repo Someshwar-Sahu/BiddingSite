@@ -1,4 +1,5 @@
 import { randomInt, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import {mayUseOperationalInvitations} from '../billing/auction-finance.js';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { requireVendorAuth, parseCookies, validateSession, hashPassword, createSession, sessionCookie } from '../auth.js';
@@ -353,7 +354,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
       `).all(vendorId) as any[];
 
       // Enhance with lot statistics per auction
-      const tendersWithStats = invites.map((inv) => {
+      const tendersWithStats = invites.filter(inv=>inv.status!=='scheduled'||mayUseOperationalInvitations(db,inv.auction_id)).map((inv) => {
         const lots = db.prepare(`
           SELECT id, lot_number, product_name, quantity, uom, start_price, 
                  current_lowest_bid, current_l1_vendor_id, status

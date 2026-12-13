@@ -5,7 +5,8 @@ import {companyFeeEligibility} from './fees.js';
 import {settingVersion} from './settings-history.js';
 import {persistNotification} from '../notifications.js';
 import {MAX_PAISE} from './money.js';
-import {paymentBalance,paymentQuote} from './payments.js';
+import {PaymentError,paymentBalance,paymentQuote} from './payments.js';
+import {assertNewCashCommitment,previewCreditDeadline,saveCreditSnapshot} from './auction-finance.js';
 
 const day=86_400_000;
 export const quotationTermsVersion='auction-quote-draft-v1';
@@ -113,7 +114,8 @@ export function quotationForProcurement(db:Database.Database,actor:Actor,kind:st
   if (!row) return null;
   const detail=readQuotation(db,actor,row.id);
   return {id:row.id,reference:detail.row.reference,blocked:detail.blocked,mayAccept:detail.mayAccept,
-    currentFeePaise:detail.currentFeePaise,version:detail.versions[0]};
+    currentFeePaise:detail.currentFeePaise,version:detail.versions[0],
+    acceptedRevision:detail.versions.find(version=>version.status==='accepted')?.revision};
 }
 
 export function quotationCreationRequest(db:Database.Database,userId:string,kind:'tender'|'auction'|'token',key:unknown,payload:unknown) {
@@ -243,6 +245,7 @@ export function readQuotation(db:Database.Database,actor:Actor,id:string) {
     ? actor.party==='admin'?preparationBlocker(db,row,Boolean(history.length)): 'NexTrade Operations will prepare or issue the quotation after the required review and billing setup.'
     : null;
   return {row:{...row,status:closed?'cancelled':'available'},blocked,mayAccept:contactsFor(db,row,actor).mayAccept,
+    creditPreview:row.token_quantity?null:previewCreditDeadline(db,row.organization_id,now),
     currentFeePaise:db.prepare('SELECT fee_paise FROM billing_fee_agreements WHERE organization_id=? ORDER BY revision DESC LIMIT 1')
       .pluck().get(row.organization_id),
     validityDays:db.prepare('SELECT quotation_validity_days FROM billing_policy_defaults WHERE singleton=1').pluck().get(),
@@ -265,8 +268,9 @@ export function readQuotationDocument(db:Database.Database,actor:Actor,id:string
       WHERE b.obligation_id=? AND b.revision=? AND s.kind='bank'`).get(id,revision) as {revision:number;document:string}|undefined;
     if (bank) {
       snapshot.bank=JSON.parse(bank.document) as Fields;
+      const acceptedQuote=paymentQuote(db,id,revision);
       snapshot.historicalBank=bank.revision!==settingVersion(db,'bank')?.revision||
-        paymentBalance(db,paymentQuote(db,id,revision)).outstanding===0;
+        acceptedQuote.token_covered===1||paymentBalance(db,acceptedQuote).outstanding===0;
     }
   }
   const logo=version.logo_digest?db.prepare('SELECT png FROM billing_logo_assets WHERE digest=?').pluck().get(version.logo_digest) as Buffer|undefined:undefined;
@@ -308,6 +312,14 @@ export function changeQuotation(db:Database.Database,actor:Actor,id:string,input
       throw new QuotationError('Resolve the pending payment submission before changing the quotation.');
     if (accepted && db.prepare('SELECT 1 FROM billing_ledger_entries WHERE obligation_id=? LIMIT 1').get(id))
       throw new QuotationError('The accepted fee is fixed once settlement begins.');
+    if (accepted && (db.prepare('SELECT 1 FROM billing_token_reservations WHERE obligation_id=?').get(id)||
+        db.prepare(`SELECT 1 FROM billing_credit_requests r LEFT JOIN billing_credit_decisions d ON d.request_id=r.id
+          WHERE r.obligation_id=? AND (d.status IS NULL OR d.status='approved')`).get(id)))
+      throw new QuotationError('This quotation already has a token or a pending or approved pay-later arrangement.');
+    if (action==='issue'||action==='accept') {
+      try {assertNewCashCommitment(db,row.organization_id,now);}
+      catch (error) {if (error instanceof PaymentError) throw new QuotationError(error.message,error.status); throw error;}
+    }
     const notices:ReturnType<typeof persistNotification>[]=[];
     let next=latest?.revision??0;
     let result:string;
@@ -366,6 +378,7 @@ export function changeQuotation(db:Database.Database,actor:Actor,id:string,input
       db.prepare('INSERT INTO billing_quote_acceptances VALUES (?,?,?,?,?,?,?)')
         .run(id,row.organization_id,next,actor.userId,new Date(now).toISOString(),snapshot.termsVersion,snapshot.cutoff);
       db.prepare('INSERT INTO billing_quotation_banks VALUES (?,?,?)').run(id,next,bank.revision);
+      if (!row.token_quantity) saveCreditSnapshot(db,id,next,row.organization_id,now);
       db.prepare(`UPDATE billing_finance_links SET revoked_at=?,revoke_reason='quotation superseded'
         WHERE obligation_id=? AND quote_revision<>? AND revoked_at IS NULL`).run(now,id,next);
       notices.push(persistNotification(db,{recipient_role:'admin',type:'billing_policy_changed',title:'Service quotation accepted',

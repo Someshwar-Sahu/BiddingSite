@@ -9,6 +9,7 @@ import { Router, Request, Response } from 'express';
 import { registrationCookie } from '../customer-registration-auth.js';
 import Database from 'better-sqlite3';
 import { AuctionRepository, sanitizeLotsForVendor, parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
+import {mayUseOperationalInvitations} from '../billing/auction-finance.js';
 import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
 import {
   requireAdminAuth,
@@ -103,6 +104,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/admin/billing/fees', adminAuth, sendAdminBundle);
   router.get('/admin/billing/quotations', adminAuth, sendAdminBundle);
   router.get(['/admin/billing/payments','/admin/billing/tokens'], adminAuth, sendAdminBundle);
+  router.get(['/admin/billing/pay-later','/admin/billing/pay-later/pending','/admin/billing/pay-later/company/:companyId'],adminAuth,sendAdminBundle);
   router.get(['/admin/billing/payments/pending','/admin/billing/payments/company/:companyId',
     '/admin/billing/payments/company/:companyId/quote/:quoteId/:revision','/admin/billing/tokens/company/:companyId'],
     adminAuth,sendAdminBundle);
@@ -130,6 +132,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/customer/billing', customerAuth, sendCustomerBundle);
   router.get('/customer/billing/quotations', customerAuth, sendCustomerBundle);
   router.get(['/customer/billing/payments','/customer/billing/tokens'], customerAuth, companyFee, sendCustomerBundle);
+  router.get('/customer/billing/pay-later',customerAuth,companyFee,sendCustomerBundle);
   router.get('/customer/dashboard', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/request-tender', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/auctions/:id', customerAuth, companyFee, sendCustomerBundle);
@@ -170,7 +173,8 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
     // 3. Fallback for External Tokenized Spectator Links (?key=token_...)
     const token = req.query.key as string;
-    if (typeof token === 'string' && token && !customerCredential && !cookies[registrationCookie]) {
+    if (typeof token === 'string' && token && !customerCredential && !cookies[registrationCookie] &&
+        mayUseOperationalInvitations(db,req.params.id)) {
       try {
         const invite = db
           .prepare('SELECT role, is_revoked, expires_at FROM auction_invites WHERE token = ? AND auction_id = ?')
@@ -257,6 +261,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     const vendorSession = validateSession(db,parseCookies(req.headers.cookie)['nta_vendor_session'],'vendor');
     if (!auctionPath || (req.query.key !== undefined &&
       (typeof req.query.key !== 'string' || !vendorReturnPath(auctionPath+'?key='+req.query.key)))) return vendorAuctionUnavailable(res);
+    if (!mayUseOperationalInvitations(db,String(req.params.id))) return vendorAuctionUnavailable(res);
     const token = req.query.key as string | undefined;
     const signIn = (destination: string) => res.redirect('/vendor/login?next='+encodeURIComponent(destination));
 
@@ -397,6 +402,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       hasCompanyFee(db,customerSession.organizationId)) {
       return { viewerRole: 'observer' };
     }
+    if (!mayUseOperationalInvitations(db,auction.id)) return {viewerRole:null};
     if (vendorSession?.role === 'vendor' && vendorSession.organizationId) {
       const supplied = keyToken ? db.prepare("SELECT vendor_id FROM auction_invites WHERE token = ? AND auction_id = ? AND role = 'vendor'")
         .get(keyToken, req.params.id) as any : null;

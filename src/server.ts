@@ -28,6 +28,7 @@ import { startNotificationEmails } from './notification-outbox.js';
 import { createFeeRouter, startFeeLifecycle } from './routes/fee-agreements.routes.js';
 import { createQuotationRouter } from './routes/quotations.routes.js';
 import { createPaymentRouter } from './routes/payments.routes.js';
+import {createAuctionFinanceRouter} from './routes/auction-finance.routes.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -147,6 +148,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   app.use('/api', createFeeRouter(db,io));
   app.use('/api', createQuotationRouter(db,io));
   app.use('/api', createPaymentRouter(db,io));
+  app.use('/api',createAuctionFinanceRouter(db,io));
   app.use('/', createPublicRouter(repo, db));
   app.use('/api/admin/billing/settings', requireAdminAuth(db), createAdminBillingSettingsRouter(db,io));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));

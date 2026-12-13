@@ -12,6 +12,7 @@ import { CustomerSetupPassword } from './pages/CustomerSetupPassword';
 import { customerSessionInvalidated } from '../hooks/useNotifications';
 import { FeeWorkspace } from '../components/FeeWorkspace';
 import { BillingNavigation, QuotationWorkspace } from '../components/QuotationWorkspace';
+import {PayLaterWorkspace} from '../components/PayLaterWorkspace';
 import {PaymentWorkspace,TokenWorkspace} from '../components/PaymentWorkspace';
 
 const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed,onAgreed}) => {
@@ -92,6 +93,7 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
           <Route path="/customer/billing" element={<FeeWorkspace onAgreed={onAgreed}/>} />
           <Route path="/customer/billing/quotations" element={agreed?<QuotationWorkspace/>:<Navigate to="/customer/billing" replace/>} />
           {agreed&&<Route path="/customer/billing/payments" element={<PaymentWorkspace/>} />}
+          {agreed&&<Route path="/customer/billing/pay-later" element={<PayLaterWorkspace/>} />}
           {agreed&&<Route path="/customer/billing/tokens" element={<TokenWorkspace/>} />}
           {agreed && <Route path="/customer/dashboard" element={<CustomerDashboard />} />}
           {agreed && <Route path="/customer/request-tender" element={<TenderCreationWizard />} />}

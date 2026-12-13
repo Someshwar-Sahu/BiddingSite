@@ -18,8 +18,8 @@ type CompanySettings={
 const sections=['Business Profile','Bank Details','Billing Policies','Security','Customer Billing Profiles','Audit History'] as const;
 type Section=typeof sections[number];
 
-function CompanyWorkspace({active,onSecurity,defaults}:{active:boolean;onSecurity:()=>void;defaults?:Policy}) {
-  const [selected,setSelected]=useState('');
+function CompanyWorkspace({active,onSecurity,defaults,initialCompany=''}:{active:boolean;onSecurity:()=>void;defaults?:Policy;initialCompany?:string}) {
+  const [selected,setSelected]=useState(initialCompany);
   const [profileDirty,setProfileDirty]=useState(false);
   const [pendingCompany,setPendingCompany]=useState<string|null>(null);
   const [hasOpened,setHasOpened]=useState(false);
@@ -52,8 +52,8 @@ function CompanyWorkspace({active,onSecurity,defaults}:{active:boolean;onSecurit
   </div>;
 }
 
-function LoadedSettings({data}:{data:Workspace}) {
-  const [section,setSection]=useState<Section>('Business Profile');
+function LoadedSettings({data,company}:{data:Workspace;company?:string}) {
+  const [section,setSection]=useState<Section>(company?'Customer Billing Profiles':'Business Profile');
   const [status,setStatus]=useState(data.pin);
   const [defaults,setDefaults]=useState<Policy>();
   const security=()=>setSection('Security');
@@ -68,7 +68,7 @@ function LoadedSettings({data}:{data:Workspace}) {
     <div hidden={section!=='Bank Details'}><BankForm initial={data.bank} onSecurity={security}/></div>
     <div hidden={section!=='Billing Policies'}><PolicyForm initial={data.policy} endpoint={settingsUrl+'/policy'} onSaved={setDefaults}/></div>
     <div hidden={section!=='Security'}><SecurityForm status={status} setStatus={setStatus}/></div>
-    <div hidden={section!=='Customer Billing Profiles'}><CompanyWorkspace active={section==='Customer Billing Profiles'} defaults={defaults} onSecurity={security}/></div>
+    <div hidden={section!=='Customer Billing Profiles'}><CompanyWorkspace active={section==='Customer Billing Profiles'} defaults={defaults} onSecurity={security} initialCompany={company}/></div>
     {section==='Audit History' && <div className={panel}><h2 className="text-lg font-bold">Audit History</h2><SettingsHistory/></div>}
   </>;
 }
@@ -77,7 +77,8 @@ export function BillingSettings() {
   const [params]=useSearchParams();
   const contactCompany=params.get('contacts');
   if (contactCompany) return <CompanyContactSettings key={contactCompany} company={contactCompany}/>;
-  return <GeneralBillingSettings/>;
+  const company=params.get('company')??undefined;
+  return <GeneralBillingSettings key={company??'defaults'} company={company}/>;
 }
 
 function CompanyContactSettings({company}:{company:string}) {
@@ -102,13 +103,13 @@ function CompanyContactSettings({company}:{company:string}) {
   </div>;
 }
 
-function GeneralBillingSettings() {
+function GeneralBillingSettings({company}:{company?:string}) {
   const {data,loading,error,reload}=useSettings<Workspace>(settingsUrl);
   return <div className="mx-auto max-w-5xl space-y-4 text-slate-900">
     <header><h1 className="text-2xl font-bold tracking-tight">Billing Settings</h1>
       <p className="mt-1 text-sm text-slate-600">Manage the issuer, receiving account, billing policies and verified company contacts.</p></header>
     {loading && <p role="status" className={panel}>Loading billing settings…</p>}
     {error && <div className={panel}><FormMessage error={error}/><button type="button" className={secondary+' mt-2'} onClick={reload}>Retry</button></div>}
-    {data && <LoadedSettings data={data}/>}
+    {data && <LoadedSettings data={data} company={company}/>}
   </div>;
 }

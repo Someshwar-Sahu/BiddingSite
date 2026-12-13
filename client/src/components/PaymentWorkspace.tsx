@@ -12,7 +12,7 @@ import {paymentButton as button,paymentField as field,paymentJson,paymentMoney a
 
 type Balance={due:number;verifiedCash:number;cashApplied:number;tds:number;excess:number;outstanding:number;excessCash:number;unappliedTds:number};
 type Quote={id:string;organization_id:string;revision:number;reference:string;company:string;quantity:number|null;title:string|null;
-  procurement:string|null;original_bank:number};
+  procurement:string|null;original_bank:number;token_covered:number};
 export type DirectoryRow=Quote&{claim_id:string|null;claim_status:string;submitted_at:number|null;submitted_reference:string|null;reported_paise:number|null;balance:Balance};
 type Bank={version:number;values:Record<string,string>};
 type Claim={id:string;reference:string|null;reported_paise:number;transfer_date:string;method:string;
@@ -21,10 +21,11 @@ type Claim={id:string;reference:string|null;reported_paise:number;transfer_date:
   tds_applied:number|null;excess:number|null;remaining:number|null;reversed_at:number|null;reversal_reason:string|null;
   reported_at:number|null;report_reason:string|null;verifier:string|null};
 type Unallocated={id:string;reference:string;amount_paise:number;transfer_date:string;resolution:string};
-type Detail={quote:Quote;balance:Balance;manage:boolean;open:boolean;bank:Bank|null;bankVersions:Bank[];
+type Detail={quote:Quote;balance:Balance;manage:boolean;open:boolean;restriction?:string|null;bank:Bank|null;bankVersions:Bank[];
   link?:{expires_at:number};pending:boolean;claims:Claim[];unallocated:Unallocated[];more:boolean};
 export type Token={id:string;organization_id:string;company:string;reference:string;obligation_id:string;quote_revision:number;
-  quantity:number;unit_paise:number;issued_at:number;reversal_claim:string|null;receipt_claim:string;receipt_number:string;canDownload:boolean};
+  quantity:number;unit_paise:number;issued_at:number;reversal_claim:string|null;receipt_claim:string;receipt_number:string;canDownload:boolean;
+  allocated_count:number;consumed_count:number};
 export type PendingPurchase={id:string;reference:string;revision:number;quantity:number;unit_paise:number;outstanding:number;status:string};
 
 const panel='space-y-4 rounded-xl border border-slate-200 bg-white p-4';
@@ -109,8 +110,8 @@ export function PaymentRows({rows,action,showCompanyId=false}:{rows:DirectoryRow
     <thead className="bg-slate-100"><tr>{['Quotation and company','Submission','Reported','Outstanding','Action'].map(label=><th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
     <tbody className="divide-y">{rows.map(row=><tr key={row.claim_id??row.id+':'+row.revision} className="[&_td]:p-2">
       <td><strong>{row.reference} · v{row.revision}</strong><p>{row.company}{showCompanyId&&' · '+row.organization_id}</p><p>{subject(row)}</p></td>
-      <td>{labels[row.claim_status]}{row.submitted_reference&&<p>{row.submitted_reference}</p>}{row.submitted_at&&<p>{stamp(row.submitted_at)}</p>}</td>
-      <td>{row.reported_paise==null?'—':money(row.reported_paise)}</td><td>{money(row.balance.outstanding)}</td>
+      <td>{row.token_covered?'Covered by token':labels[row.claim_status]}{row.submitted_reference&&<p>{row.submitted_reference}</p>}{row.submitted_at&&<p>{stamp(row.submitted_at)}</p>}</td>
+      <td>{row.reported_paise==null?'—':money(row.reported_paise)}</td><td>{row.token_covered?'—':money(row.balance.outstanding)}</td>
       <td>{action(row)}</td>
     </tr>)}</tbody>
   </table></div>;
@@ -128,7 +129,8 @@ export function PaymentDetail({path,endpoint,admin,company,claim}:{path:string;e
     <p role="status">Loading payment record…</p>;
   const {quote,balance,manage,bank,open,claims}=data;
   const realm=admin?'admin':'customer';
-  const heading=open?(data.pending?'Pending bank verification':'Outstanding'):(balance.outstanding===0?'Settled':'Closed to new payments');
+  const heading=quote.token_covered?'Covered by an auction token':open?(data.pending?'Pending bank verification':'Outstanding'):
+    (balance.outstanding===0?'Settled':'Closed to new payments');
   return <div className="space-y-4">
     <section className={panel}>
       <h1 className="text-2xl font-bold">Payment record · {quote.reference} v{quote.revision}</h1>
@@ -140,10 +142,11 @@ export function PaymentDetail({path,endpoint,admin,company,claim}:{path:string;e
         <div><dt>Verified cash <ContextHelp term="Verified payment">Cash recorded only after independent verification against the receiving bank.</ContextHelp></dt><dd className="font-semibold">{money(balance.verifiedCash)}</dd></div>
         <div><dt>Cash allocated</dt><dd className="font-semibold">{money(balance.cashApplied)}</dd></div>
         <div><dt>Verified TDS allocated <ContextHelp term="TDS">Verified withholding is applied only to the outstanding quotation. It is not bank cash or a refundable balance.</ContextHelp></dt><dd className="font-semibold">{money(balance.tds)}</dd></div>
-        <div><dt>Outstanding <ContextHelp term="Outstanding amount">The part of the quotation still due after verified amounts allocated to it.</ContextHelp></dt><dd className="font-semibold">{money(balance.outstanding)}</dd></div>
+        <div><dt>Outstanding <ContextHelp term="Outstanding amount">The part of the quotation still due after verified amounts allocated to it.</ContextHelp></dt><dd className="font-semibold">{quote.token_covered?money(0):money(balance.outstanding)}</dd></div>
         <div><dt>Excess cash to reconcile</dt><dd className="font-semibold">{money(balance.excessCash)}</dd></div>
       </dl>
       {bank&&<ReceivingBank bank={bank.values}/>}
+      {data.restriction&&<p className="text-amber-800">{data.restriction}</p>}
       {!manage&&<p className="text-sm text-slate-600">Only the assigned employee or an active billing contact can manage this payment.</p>}
       {!claim&&manage&&open&&<FinanceLinkTools key={bank?.version} detail={data} path={path} onUpdate={reload}/>}
       {!claim&&manage&&open&&!data.pending&&bank&&<PaymentSubmission
@@ -338,7 +341,7 @@ export function IssuedTokenRows({rows,admin=false}:{rows:Token[];admin?:boolean}
   const realm=admin?'admin':'customer';
   return <div className="divide-y rounded-lg border">{rows.map(item=><article key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
     <div><strong>{item.reference}</strong><p>{item.quantity} tokens · {money(item.unit_paise)} per token · {stamp(item.issued_at)}</p>
-      <p>{item.reversal_claim?'Funding reversed':'Available'}</p></div>
+      <p>{item.reversal_claim?'Funding reversed':`${item.quantity-item.allocated_count} available · ${item.allocated_count-item.consumed_count} reserved · ${item.consumed_count} consumed`}</p></div>
     <div className="flex flex-wrap gap-2">
       <Link className={button} to={`/${realm}/billing/quotations?kind=token&quote=${encodeURIComponent(item.obligation_id)}`}>View purchase quotation</Link>
       <Link className={button} to={admin
@@ -372,6 +375,8 @@ export function TokenWorkspace() {
   const onSearch=useCallback((value:string)=>{setQuery(value);setPage(0);},[]);
   const query=new URLSearchParams({q,page:String(page)});
   const result=usePaymentRead<{available:string;rows:Token[];more:boolean}>('/api/customer/billing/tokens?'+(pending?'':query));
+  const token=params.get('token'),ordinal=params.get('ordinal');
+  if (token&&ordinal) return <TokenAllocation token={token} ordinal={ordinal}/>;
   return <section className={panel}>
     <h1 className="text-2xl font-bold">Auction tokens <ContextHelp term="Auction token">One verified token covers one eligible auction service.</ContextHelp></h1>
     <p className="font-semibold">Available tokens {result.data?new Intl.NumberFormat('en-IN').format(BigInt(result.data.available)):'…'}</p>
@@ -385,6 +390,28 @@ export function TokenWorkspace() {
         result.loading||!result.data?<p role="status">Loading token history…</p>:!result.data.rows.length?<p>{q?'No token purchases match this search.':'No verified token purchases yet.'}</p>:
         <IssuedTokenRows rows={result.data.rows}/>}
         <FinancialPagination page={page} more={Boolean(result.data?.more)} setPage={setPage}/></>}
+  </section>;
+}
+
+export function TokenAllocation({token,ordinal,admin=false}:{token:string;ordinal:string;admin?:boolean}) {
+  const root=admin?'/admin/billing':'/customer/billing';
+  const {data,error,loading,reload}=usePaymentRead<{
+    reference:string;ordinal:number;unitPaise:number;available:boolean;
+    reservation?:{obligation_id:string;auction_id:string|null;started_at:number|null};
+    funding:{receipt:string;cashPaise:number;tdsPaise:number}[];
+  }>('/api'+root+'/tokens/'+encodeURIComponent(token)+'/'+encodeURIComponent(ordinal));
+  return <section className={panel}>
+    <Link className={button} to={root+'/tokens'}>Back to tokens</Link>
+    {error?<p role="alert">{error} <button className={button} onClick={reload}>Retry</button></p>:
+      loading||!data?<p role="status">Loading token…</p>:<>
+        <h2 className="text-xl font-semibold">{data.reference} · Token {data.ordinal}</h2>
+        <p>{data.reservation?(data.reservation.started_at?'Consumed':'Reserved'):data.available?'Available':'Funding reversed'} · Original unit price {money(data.unitPaise)}</p>
+        {data.reservation&&<p><Link className="underline" to={root+'/quotations?quote='+encodeURIComponent(data.reservation.obligation_id)}>
+          {data.reservation.auction_id??'Service quotation'}</Link>{data.reservation.started_at?' · Started '+stamp(data.reservation.started_at):''}</p>}
+        <ul className="space-y-1">{data.funding.map(source=><li key={source.receipt}>
+          {source.receipt} · {money(source.cashPaise)} verified cash · {money(source.tdsPaise)} verified TDS
+        </li>)}</ul>
+      </>}
   </section>;
 }
 

@@ -5,6 +5,7 @@ import {effectiveBillingContacts} from './billing-contacts.js';
 import {MAX_PAISE,parseRupees} from './money.js';
 import {performProtectedAction} from './security-pin.js';
 import {settingVersion} from './settings-history.js';
+import {assertClaimArrangement,releaseCompanyHoldsBeforeStart,reservationFor} from './auction-finance.js';
 
 export class PaymentError extends Error {
   constructor(message:string,readonly status=409) {super(message);}
@@ -13,7 +14,8 @@ export type PaymentActor={party:'admin';userId:string}|{party:'customer';userId:
 export type FinanceCapability={digest:string;organization_id:string;obligation_id:string;quote_revision:number;bank_version:number};
 type Quote={id:string;organization_id:string;revision:number;reference:string;company:string;assignee:string|null;
   title:string|null;procurement:string|null;fee_paise:number;quantity:number|null;original_bank:number;
-  current_revision:number;auction_status:string|null;tender_status:string|null};
+  current_revision:number;auction_status:string|null;tender_status:string|null;auction_id:string|null;tender_id:string|null;
+  token_covered:number};
 type Notice=ReturnType<typeof persistNotification>;
 type Claim={id:string;obligation_id:string;organization_id:string;quote_revision:number;reference:string;reported_paise:number;
   transfer_date:string;method:string;finance_email:string|null;bank_version:number;submitted_at:number;closed_at:number|null;
@@ -33,7 +35,8 @@ const quoteScope=`FROM billing_quote_acceptances x
 const quoteFields=`b.id,b.organization_id,x.quote_revision AS revision,r.reference,o.name AS company,
   coalesce(a.responsible_user_id,t.responsible_user_id) AS assignee,coalesce(a.title,t.title) AS title,
   coalesce(a.id,t.request_number) AS procurement,q.fee_paise,p.quantity,bank.bank_version AS original_bank,
-  a.status AS auction_status,t.status AS tender_status,
+  a.status AS auction_status,t.status AS tender_status,b.auction_id,b.tender_id,
+  EXISTS(SELECT 1 FROM billing_token_reservations tr WHERE tr.obligation_id=b.id AND tr.quote_revision=x.quote_revision) AS token_covered,
   (SELECT max(y.quote_revision) FROM billing_quote_acceptances y WHERE y.obligation_id=b.id) AS current_revision`;
 const istDate = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
 
@@ -66,7 +69,7 @@ export function canManagePayment(db:Database.Database,quote:Quote,actor:PaymentA
 }
 
 export function eligiblePayment(quote:Quote,outstanding:number) {
-  return quote.current_revision===quote.revision&&quote.auction_status!=='cancelled'&&quote.tender_status!=='rejected'&&outstanding>0;
+  return !quote.token_covered&&quote.current_revision===quote.revision&&quote.auction_status!=='cancelled'&&quote.tender_status!=='rejected'&&outstanding>0;
 }
 
 function recordedReference(db:Database.Database,reference:string) {
@@ -167,6 +170,7 @@ export function submitPayment(db:Database.Database,id:string,revision:number,inp
       return {id:prior.id,notices:[] as Notice[]};
     }
     if (!eligiblePayment(quote,paymentBalance(db,quote).outstanding)) throw new PaymentError('This quotation is closed to new submissions.');
+    assertClaimArrangement(db,quote);
     if (pendingPayment(db,quote)) throw new PaymentError('A submission is already pending verification.');
     if (db.prepare('SELECT 1 FROM billing_payment_claims WHERE reference=? AND closed_at IS NULL').get(reference)||recordedReference(db,reference))
       throw new PaymentError('This transfer reference cannot be submitted. Check it or contact billing support.');
@@ -270,6 +274,7 @@ export function decidePayment(db:Database.Database,userId:string,id:string,input
     }
     const notices=paymentNotices(db,quote,verified?'Payment verified':'Payment submission rejected',
       verified?'A bank credit was independently verified. Review the updated balance and receipt.':'Review the reason in Payments before resubmitting.',false);
+    if (verified) notices.push(...releaseCompanyHoldsBeforeStart(db,quote.organization_id,now));
     if (verified&&remaining===0&&quote.quantity) notices.push(...paymentNotices(db,quote,'Auction tokens issued',
       'The verified purchase is settled. Review the available tokens in Billing.',false,true));
     return {notices};
@@ -306,7 +311,10 @@ export function recordUnallocatedCredit(db:Database.Database,actorId:string,id:s
   const resolution=text(input.reason,'manual reconciliation note');
   return db.transaction(()=>{
     const quote=paymentQuote(db,id,revision);
-    if (eligiblePayment(quote,paymentBalance(db,quote).outstanding))
+    let restricted=false;
+    try {assertClaimArrangement(db,quote);}
+    catch(error) {if (error instanceof PaymentError) restricted=true; else throw error;}
+    if (eligiblePayment(quote,paymentBalance(db,quote).outstanding)&&!restricted)
       throw new PaymentError('Use ordinary verification for an open payable quotation.');
     const bank=input.receivingBankVersion;
     if (typeof bank!=='number'||!Number.isSafeInteger(bank)) throw new PaymentError('Select the receiving account version used.',400);
@@ -333,6 +341,8 @@ export function reversePayment(db:Database.Database,userId:string,id:string,inpu
     if (db.prepare(`SELECT 1 FROM billing_ledger_entries WHERE obligation_id=? AND quote_revision=?
       AND kind IN ('refund_paid','excess_returned')`).get(quote.id,quote.revision))
       throw new PaymentError('Resolve the linked outgoing settlement before reversing this payment.');
+    if (db.prepare(`SELECT 1 FROM billing_entitlement_funding f JOIN billing_token_reservations r ON r.issue_id=f.issue_id
+      WHERE f.claim_id=?`).get(id)) throw new PaymentError('Resolve the reserved or consumed tokens before reversing their funding.');
     const now=Date.now();
     const ledger=db.prepare(`INSERT INTO billing_ledger_entries(id,obligation_id,organization_id,quote_revision,kind,
       amount_paise,reverses_id,recorded_by,recorded_at)
@@ -371,7 +381,11 @@ export function readPayment(db:Database.Database,actor:PaymentActor,id:string,re
   const quote=paymentQuote(db,id,revision,actor.party==='customer'?actor.org:company);
   const manage=canManagePayment(db,quote,actor);
   const balance=paymentBalance(db,quote);
-  const open=eligiblePayment(quote,balance.outstanding);
+  let restriction:string|null=null;
+  try {assertClaimArrangement(db,quote);}
+  catch(error) {if (error instanceof PaymentError) restriction=error.message; else throw error;}
+  if (reservationFor(db,id)) restriction='An auction token already covers this quotation.';
+  const open=eligiblePayment(quote,balance.outstanding)&&!restriction;
   const current=manage&&open?bankInstructions(db):null;
   const rows=db.prepare(`SELECT c.id,c.submitted_at,c.reported_paise,c.transfer_date,c.method,c.bank_version,
     CASE WHEN @manage THEN c.reference END AS reference,CASE WHEN @manage THEN c.finance_email END AS finance_email,
@@ -397,7 +411,7 @@ export function readPayment(db:Database.Database,actor:PaymentActor,id:string,re
     : [];
   const unallocated=actor.party==='admin'&&!focusClaim?db.prepare(`SELECT id,reference,amount_paise,transfer_date,resolution FROM billing_unallocated_credits
     WHERE obligation_id=? AND quote_revision=? ORDER BY recorded_at DESC,id LIMIT 21 OFFSET ?`).all(id,revision,page*20):[];
-  return {quote,balance,manage,open,bank:current,bankVersions,link,pending:pendingPayment(db,quote),claims:rows.slice(0,20),
+  return {quote,balance,manage,open,restriction,bank:current,bankVersions,link,pending:pendingPayment(db,quote),claims:rows.slice(0,20),
     unallocated:unallocated.slice(0,20),more:rows.length>20||unallocated.length>20};
 }
 
@@ -414,10 +428,14 @@ export function paymentDocument(db:Database.Database,actor:PaymentActor,id:strin
 
 export function listEntitlements(db:Database.Database,actor:PaymentActor,org:string|null,search:string,page:number) {
   const company=actor.party==='customer'?actor.org:org;
-  const counts=db.prepare(`SELECT quantity FROM billing_entitlement_issues e WHERE (? IS NULL OR e.organization_id=?)
+  const counts=db.prepare(`SELECT e.quantity-(SELECT count(*) FROM billing_token_reservations t WHERE t.issue_id=e.id)
+    FROM billing_entitlement_issues e WHERE (? IS NULL OR e.organization_id=?)
     AND NOT EXISTS (SELECT 1 FROM billing_entitlement_invalidations i WHERE i.issue_id=e.id)`).pluck().all(company,company) as number[];
   const available=counts.reduce((sum,quantity)=>sum+BigInt(quantity),0n).toString();
   const rows=db.prepare(`SELECT e.*,o.name AS company,r.reference,i.reversal_claim,
+      (SELECT count(*) FROM billing_token_reservations t WHERE t.issue_id=e.id) AS allocated_count,
+      (SELECT count(*) FROM billing_token_reservations t JOIN billing_auction_launches l ON l.obligation_id=t.obligation_id
+        WHERE t.issue_id=e.id AND l.mechanism='token') AS consumed_count,
       d.receipt_number,e.closing_claim AS receipt_claim
     FROM billing_entitlement_issues e JOIN organizations o ON o.id=e.organization_id
     JOIN billing_quotation_references r ON r.obligation_id=e.obligation_id
@@ -540,13 +558,14 @@ function pendingPurchases(db:Database.Database,org:string,search:string,page?:nu
 
 export function companyTokenSummary(db:Database.Database,id:string) {
   const company=paymentCompany(db,id);
-  const issued=db.prepare(`SELECT e.quantity,i.issue_id AS invalidated FROM billing_entitlement_issues e
+  const issued=db.prepare(`SELECT e.quantity,i.issue_id AS invalidated,
+    (SELECT count(*) FROM billing_token_reservations r WHERE r.issue_id=e.id) AS allocated FROM billing_entitlement_issues e
     LEFT JOIN billing_entitlement_invalidations i ON i.issue_id=e.id WHERE e.organization_id=?`).iterate(id) as
-    Iterable<{quantity:number;invalidated:string|null}>;
+    Iterable<{quantity:number;invalidated:string|null;allocated:number}>;
   let total=0n,available=0n,pendingCount=0,pendingQuantity=0n;
   for (const item of issued) {
     total+=BigInt(item.quantity);
-    if (!item.invalidated) available+=BigInt(item.quantity);
+    if (!item.invalidated) available+=BigInt(item.quantity-item.allocated);
   }
   for (const item of pendingPurchases(db,id,'')) {
     pendingCount++;
@@ -584,6 +603,9 @@ export function entitlementFunding(db:Database.Database,actor:PaymentActor,id:st
     const cashEnd=source.start_paise+source.cash_paise;
     return {receipt:source.receipt_number,cashPaise:overlap(source.start_paise,cashEnd),tdsPaise:overlap(cashEnd,cashEnd+source.tds_paise)};
   });
+  const reservation=db.prepare(`SELECT r.obligation_id,b.auction_id,l.started_at FROM billing_token_reservations r
+    JOIN billing_obligations b ON b.id=r.obligation_id LEFT JOIN billing_auction_launches l ON l.obligation_id=r.obligation_id
+    WHERE r.issue_id=? AND r.ordinal=?`).get(id,ordinal);
   return {id:id+':'+ordinal,ordinal,unitPaise:issue.unit_paise,reference:issue.reference,quoteRevision:issue.quote_revision,
-    issuedAt:issue.issued_at,available:!db.prepare('SELECT 1 FROM billing_entitlement_invalidations WHERE issue_id=?').get(id),funding};
+    issuedAt:issue.issued_at,available:!reservation&&!db.prepare('SELECT 1 FROM billing_entitlement_invalidations WHERE issue_id=?').get(id),reservation,funding};
 }

@@ -2,11 +2,12 @@ import {useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {BrandMark} from '../components/BrandMark';
 import {paymentJson,paymentMoney,PaymentSubmission,ReceivingBank} from '../components/PaymentSubmission';
+import {tenderTimeLabel} from '../types/tender-schedule';
 
 const capability=/^#([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
 if (location.hash) history.replaceState(null,'','/finance');
 
-type View={reference:string;version:number;company:string;outstanding:number;bank:Record<string,string>;pending:boolean};
+type View={reference:string;version:number;company:string;outstanding:number;bank:Record<string,string>;pending:boolean;dueAt:number|null};
 const endpoint='/api/finance/payment';
 const headers=()=>({Authorization:'Bearer '+capability,'Content-Type':'application/json'});
 
@@ -30,6 +31,7 @@ function FinancePage() {
           <h2 className="font-semibold">{view.company}</h2>
           <p>Quotation {view.reference} · Version {view.version}</p>
           <p>Outstanding <strong>{paymentMoney(view.outstanding)}</strong></p>
+          {view.dueAt&&<p>Payment deadline {tenderTimeLabel(new Date(view.dueAt).toISOString())}</p>}
         </section>
         <ReceivingBank bank={view.bank}/>
         {view.pending||pending?<p role="status" className="rounded-lg border bg-white p-4">A payment reference is pending bank verification.</p>:

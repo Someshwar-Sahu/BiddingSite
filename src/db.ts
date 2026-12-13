@@ -4,6 +4,7 @@ import { migrateBillingSettings } from './billing/settings-schema.js';
 import { migrateBillingFees } from './billing/fee-schema.js';
 import { migrateQuotations } from './billing/quotation-schema.js';
 import { migratePayments } from './billing/payment-schema.js';
+import { migrateFinancialAuthorization } from './billing/authorization-schema.js';
 import { migrateAuctionReferenceHistory } from './auction-reference.js';
 import { migrateResponsibilities } from './responsibility-migration.js';
 
@@ -464,6 +465,7 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     migrateBillingFees(db);
     migrateQuotations(db);
     migratePayments(db);
+    migrateFinancialAuthorization(db);
     migrateResponsibilities(db);
     migrateAuctionReferenceHistory(db);
     db.exec('COMMIT');

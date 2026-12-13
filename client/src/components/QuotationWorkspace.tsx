@@ -5,12 +5,14 @@ import {SearchableSelect} from './SearchableSelect';
 import {ContextHelp} from './ContextHelp';
 import {ConfirmModal} from './ConfirmModal';
 import {tenderTimeLabel} from '../types/tender-schedule';
+import {ArrangementPanel} from './PayLaterWorkspace';
 
 type Row={id:string;organization_id:string;reference:string|null;company_name:string;auction_id:string|null;request_number:string|null;
   auction_title:string|null;tender_title:string|null;status:string;feePaise?:number;token_quantity:number|null;issued_at?:number;expires_at?:number};
 type Version={revision:number;status:string;fee_paise:number;totalPaise:number;issued_at:number|null;expires_at:number|null;
   accepted_at:string|null;termsVersion:string;terms:string[]};
-type Detail={row:Row;versions:Version[];currentFeePaise?:number;mayAccept:boolean;validityDays:number;blocked:string|null};
+type Detail={row:Row;versions:Version[];currentFeePaise?:number;mayAccept:boolean;validityDays:number;blocked:string|null;
+  creditPreview:{due_at:number|null;capacity:number}|null};
 const labels:Record<string,string>={not_prepared:'Awaiting draft',draft:'Draft',issued:'Awaiting acceptance',accepted:'Accepted',
   expired:'Expired',superseded:'Superseded',cancelled:'Cancelled'};
 const panel='rounded-xl border border-slate-200 bg-white p-4 space-y-3';
@@ -46,6 +48,7 @@ export function BillingNavigation({admin=false,quotations=true}:{admin?:boolean;
       <Link aria-current={pathname===root+'/quotations'&&tokens?'page':undefined}
         className={item(pathname===root+'/quotations'&&tokens)} to={root+'/quotations?kind=token'}>Token purchase quotations</Link>
       <NavLink className={({isActive})=>item(isActive)} to={root+'/payments'}>Payments</NavLink>
+      <NavLink className={({isActive})=>item(isActive)} to={root+'/pay-later'}>Pay-later</NavLink>
       <NavLink className={({isActive})=>item(isActive)} to={root+'/tokens'}>Tokens</NavLink></>}
     {admin&&<NavLink className={({isActive})=>item(isActive)} to={root+'/settings'}>Billing settings</NavLink>}
   </nav>;
@@ -63,7 +66,7 @@ function nextAction(status:string,admin:boolean,mayAccept=true) {
 }
 
 export function ProcurementQuotation({kind,source,admin=false,refresh}:{kind:'tender'|'auction';source:string;admin?:boolean;refresh?:unknown}) {
-  type Summary=Pick<Detail,'blocked'|'mayAccept'|'currentFeePaise'>&{id:string;reference:string|null;version?:Version};
+  type Summary=Pick<Detail,'blocked'|'mayAccept'|'currentFeePaise'>&{id:string;reference:string|null;version?:Version;acceptedRevision?:number};
   const root=(admin?'/admin':'/customer')+'/billing/quotations';
   const [summary,setSummary]=useState<Summary|null>();
   const [error,setError]=useState(false);
@@ -79,13 +82,14 @@ export function ProcurementQuotation({kind,source,admin=false,refresh}:{kind:'te
   if (summary===undefined) return <p role="status" className="text-sm text-slate-600">Loading quotation…</p>;
   if (!summary) return null;
   const version=summary.version;
-  return <section aria-label="Associated service quotation" className="flex flex-wrap items-center gap-3 rounded-lg border bg-white px-3 py-2 text-sm">
+  return <div className="space-y-2"><section aria-label="Associated service quotation" className="flex flex-wrap items-center gap-3 rounded-lg border bg-white px-3 py-2 text-sm">
     <div className="mr-auto"><strong>Service quotation{summary.reference?' · '+summary.reference:''}</strong>
       <p className="text-slate-600">{labels[version?.status??'not_prepared']} · {money(version?.totalPaise??summary.currentFeePaise)} · {nextAction(version?.status??'not_prepared',admin,summary.mayAccept)}</p>
       {summary.blocked&&<p className="text-slate-600">{summary.blocked}</p>}</div>
     <Link className={button} to={root+'?quote='+encodeURIComponent(summary.id)}>View quotation</Link>
     {version&&<a className={button} href={'/api'+root+'/'+encodeURIComponent(summary.id)+'/'+version.revision+'/pdf'}>Download quotation PDF</a>}
-  </section>;
+  </section>{summary.acceptedRevision&&<ArrangementPanel key={summary.id+':'+summary.acceptedRevision}
+    id={summary.id} revision={summary.acceptedRevision} admin={admin} compact/>}</div>;
 }
 
 export function QuotationWorkspace({admin=false}:{admin?:boolean}) {
@@ -313,6 +317,8 @@ function QuotationDetail({endpoint,admin}:{endpoint:string;admin:boolean}) {
       </button>
     </fieldset>}
     {!admin && latest?.status==='issued' && <div className="space-y-2">
+      {detail.creditPreview?.capacity&&detail.creditPreview.due_at?
+        <p className="text-sm">If pay-later is approved, the deadline is measured from acceptance. Accepting now would set it to {date(detail.creditPreview.due_at)}.</p>:null}
       <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Quotation terms · {latest.termsVersion}</summary>
         {latest.terms.map(term=><p key={term} className="mt-2 text-sm">{term}</p>)}</details>
       {detail.mayAccept?<><label className="flex items-start gap-2"><input type="checkbox" checked={ack===latest.revision}
@@ -321,6 +327,8 @@ function QuotationDetail({endpoint,admin}:{endpoint:string;admin:boolean}) {
         <button type="button" className={primary} disabled={ack!==latest.revision} onClick={()=>action('accept')}>Review and accept</button></>:
         <p>An authorized billing contact must accept this quotation.</p>}
     </div>}
+    {activeAgreement&&detail.row.token_quantity===null&&
+      <ArrangementPanel key={activeAgreement.revision} id={detail.row.id} revision={activeAgreement.revision} admin={admin}/>}
     {latest && <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Quotation history</summary>
       <ul className="mt-2 max-h-80 divide-y overflow-auto text-sm">
         {detail.versions.map(version=><li key={version.revision} className="flex flex-wrap items-center justify-between gap-2 py-2">

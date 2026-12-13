@@ -84,8 +84,9 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
   const handleNotificationClick = async (notif: NotificationItem) => {
     if (!notif.is_read && !(await saveRead(notif.id))) return;
     setIsOpen(false);
+    const historicalBillingUpdate=realm==='customer'&&notif.type==='billing_policy_changed'&&notif.title==='Company billing settings updated';
     const target=realm==='admin' && notif.type==='amendment_request' && notif.target_url==='/admin/auctions'
-      ? '/admin/auctions?tab=requests' : notif.target_url;
+      ? '/admin/auctions?tab=requests' : notif.target_url||(historicalBillingUpdate?'/customer/billing/pay-later':null);
     if (target?.startsWith(`/${realm}/`)) {
       if (onNavigate) {
         onNavigate(target);

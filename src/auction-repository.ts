@@ -33,7 +33,7 @@ export function parseUtcTimestamp(ts?: string | null): Date {
 export function closeExpiredAuction(db: Database.Database, auctionId: string): boolean {
   const closeTx = db.transaction(() => {
     const res = db
-      .prepare("UPDATE auctions SET status = 'ended' WHERE id = ? AND status IN ('scheduled','live','extended')")
+      .prepare("UPDATE auctions SET status = 'ended' WHERE id = ? AND status IN ('live','extended')")
       .run(auctionId);
     db.prepare("UPDATE lots SET status = 'closed' WHERE auction_id = ? AND status != 'closed' AND EXISTS (SELECT 1 FROM auctions WHERE id = ? AND status IN ('ended','cancelled'))").run(auctionId, auctionId);
     return res.changes > 0;

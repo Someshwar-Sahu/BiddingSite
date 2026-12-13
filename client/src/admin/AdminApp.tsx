@@ -11,6 +11,7 @@ import { BillingSettings } from './pages/BillingSettings';
 import { AdminFeeWorkspace } from '../components/FeeWorkspace';
 import { BillingNavigation, QuotationWorkspace } from '../components/QuotationWorkspace';
 import {AdminPayments,AdminTokens} from './pages/FinancialWorkspaces';
+import {PayLaterWorkspace} from '../components/PayLaterWorkspace';
 import { NotificationBell } from '../components/NotificationBell';
 import { AdminLogin } from './AdminLogin';
 import { AdminSetup } from './AdminSetup';
@@ -126,6 +127,9 @@ const AdminLayout: React.FC = () => {
           <Route path="/admin/billing/fees" element={<AdminFeeWorkspace />} />
           <Route path="/admin/billing/quotations" element={<QuotationWorkspace admin/>} />
           <Route path="/admin/billing/payments" element={<AdminPayments/>} />
+          <Route path="/admin/billing/pay-later" element={<PayLaterWorkspace admin/>} />
+          <Route path="/admin/billing/pay-later/pending" element={<PayLaterWorkspace admin queue/>} />
+          <Route path="/admin/billing/pay-later/company/:companyId" element={<PayLaterWorkspace admin/>} />
           <Route path="/admin/billing/payments/pending" element={<AdminPayments queue/>} />
           <Route path="/admin/billing/payments/company/:companyId" element={<AdminPayments/>} />
           <Route path="/admin/billing/payments/company/:companyId/quote/:quoteId/:revision" element={<AdminPayments/>} />

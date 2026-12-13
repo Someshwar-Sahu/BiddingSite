@@ -165,7 +165,8 @@ export function createAdminBillingSettingsRouter(db:Database.Database,io:Server)
         policy.cancellationCutoffMinutes,policy.verificationGraceMinutes);
       const notice=current.revision===previous ? null : persistNotification(db,{recipient_role:'customer',recipient_org_id:id,
         emailRecipients:true,type:'billing_policy_changed',title:'Company billing settings updated',
-        message:'NexTrade Operations updated your company’s billing policy defaults. Existing accepted commitments retain their terms.'});
+        message:'NexTrade Operations updated your company’s billing policy defaults. Existing accepted commitments retain their terms.',
+        target_url:'/customer/billing/pay-later'});
       return {current,notice};
     }).immediate();
     publishNotification(io,notice);

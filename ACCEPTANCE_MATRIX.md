@@ -471,3 +471,46 @@ All 12 named automated checks passed per owner on `phase6-corrections-lfBtEm`. S
 | Overall Phase 6 acceptance | Pass |
 
 Owner approved closure with 7 passes, 0 failures, 0 blockers, and 1 pending. No additional observations were reported. Phase 7 development awaits confirmation of the Phase 6 checkpoint commit.
+
+### Phase 7 financial authorization · 13 December 2026
+
+| Requirement | Evidence prepared for owner execution | Status |
+|---|---|---|
+| R06, R09, A06–A07 | Current-version launch gate, automatic and manual controls, unpaid and pending arrangements, external observer denial through HTTP and Socket.IO, cash authorization, missed start and reschedule, original quotation association. | Pending |
+| R08–R09, A08–A09, A12–A13 | Exact deadline from acceptance, preserved policy after a settings change, concurrent last-slot approvals, reasoned extension, verification grace boundaries, rejection and retry behavior, settlement and release, verified-payment reversal after start. | Pending |
+| R11 and A15 | Company-only token selection, real purchase and payment verification, concurrent reservation of a single available token, conflicting cash submission, one committed consumption, original purchase provenance and protection against reversal of allocated tokens. Restoration and refund cases remain Phase 8. | Pending |
+| R14, R16 and A18, A21 | Browser request and approval queue navigation, duplicate-name company directory, contextual arrangement controls, vendor and employee response scope, prior individual notification and payment regressions. Delivery and layout require owner review. | Pending |
+| R19, R20, A01, A22 | Additive upgrade of isolated Phase 6 SQLite, no synthetic backfill, integrity check, actual HTTP and Socket.IO, restart, both typechecks, fresh production builds and fingerprints. Phase 6, quotation, isolation and fee regressions run in the same isolated build. | Pending |
+
+Owner stage `phase7-authorization-WAVB9U` passed native preflight, both typechecks, both builds and both fingerprints. The focused suite stopped at the browser pay-later submission because the fixture configured the trusted loopback origin too late. The test now initializes the origin before server creation and checks the POST response as well as the original UI assertion. Retry and subsequent suites are pending.
+
+Owner retry `phase7-authorization-WAVB9U/retry-NyoJ4A` passed both fingerprints and reached the first payment claim after the browser request, queue navigation, concurrent approval and deadline extension assertions. The claim failed on the fixture's hard-coded bank revision. The updated fixture uses the actual configured revision and checks that stale receiving instructions are rejected. Focused completion and the later regression suites remain pending.
+
+Owner retry `phase7-authorization-WAVB9U/retry-w5SZPr` verified the stale bank response, successful claim, and grace time boundaries up to the launch-reason assertion. The test now uses a schedule that overlaps the simulated grace window and retains a separate check for elapsed schedules. Focused completion and the subsequent suites remain pending.
+
+Owner retry `phase7-authorization-WAVB9U/retry-5yEpjG` passed the credit, grace, cash and token checkpoints and the database assertions after restart. The first post-restart HTTP request failed at the transport layer with `ECONNRESET`. The fixture now closes each HTTP connection so requests after a same-origin restart use new sockets. Post-restart HTTP and Socket.IO checks and subsequent regressions remain pending.
+
+Owner retry `phase7-authorization-WAVB9U/retry-MvCIhA` verified the Phase 7 focused suite, payments, quotations and company isolation on the same build, including restart and Socket.IO. The remaining `phase4-fees` check requires a test-only historical observer fixture correction because financial authorization now applies to upcoming auctions. The fee suite retry and owner manual acceptance are pending. The archived typechecks, builds and passing suites remain valid.
+### Phase 7 corrections · 14 December 2026
+
+Historical baseline accepted for functional reuse, `phase7-authorization-WAVB9U` with `retry-MvCIhA` and `retry-PLkjou`, 14 named automated passes. Owner visual acceptance rejected the presentation. The changed source requires its own isolated verification.
+
+The correction runner writes `phase7-coverage.json` and `phase7-coverage.md`. Each requirement group records its named gate and actual execution status. Browser checks and screenshots cover disabled, enabled, pending, approved, rejected, capacity-exhausted, overdue, grace, available tokens, reserved and consumed tokens, and ready and held schedules. Owner visual acceptance and the Phase 10 host and clean-install gates are separate. New build, focused and affected regression results are pending.
+
+Stage `phase7-corrections-63TKEG` passed build gates and reached the expanded visual fixtures after passing the core authorization, restart and isolation checkpoints. The visual token setup paid half the quotation and correctly produced no available batch. The fixture now verifies the full amount from the live payment record before asserting issuance. The visual browser checks and affected regressions remain pending the retry.
+
+Retry `phase7-corrections-63TKEG/retry-LaX4Z9` reached the Admin directory filter after passing visual fixture setup and directory pagination. The test timed out on its exact Eligibility label locator. It now checks the combobox, selected value, URL state and filtered results. Later browser scenarios and affected regressions remain pending.
+
+Retry `phase7-corrections-63TKEG/retry-psNofv` located the combobox and reached the immediate value assertion. The test now synchronizes with URL navigation and the server response before checking the rendered results and value. Completion remains pending owner execution.
+
+Retry `phase7-corrections-63TKEG/retry-A18P6O` reached the filtered HTTP response. Its expected empty view contradicted the pagination fixtures' inherited enabled policy. The test now gives those synthetic companies explicit disabled overrides and checks both the paginated unfiltered response and the empty enabled response before exercising the browser. The next suite result is pending.
+The owner-confirmed `phase7-corrections-63TKEG/retry-lVqHK4` passed the automated gate before the visual follow-up. The reported settings notification and amendment discoverability corrections require fresh evidence. The expanded focused test covers historical notification navigation, the new notice destination, restrictions for a managed buyer on unassigned work and the separation of payment-grace snapshots from procurement permissions. Owner visual acceptance remains pending.
+Stage `phase7-corrections-IEg8sL` passed typechecks, builds and fingerprints before the browser directory count failed. The fresh run now verifies both exact company routes and the Admin login password markup and clearing behavior. The manual-copy launcher is prepared and remains pending owner startup after successful build verification.
+The previous visual follow-up passed on `phase7-corrections-sa8Sl8/retry-Duzgrk`. The new visual refinements require fresh evidence. The browser suite checks readable Admin capacity and policy labels, mobile overflow on the company workspace, and buyer alternatives without empty request filters when pay-later is disabled. Owner visual acceptance remains pending.
+### Phase 7 owner-approved closure · 14 December 2026
+
+The owner accepted `phase7-corrections-QzE1mt` for closure after reviewing the corrected pay-later interface. The owner reported satisfactory results overall and authorized carrying the Admin navigation and bounded credential-input observations forward. Individual visual checklist outcomes were not supplied.
+
+The saved `phase7-coverage.json` and named logs record 15 exit-zero gates. These cover preflight, staged build preparation, native checks, typechecks, production builds and fingerprints, the Phase 7 authorization and browser suite, and the payment, quotation, company-isolation and fee regressions. All 165 current application and build-input files and all eight staged regression sources and helpers match the accepted stage byte-for-byte. Evidence for the original `phase7-authorization-WAVB9U` retries and both intermediate correction builds remains separate.
+
+The Phase 7 evidence covers successful launch through the shared service and denied manual start over HTTP. Successful manual start through HTTP, independent production processes and live email delivery remain open verification items. Phase 10 still owns the actual clean Windows installation, extracted verification and hosting-laptop capacity checks. Phase 8 entry awaits owner confirmation of the Phase 7 commit.

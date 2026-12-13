@@ -9,6 +9,7 @@ import { validAuctionLots, validSubmittedTenderLots, isTerminalAuction } from '.
 import { specificationPatch, tenderSchedule, tenderWorkflow, TenderWorkflowError } from '../tender-specifications.js';
 import { registerAmendmentRoutes } from './amendments.routes.js';
 import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-invitations.js';
+import {mayUseOperationalInvitations} from '../billing/auction-finance.js';
 import { processAuctionVendors, SupplierSuspendedError } from './admin-auctions.routes.js';
 import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
 import { requireCustomerAuth, requireAdminAuth,validateSession } from '../auth.js';
@@ -355,14 +356,15 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       let totalSavings = 0;
 
       const enrichedAuctions = auctions.map((auc) => {
-        if (!isTerminalAuction(auc.status) && parseUtcTimestamp(auc.current_end).getTime() <= Date.now()) {
-          closeExpiredAuction(db, auc.id);
+        if (['live','extended'].includes(auc.status) && parseUtcTimestamp(auc.current_end).getTime() <= Date.now() &&
+            closeExpiredAuction(db, auc.id)) {
           auc.status = 'ended';
         }
         if (!isTerminalAuction(auc.status) && !auc.observer_token) {
           const history = db.prepare("SELECT 1 FROM auction_invites WHERE auction_id=? AND role='customer_observer' LIMIT 1").get(auc.id);
-          if (!history) auc.observer_token = issueAuctionInvitation(db, auc.id, 'customer_observer', null).token;
+          if (!history&&mayUseOperationalInvitations(db,auc.id)) auc.observer_token = issueAuctionInvitation(db, auc.id, 'customer_observer', null).token;
         }
+        if (auc.status==='scheduled'&&!mayUseOperationalInvitations(db,auc.id)) auc.observer_token=null;
 
         const lots = db.prepare(`
           SELECT l.*, v.company_name as l1_vendor_name 
@@ -1187,9 +1189,6 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           );
         });
 
-        // Generate Customer Observer Token
-        const { token: observerToken } = issueAuctionInvitation(db, auctionId, 'customer_observer', null);
-
         // Process and register all pre-approved and custom vendors from the intake wizard
         const suggestedVendors = safeJsonParse(request.suggested_vendors_json, []);
         const pendingOnboarding =
@@ -1209,7 +1208,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           throw new TenderWorkflowError('Tender request state changed concurrently. Reload and review the latest revision.',409);
         }
 
-        const observerUrl = buildAccessUrl(baseUrl, auctionId, observerToken, 'customer_observer');
+        const observerUrl = `${baseUrl.replace(/\/+$/,'')}/observer/${encodeURIComponent(auctionId)}`;
         const vendorInvites = db.prepare(`
           SELECT ai.token, v.company_name, v.email, v.phone, v.status, (v.password_hash IS NOT NULL AND v.password_hash != '') AS has_pin
           FROM auction_invites ai 

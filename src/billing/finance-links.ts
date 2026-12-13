@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import {auditPaymentAction,bankInstructions,canManagePayment,eligiblePayment,PaymentError,paymentBalance,paymentNotices,
   paymentQuote,pendingPayment,revokeQuoteLinks,type FinanceCapability,type PaymentActor} from './payments.js';
 import {settingVersion} from './settings-history.js';
+import {approvedPaymentDeadline,assertClaimArrangement} from './auction-finance.js';
 
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
 
@@ -30,6 +31,7 @@ export function manageFinanceLink(db:Database.Database,actor:PaymentActor,id:str
     if (db.prepare('SELECT 1 FROM billing_audit_events WHERE organization_id=? AND operation_id=?').get(quote.organization_id,operation))
       throw new PaymentError('This finance link action was already recorded. Refresh the payment record.');
     if (create&&!eligiblePayment(quote,paymentBalance(db,quote).outstanding)) throw new PaymentError('This quotation is closed to finance links.');
+    if (create) assertClaimArrangement(db,quote);
     const bank=bankInstructions(db);
     const now=Date.now();
     const revoked=revokeQuoteLinks(db,quote,create?'replaced':'revoked',now);
@@ -69,8 +71,11 @@ export function financeCapability(db:Database.Database,authorization:string|unde
   const quote=paymentQuote(db,capability.obligation_id,capability.quote_revision,capability.organization_id);
   const balance=paymentBalance(db,quote);
   if (!eligiblePayment(quote,balance.outstanding)) throw new PaymentError('Finance link unavailable.',404);
+  try {assertClaimArrangement(db,quote);}
+  catch(error) {if (error instanceof PaymentError) throw new PaymentError('Finance link unavailable.',404); throw error;}
   return {capability,view:{reference:quote.reference,version:quote.revision,company:quote.company,
-    outstanding:balance.outstanding,bank:bankInstructions(db,capability.bank_version).values,pending:pendingPayment(db,quote)}};
+    outstanding:balance.outstanding,dueAt:approvedPaymentDeadline(db,quote),
+    bank:bankInstructions(db,capability.bank_version).values,pending:pendingPayment(db,quote)}};
 }
 
 /** Part of the already protected receiving-bank update transaction. */
