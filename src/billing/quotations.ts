@@ -5,6 +5,7 @@ import {companyFeeEligibility} from './fees.js';
 import {settingVersion} from './settings-history.js';
 import {persistNotification} from '../notifications.js';
 import {MAX_PAISE} from './money.js';
+import {paymentBalance,paymentQuote} from './payments.js';
 
 const day=86_400_000;
 export const quotationTermsVersion='auction-quote-draft-v1';
@@ -32,7 +33,7 @@ type Version={revision:number;fee_paise:number;created_at:string;issued_at:numbe
   accepted_by:string|null;logo_digest:string|null;snapshot:string};
 type Fields=Record<string,string>;
 export type QuotationSnapshot={issuer:Fields;customer:Fields;terms:string[];termsVersion:string;cutoff:number;
-  preparedBy:string;assignedContact:string;procurementReference:string;title:string;bank?:Fields};
+  preparedBy:string;assignedContact:string;procurementReference:string;title:string;bank?:Fields;historicalBank?:boolean};
 
 export function linkQuotationObligation(db:Database.Database,org:string,tenderId:string|null,auctionId:string|null) {
   if (!db.inTransaction) throw new Error('Link procurement and billing in the same transaction.');
@@ -260,9 +261,13 @@ export function readQuotationDocument(db:Database.Database,actor:Actor,id:string
   const status=statusOf(row,history,version,Date.now());
   if (status==='accepted' && row.auction_status!=='cancelled' && row.tender_status!=='rejected' &&
       (actor.party==='admin'||contactsFor(db,row,actor).mayAccept)) {
-    const bank=db.prepare(`SELECT s.document FROM billing_quotation_banks b JOIN billing_setting_versions s ON s.revision=b.bank_version
-      WHERE b.obligation_id=? AND b.revision=? AND s.kind='bank'`).pluck().get(id,revision) as string|undefined;
-    if (bank) snapshot.bank=JSON.parse(bank) as Fields;
+    const bank=db.prepare(`SELECT s.revision,s.document FROM billing_quotation_banks b JOIN billing_setting_versions s ON s.revision=b.bank_version
+      WHERE b.obligation_id=? AND b.revision=? AND s.kind='bank'`).get(id,revision) as {revision:number;document:string}|undefined;
+    if (bank) {
+      snapshot.bank=JSON.parse(bank.document) as Fields;
+      snapshot.historicalBank=bank.revision!==settingVersion(db,'bank')?.revision||
+        paymentBalance(db,paymentQuote(db,id,revision)).outstanding===0;
+    }
   }
   const logo=version.logo_digest?db.prepare('SELECT png FROM billing_logo_assets WHERE digest=?').pluck().get(version.logo_digest) as Buffer|undefined:undefined;
   return {row,version,status,snapshot,logo};
@@ -299,6 +304,8 @@ export function changeQuotation(db:Database.Database,actor:Actor,id:string,input
       throw new QuotationError('Quotation changes are closed once bidding starts.');
     const current=latest?statusOf(row,history,latest,now):null;
     const accepted=history.some(item=>item.accepted_at);
+    if (accepted && db.prepare('SELECT 1 FROM billing_payment_claims WHERE obligation_id=? AND closed_at IS NULL').get(id))
+      throw new QuotationError('Resolve the pending payment submission before changing the quotation.');
     if (accepted && db.prepare('SELECT 1 FROM billing_ledger_entries WHERE obligation_id=? LIMIT 1').get(id))
       throw new QuotationError('The accepted fee is fixed once settlement begins.');
     const notices:ReturnType<typeof persistNotification>[]=[];
@@ -359,6 +366,8 @@ export function changeQuotation(db:Database.Database,actor:Actor,id:string,input
       db.prepare('INSERT INTO billing_quote_acceptances VALUES (?,?,?,?,?,?,?)')
         .run(id,row.organization_id,next,actor.userId,new Date(now).toISOString(),snapshot.termsVersion,snapshot.cutoff);
       db.prepare('INSERT INTO billing_quotation_banks VALUES (?,?,?)').run(id,next,bank.revision);
+      db.prepare(`UPDATE billing_finance_links SET revoked_at=?,revoke_reason='quotation superseded'
+        WHERE obligation_id=? AND quote_revision<>? AND revoked_at IS NULL`).run(now,id,next);
       notices.push(persistNotification(db,{recipient_role:'admin',type:'billing_policy_changed',title:'Service quotation accepted',
         message:'The customer accepted the quotation in Billing.',target_url:'/admin/billing/quotations?'+(row.token_quantity?'kind=token&':'')+'quote='+encodeURIComponent(id),reference_id:id}));
       result='accepted';

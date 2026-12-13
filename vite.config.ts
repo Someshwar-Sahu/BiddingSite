@@ -22,6 +22,7 @@ export default defineConfig({
         customer: resolve(import.meta.dirname, 'client/customer.html'),
         observer: resolve(import.meta.dirname, 'client/observer.html'),
         vendor: resolve(import.meta.dirname, 'client/vendor.html'),
+        finance: resolve(import.meta.dirname, 'client/finance.html'),
       },
     },
     outDir: '../dist/client',

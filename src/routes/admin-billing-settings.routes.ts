@@ -10,6 +10,7 @@ import {managePin,performProtectedAction,pinStatus} from '../billing/security-pi
 import {BillingSettingsError,settingVersion,settingView,writeSetting} from '../billing/settings-history.js';
 import {auditFilters,listSettingsAudit,maskBank,settingsAuditDetails} from '../billing/settings-audit.js';
 import {bankValues,businessValues,companyProfileValues,policyValues,safeVersion,settingsObject,settingText} from '../billing/settings-values.js';
+import {notifyBankChange} from '../billing/finance-links.js';
 
 const companyPolicyQuery=`SELECT unpaid_auction_limit AS unpaidAuctionLimit,pay_later_days AS payLaterDays,
   cancellation_cutoff_minutes AS cancellationCutoffMinutes,verification_grace_minutes AS verificationGraceMinutes FROM billing_company_policies WHERE organization_id=?`;
@@ -106,8 +107,12 @@ export function createAdminBillingSettingsRouter(db:Database.Database,io:Server)
     const expected=safeVersion(body.expectedRevision);
     const values=bankValues(settingsObject(body.values));
     const reason=settingText(body.reason,'a bank change reason',500);
-    const result=performProtectedAction(db,actor(req),'bank','receiving-bank',body.operationId,body.pin,
-      ()=>writeSetting(db,'bank',null,actor(req),expected,values,reason));
+    const admin=actor(req);
+    const {result,notices}=performProtectedAction(db,admin,'bank','receiving-bank',body.operationId,body.pin,()=>{
+      const result=writeSetting(db,'bank',null,admin,expected,values,reason);
+      return {result,notices:result.revision===expected?[]:notifyBankChange(db,admin,result.revision)};
+    });
+    notices.forEach(notice=>publishNotification(io,notice));
     res.json({...result,values:maskBank(result.values)});
   }));
 

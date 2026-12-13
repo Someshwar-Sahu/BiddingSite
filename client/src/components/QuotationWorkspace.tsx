@@ -6,7 +6,7 @@ import {ContextHelp} from './ContextHelp';
 import {ConfirmModal} from './ConfirmModal';
 import {tenderTimeLabel} from '../types/tender-schedule';
 
-type Row={id:string;reference:string|null;company_name:string;auction_id:string|null;request_number:string|null;
+type Row={id:string;organization_id:string;reference:string|null;company_name:string;auction_id:string|null;request_number:string|null;
   auction_title:string|null;tender_title:string|null;status:string;feePaise?:number;token_quantity:number|null;issued_at?:number;expires_at?:number};
 type Version={revision:number;status:string;fee_paise:number;totalPaise:number;issued_at:number|null;expires_at:number|null;
   accepted_at:string|null;termsVersion:string;terms:string[]};
@@ -44,7 +44,9 @@ export function BillingNavigation({admin=false,quotations=true}:{admin?:boolean;
     {quotations&&<><Link aria-current={pathname===root+'/quotations'&&!tokens?'page':undefined}
       className={item(pathname===root+'/quotations'&&!tokens)} to={root+'/quotations'}>Service quotations</Link>
       <Link aria-current={pathname===root+'/quotations'&&tokens?'page':undefined}
-        className={item(pathname===root+'/quotations'&&tokens)} to={root+'/quotations?kind=token'}>Token purchase quotations</Link></>}
+        className={item(pathname===root+'/quotations'&&tokens)} to={root+'/quotations?kind=token'}>Token purchase quotations</Link>
+      <NavLink className={({isActive})=>item(isActive)} to={root+'/payments'}>Payments</NavLink>
+      <NavLink className={({isActive})=>item(isActive)} to={root+'/tokens'}>Tokens</NavLink></>}
     {admin&&<NavLink className={({isActive})=>item(isActive)} to={root+'/settings'}>Billing settings</NavLink>}
   </nav>;
 }
@@ -291,6 +293,11 @@ function QuotationDetail({endpoint,admin}:{endpoint:string;admin:boolean}) {
     <p className="text-sm font-semibold">{detail.blocked??nextAction(latest?.status??'not_prepared',admin,detail.mayAccept)}</p>
     {activeAgreement && activeAgreement.revision!==latest?.revision && <p>The accepted version {activeAgreement.revision} remains in effect until the replacement is accepted.</p>}
     {latest && <a className={button} href={endpoint+'/'+latest.revision+'/pdf'}>Download quotation PDF</a>}
+    {activeAgreement&&<Link className={button}
+      to={admin?`/admin/billing/payments/company/${encodeURIComponent(detail.row.organization_id)}/quote/${encodeURIComponent(detail.row.id)}/${activeAgreement.revision}`:
+        `/customer/billing/payments?quote=${encodeURIComponent(detail.row.id)}&revision=${activeAgreement.revision}`}>
+      View payment record
+    </Link>}
     {admin && detail.row.status!=='cancelled' && <fieldset className="space-y-2" disabled={busy}>
       {latest?.status==='draft' && <div className="flex flex-wrap items-end gap-3">
         <label>Validity days <ContextHelp term="quotation validity">Elapsed days from issuing the offer until acceptance closes.</ContextHelp>

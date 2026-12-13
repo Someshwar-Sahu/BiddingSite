@@ -17,7 +17,7 @@ const fingerprintAssets=()=>fingerprint(root,['dist/client'],new Set([
 const desired=fingerprint(root,['client','vite.config.ts','package.json','package-lock.json','src/routes/public.routes.ts']);
 const have=fs.existsSync(marker)?fs.readFileSync(marker,'utf8').trim():'';
 function completeBundle() {
-  return ['index.html','vendor.html','customer.html','admin.html','observer.html'].every(name=>{
+  return ['index.html','vendor.html','customer.html','admin.html','observer.html','finance.html'].every(name=>{
     const html = path.join(bundle,name);
     if (!fs.existsSync(html)) return false;
     const contents = fs.readFileSync(html,'utf8');

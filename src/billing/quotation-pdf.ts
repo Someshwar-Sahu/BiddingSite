@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
 import {formatPaise} from './money.js';
-import {validateBillingLogo} from './logo.js';
+import {drawFinancialBrand,printableFinancialLogo} from './financial-branding.js';
 import type {readQuotationDocument} from './quotations.js';
 
 const small=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve',
@@ -38,9 +38,7 @@ type Alignment='left'|'center'|'right';
 export async function renderQuotation(data:ReturnType<typeof readQuotationDocument>):Promise<Buffer> {
   const {row,version,status,snapshot,logo}=data;
   const {issuer,customer}=snapshot;
-  const printableLogo=logo
-    ? await validateBillingLogo(logo.toString('base64')).then(image=>image.png).catch(()=>undefined)
-    : undefined;
+  const printableLogo=await printableFinancialLogo(logo);
   const reference=`${row.reference} v${version.revision}`;
   const isPurchase=row.token_quantity!==null;
   const quantity=row.token_quantity??1;
@@ -115,12 +113,7 @@ export async function renderQuotation(data:ReturnType<typeof readQuotationDocume
   };
 
   try {
-    const offset=printableLogo?103:51;
-    if (printableLogo) doc.image(printableLogo,left,y,{fit:[90,42]});
-    else {
-      doc.roundedRect(left,y+1,39,27,6).fill('#2563eb');
-      put('NTA',left,y+8,39,true,11,'center','white');
-    }
+    const offset=drawFinancialBrand(doc,left,y,printableLogo);
     const letterhead=[
       [issuer.brand,true,19],
       [[issuer.legalName,issuer.constitution].filter(Boolean).join(' | '),false,10],
@@ -215,7 +208,7 @@ export async function renderQuotation(data:ReturnType<typeof readQuotationDocume
       const entries=[['Beneficiary',bank.holder,'Bank',bank.bankName],['Account number',bank.accountNumber,'IFSC',bank.ifsc]];
       if (bank.branch) entries.push(['Branch',bank.branch,'','']);
       ensure(16+entries.reduce((sum,row)=>sum+rowHeight(row,columns),0)+7+closingHeight);
-      section('Accepted bank instructions');
+      section(snapshot.historicalBank?'Historical bank instructions. Check Payments for current details.':'Accepted bank instructions');
       entries.forEach(entry=>tableRow(entry,columns));
       y+=7;
     }

@@ -432,3 +432,42 @@ Owner reported all twelve checks passed on `phase5-quotations-g9fA1Y`. Local sea
 | A21 / R16 | Admin Billing sections and deep links, aligned inputs in three directories, role-specific empty states, visible token creation through Admin and authorized customer acceptance. | Pending owner run and manual acceptance |
 
 `phase5-corrections-q7xyoI` is the final owner-accepted Phase 5 build. The owner reported 11 named passes. Final local logs record passing quotation/PDF/Chromium and isolation suites. The source, build inputs and focused test copies match the verified stage. Phase 5 is owner-approved for progression with the reported draft cancellation and financial logo observations carried forward. Individual manual checklist outcomes remain unrecorded. The Phase 6 matrix must continue to cover pending versus verified payment, role and company scope, exact quote version, bank rotation, duplicate references and concurrent decisions, cash and TDS reconciliation, PIN-protected reversals, immutable receipts, and exact verified token issuance and available count.
+
+### Phase 6 focused gate
+
+| Gate | Evidence prepared | Status |
+|---|---|---|
+| A01 / R19 | Existing quotation migration and isolation regressions on the new additive schema, no manufactured prior debts, receipts or tokens. | Pending owner run |
+| A08–A10 / R07–R08 | Real browser submission and verification, same-company roles and cross-company access, reference normalization, pending state, duplicate and legitimate resubmission, independently entered cash and TDS, partial/excess/unallocated credit, bank rotation and audited PIN reversal. | Pending owner run |
+| A11 / R13 | Signed-out browser finance journey, token hash, expiry, replacement and replay, revoked and stale bank credentials, one pending reference, and no customer-session or unrelated quote access. | Pending owner run |
+| A15–A16 / R11–R12 | Indefinite available purchased tokens after full verified settlement, separate cash and TDS lineage per ordinal, no fulfillment on unpaid/partial/rejected claims or duplicates, and availability after reversal. Redemption and refunds stay in their assigned phases. | Pending owner run |
+| A19–A22 / R16–R20 | Dedicated Payments and Tokens pages, real browser views and isolation, six A4 financial PDF samples, historical/default/logo checks, fresh backend/frontend typechecks, verified builds and native dependency smoke. | Pending owner run and manual acceptance |
+
+`phase6-payments-BcvxBl`: Native preflight, both typechecks, both builds and both fingerprints passed. The payment suite rendered the pending acknowledgment and partial/TDS receipt, then stopped after the Admin browser tried to verify a credit with the optional TDS field blank. The verifier now treats blank optional TDS as zero and continues to reject malformed values. Both cases are included in the focused test. The corrected application and remaining checks await owner execution.
+
+`phase6-payments-VnwrXm`: The owner passed native checks, typechecks, fresh builds, fingerprints and `phase6-payments`, including six rendered payment documents. `phase5-quotations` failed because its Phase 5 schema assertion expected no entitlement tables, while the Phase 6 migration creates three. The same regression now checks that accepted unpaid quotations create no ledger entries, entitlement rows or available tokens on the Phase 6 build. Phase 5 schema coverage remains intact. Quotation and isolation regression outcomes and visual/manual acceptance are pending.
+
+The owner confirmed `PHASE_6_PAYMENTS_PASSED` on the same build with `retry-rF3aaj`, 12 named passes in total. Local quotation and isolation logs confirm the remaining passes. The new company-oriented corrections have separate acceptance evidence.
+
+| Correction | Prepared verification | Status |
+|---|---|---|
+| Admin Payments and pending queue | Duplicate-name IDs and server-wide company sums, scoped records, search and page boundaries, reported claims filter, routed approval and rejection, same-quote scope, browser refresh and back, reconciliation and audit views. | Pending owner execution |
+| Admin and customer Tokens | Company summary counts, pending purchases separate from available tokens, authorized funding and receipt navigation, rejected/partial/full/reversed issuance, same-company and cross-company visibility. | Pending owner execution |
+| Receipt reconciliation and branding | INR 8,000 actual cash, INR 7,800 allocated cash, INR 200 verified TDS, INR 200 excess cash, exact immutable token attribution, default branding family, and separate configured/historical logo PDFs. | Pending owner execution and visual acceptance |
+
+### Phase 6 final acceptance
+
+All 12 named automated checks passed per owner on `phase6-corrections-lfBtEm`. Saved payment, quotation and isolation logs confirm the suite results. Application/build inputs and focused tests match that build. The directory has automated coverage. Its individual manual status below remains pending.
+
+| Owner manual check | Result |
+|---|---|
+| Admin payment directory | Pending |
+| Dedicated company payment page | Pass |
+| Pending verification queue | Pass |
+| Admin token directory | Pass |
+| Company token details | Pass |
+| Customer token interface | Pass |
+| Document branding and reconciliation | Pass |
+| Overall Phase 6 acceptance | Pass |
+
+Owner approved closure with 7 passes, 0 failures, 0 blockers, and 1 pending. No additional observations were reported. Phase 7 development awaits confirmation of the Phase 6 checkpoint commit.

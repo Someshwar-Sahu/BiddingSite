@@ -12,6 +12,7 @@ import { CustomerSetupPassword } from './pages/CustomerSetupPassword';
 import { customerSessionInvalidated } from '../hooks/useNotifications';
 import { FeeWorkspace } from '../components/FeeWorkspace';
 import { BillingNavigation, QuotationWorkspace } from '../components/QuotationWorkspace';
+import {PaymentWorkspace,TokenWorkspace} from '../components/PaymentWorkspace';
 
 const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed,onAgreed}) => {
   const [org, setOrg] = useState<Organization | null>(null);
@@ -90,6 +91,8 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
         <Routes>
           <Route path="/customer/billing" element={<FeeWorkspace onAgreed={onAgreed}/>} />
           <Route path="/customer/billing/quotations" element={agreed?<QuotationWorkspace/>:<Navigate to="/customer/billing" replace/>} />
+          {agreed&&<Route path="/customer/billing/payments" element={<PaymentWorkspace/>} />}
+          {agreed&&<Route path="/customer/billing/tokens" element={<TokenWorkspace/>} />}
           {agreed && <Route path="/customer/dashboard" element={<CustomerDashboard />} />}
           {agreed && <Route path="/customer/request-tender" element={<TenderCreationWizard />} />}
           {agreed && <Route path="/customer/auctions/:id" element={<CustomerAuctionDetail />} />}

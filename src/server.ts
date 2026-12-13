@@ -27,6 +27,7 @@ import { startAuctionTicker } from './sockets/clock-ticker.js';
 import { startNotificationEmails } from './notification-outbox.js';
 import { createFeeRouter, startFeeLifecycle } from './routes/fee-agreements.routes.js';
 import { createQuotationRouter } from './routes/quotations.routes.js';
+import { createPaymentRouter } from './routes/payments.routes.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -124,6 +125,11 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   });
 
   // Serve Vite React build output without directory index hijacking
+  app.get(['/finance','/finance.html'],(_req,res)=>{
+    res.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'");
+    res.set('X-Robots-Tag','noindex, nofollow');
+    res.sendFile(path.resolve('dist/client/finance.html'));
+  });
   app.use(express.static('dist/client', { index: false }));
 
   const httpServer = http.createServer(app);
@@ -140,6 +146,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   app.use('/api', createNotificationsRouter(db, io));
   app.use('/api', createFeeRouter(db,io));
   app.use('/api', createQuotationRouter(db,io));
+  app.use('/api', createPaymentRouter(db,io));
   app.use('/', createPublicRouter(repo, db));
   app.use('/api/admin/billing/settings', requireAdminAuth(db), createAdminBillingSettingsRouter(db,io));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));
