@@ -490,11 +490,11 @@ export const VendorBiddingApp: React.FC = () => {
 
   if (authError) {
     return (
-      <div className="min-h-screen bg-[#0c0e1a] text-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-[#121526] p-8 rounded-2xl border border-slate-800 text-center space-y-4 shadow-2xl">
-          <div className="text-red-400 text-4xl">🔒</div>
-          <h1 className="text-xl font-bold text-white">Access Denied</h1>
-          <p className="text-xs text-slate-400 leading-relaxed">{authError}</p>
+      <div className="min-h-screen bg-app text-slate-700 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-surface p-8 rounded-2xl border border-slate-300 text-center space-y-4 shadow-2xl">
+          <div className="text-red-700 text-4xl">🔒</div>
+          <h1 className="text-xl font-bold text-ink">Access Denied</h1>
+          <p className="text-xs text-slate-600 leading-relaxed">{authError}</p>
           <div className="pt-2">
             <a
               href="/vendor/login"
@@ -509,9 +509,9 @@ export const VendorBiddingApp: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#0c0e1a] text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-app text-slate-700 flex flex-col font-sans">
       {/* 1. TOP HEADER & TELEMETRY BAR */}
-      <header className="bg-[#121526] border-b border-slate-800 sticky top-0 z-40 shadow-xl">
+      <header className="bg-navy border-b border-slate-800 sticky top-0 z-40 shadow-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <BrandMark fallback="🏭"/>
@@ -676,7 +676,7 @@ export const VendorBiddingApp: React.FC = () => {
             <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs text-center space-y-4">
               <span className="text-4xl block">⏳</span>
               <h2 className="text-lg font-bold text-slate-900">Pre-Auction Waiting Room</h2>
-              <p className="text-xs text-slate-500 max-w-lg mx-auto">
+              <p className="text-xs text-slate-600 max-w-lg mx-auto">
                 This reverse e-auction has not started yet. Please review the procurement lots and specifications below. Bidding controls activate when the auction server opens bidding.
               </p>
               <p className="font-semibold text-blue-900">Scheduled start · {tenderTimeLabel(clockStart ?? auction?.scheduled_start)}</p>
@@ -696,7 +696,7 @@ export const VendorBiddingApp: React.FC = () => {
             <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs text-center space-y-3">
               <span className="text-4xl block">🏁</span>
               <h2 className="text-lg font-bold text-slate-900">Reverse Auction Concluded</h2>
-              <p className="text-xs text-slate-500 max-w-lg mx-auto">
+              <p className="text-xs text-slate-600 max-w-lg mx-auto">
                 Official bidding window has closed. All final L1 prices are locked for procurement verification and formal PO dispatch.
               </p>
               <div className="pt-2 flex items-center justify-center gap-3">
@@ -713,24 +713,24 @@ export const VendorBiddingApp: React.FC = () => {
           </div>
         )}
 
-        {auction && <section className="bg-[#171a2b] rounded-2xl border border-slate-700 p-5 space-y-3 text-slate-200" aria-label="Tender contract terms">
-          <h3 className="font-bold text-white text-sm">📋 Procurement Specifications & Commercial Conditions</h3>
-          <p className="text-[11px] text-slate-400">Read these terms before submitting a binding bid. Contact the buyer if clarification is required.</p>
+        {auction && <section className="bg-surface rounded-2xl border border-slate-300 p-5 space-y-3 text-slate-700" aria-label="Tender contract terms">
+          <h3 className="font-bold text-ink text-sm">📋 Procurement Specifications & Commercial Conditions</h3>
+          <p className="text-[11px] text-slate-600">Read these terms before submitting a binding bid. Contact the buyer if clarification is required.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             {([['Delivery / Facility',auction.delivery_location],['Payment Terms',auction.payment_terms],
               ['Delivery Conditions',auction.delivery_timeline],['Required Compliance',auction.compliance_requirements],
               ['Special Instructions',auction.special_instructions]] as [string,string|undefined][]).map(([label,value]) =>
-              <div key={label} className="bg-[#202439] p-3 rounded-xl">
-                <strong className="block text-blue-300 mb-1">{label}</strong>
+              <div key={label} className="bg-secondary p-3 rounded-xl">
+                <strong className="block text-blue-700 mb-1">{label}</strong>
                 <p className="whitespace-pre-wrap break-words">{value || 'Not specified by the buyer'}</p>
               </div>)}
           </div>
         </section>}
 
-        {lots.some(l => l.specifications) && <section className="bg-[#171a2b] rounded-2xl border border-slate-700 p-5 space-y-3 text-xs text-slate-200">
-          <h3 className="text-white font-bold text-sm">Detailed Product Specifications</h3>
-          {lots.filter(l => l.specifications).map(l => <div key={l.id} className="border-b border-slate-700 pb-2">
-            <strong className="block text-blue-300">Lot {l.lot_number}: {l.product_name}</strong>
+        {lots.some(l => l.specifications) && <section className="bg-surface rounded-2xl border border-slate-300 p-5 space-y-3 text-xs text-slate-700">
+          <h3 className="text-ink font-bold text-sm">Detailed Product Specifications</h3>
+          {lots.filter(l => l.specifications).map(l => <div key={l.id} className="border-b border-slate-300 pb-2">
+            <strong className="block text-blue-700">Lot {l.lot_number}: {l.product_name}</strong>
             <p className="whitespace-pre-wrap break-words">{l.specifications}</p>
           </div>)}
         </section>}
@@ -739,17 +739,17 @@ export const VendorBiddingApp: React.FC = () => {
         {isLoading ? (
           <div className="text-center py-12 space-y-2">
             <span className="inline-block animate-spin text-2xl">🔄</span>
-            <p className="text-xs text-slate-400">Loading tender lots...</p>
+            <p className="text-xs text-slate-600">Loading tender lots...</p>
           </div>
         ) : (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <h3 className="text-sm font-bold text-ink flex items-center gap-2">
                   <span>📦</span>
                   <span>Procurement Lots ({displayedLots.length})</span>
                 </h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-600">
                   Strictly decreasing bids. Submissions are legally binding under tender contract terms.
                 </p>
               </div>
@@ -766,7 +766,7 @@ export const VendorBiddingApp: React.FC = () => {
 
             <div className="grid grid-cols-1 gap-4">
               {displayedLots.length === 0 ? (
-                <div className="bg-[#171a2b] border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-500">
+                <div className="bg-surface border border-slate-300 rounded-2xl p-8 text-center text-xs text-slate-600">
                   No procurement lots match your search query.
                 </div>
               ) : (
@@ -797,7 +797,7 @@ export const VendorBiddingApp: React.FC = () => {
                           </span>
                           <div>
                             <h4 className="font-bold text-sm text-slate-900">{lot.product_name}</h4>
-                            <span className="text-[11px] text-slate-500">
+                            <span className="text-[11px] text-slate-600">
                               Volume: <strong className="text-slate-800">{lot.quantity.toLocaleString('en-IN')} {lot.uom}</strong>
                               {lot.category && <span> • Category: {lot.category}</span>}
                             </span>
@@ -815,7 +815,7 @@ export const VendorBiddingApp: React.FC = () => {
                               <span>⚠️</span> OUTBID! (L1 is ₹{lot.current_lowest_bid?.toLocaleString('en-IN')})
                             </span>
                           ) : lot.current_lowest_bid ? (
-                            <span className="inline-flex items-center gap-1.5 bg-slate-800 text-slate-200 font-bold text-xs px-3.5 py-1.5 rounded-xl font-mono">
+                            <span className="inline-flex items-center gap-1.5 bg-secondary text-slate-700 font-bold text-xs px-3.5 py-1.5 rounded-xl font-mono">
                               <span>●</span> Active Lead: ₹{lot.current_lowest_bid.toLocaleString('en-IN')}
                             </span>
                           ) : (
@@ -830,33 +830,33 @@ export const VendorBiddingApp: React.FC = () => {
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-center bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs">
                         {/* Column 1: Opening Ceiling & Decrement (Reserve Ceiling strictly confidential) */}
                         <div>
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">
+                          <span className="text-[10px] uppercase font-bold text-slate-600 block font-mono">
                             Opening Price & Step
                           </span>
                           <strong className="text-slate-800 text-xs block">
                             Start: ₹{(lot.start_price ?? 0).toLocaleString('en-IN')} / {lot.uom}
                           </strong>
-                          <span className="text-[11px] text-slate-500 font-mono">
+                          <span className="text-[11px] text-slate-600 font-mono">
                             Min Step: ₹{lot.bid_decrement}
                           </span>
                         </div>
 
                         {/* Column 2: Current Lowest L1 Price */}
                         <div>
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">
+                          <span className="text-[10px] uppercase font-bold text-slate-600 block font-mono">
                             Current Lowest (L1)
                           </span>
                           <span
                             className={`font-mono font-bold text-sm px-3 py-1 rounded-xl inline-block transition-all ${
                               lot.current_lowest_bid
-                                ? `bg-[#1e2238] text-white shadow-2xs ${isFlashing ? 'flash-bid ring-4 ring-emerald-400' : ''}`
-                                : 'text-slate-400 bg-slate-200/60'
+                                ? `bg-navy text-white shadow-2xs ${isFlashing ? 'flash-bid ring-4 ring-emerald-400' : ''}`
+                                : 'text-slate-600 bg-slate-200/60'
                             }`}
                           >
                             {lot.current_lowest_bid ? `₹${lot.current_lowest_bid.toLocaleString('en-IN')}` : 'No Bids Yet'}
                           </span>
                           {lot.current_lowest_bid && (
-                            <span className="text-[10px] text-slate-500 block mt-1 truncate">
+                            <span className="text-[10px] text-slate-600 block mt-1 truncate">
                               Leader: {isMyL1 ? `${myCompanyName} (You)` : 'Confidential L1 Bidder'}
                             </span>
                           )}
@@ -871,7 +871,7 @@ export const VendorBiddingApp: React.FC = () => {
                                   ↓ Max Allowed: ₹{maxBid.toLocaleString('en-IN')}
                                 </span>
                                 {lot.myLastBid && (
-                                  <span className="text-[10px] font-mono text-slate-400">
+                                  <span className="text-[10px] font-mono text-slate-600">
                                     Your Last: ₹{lot.myLastBid.toLocaleString('en-IN')}
                                   </span>
                                 )}
@@ -896,7 +896,7 @@ export const VendorBiddingApp: React.FC = () => {
                                     max={maxBid}
                                     disabled={!isPrimaryBidder}
                                     onValueChange={value => handleInputChange(lot.id, value)}
-                                    className="w-28 text-center py-2 text-xs font-mono font-bold text-slate-900 outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                                    className="w-28 text-center py-2 text-xs font-mono font-bold text-slate-900 outline-none disabled:bg-slate-100 disabled:text-slate-600"
                                   />
                                   <button
                                     type="button"
@@ -926,14 +926,14 @@ export const VendorBiddingApp: React.FC = () => {
                                   type="button"
                                   onClick={() => handleSubmitCustomBid(lot)}
                                   disabled={!isPrimaryBidder || !(enteredAmount > 0) || enteredAmount > maxBid}
-                                  className="px-4 py-2 bg-[#1e2238] hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
+                                  className="px-4 py-2 bg-navy hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
                                 >
                                   {selfOutbidConfirmLotId === lot.id ? 'Confirm Lower Bid' : 'Submit Bid'}
                                 </button>
                               </div>
                             </div>
                           ) : (
-                            <div className="text-center py-2 text-slate-400 font-medium">
+                            <div className="text-center py-2 text-slate-600 font-medium">
                               {isEnded ? (
                                 <span className="font-bold text-slate-700 font-mono">
                                   {isMyL1 ? 'L1 Bidder: Subject to Buyer Award' : 'Bidding Closed'}
@@ -965,8 +965,8 @@ export const VendorBiddingApp: React.FC = () => {
                 : toast.type === 'warning'
                 ? 'bg-amber-950 text-amber-200 border-amber-700'
                 : toast.type === 'error'
-                ? 'bg-red-950 text-red-200 border-red-700'
-                : 'bg-slate-900 text-slate-200 border-slate-700'
+                ? 'bg-red-950 text-red-800 border-red-700'
+                : 'bg-surface text-slate-700 border-slate-300'
             }`}
           >
             <span>

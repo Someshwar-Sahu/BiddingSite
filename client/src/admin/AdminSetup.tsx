@@ -66,63 +66,63 @@ export const AdminSetup: React.FC = () => {
 
   if (checkingStatus) {
     return (
-      <div className="bg-slate-900 min-h-screen text-slate-300 flex items-center justify-center p-4 text-xs">
+      <div className="bg-app min-h-screen text-slate-700 flex items-center justify-center p-4 text-xs">
         Checking system setup status...
       </div>
     );
   }
 
   return (
-    <div className="bg-slate-900 min-h-screen text-slate-100 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-slate-800/90 rounded-2xl border border-slate-700 shadow-2xl p-8 space-y-6 backdrop-blur-md">
+    <div className="bg-app min-h-screen text-slate-700 flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-surface rounded-2xl border border-slate-300 shadow-2xl p-8 space-y-6 backdrop-blur-md">
         <div className="text-center space-y-2">
           <a href="/" aria-label="NexTrade Auctions home"><BrandMark/></a>
-          <h1 className="text-2xl font-black text-white tracking-tight">
-            First-Run <span className="text-blue-400 font-medium">Admin Setup</span>
+          <h1 className="text-2xl font-black text-ink tracking-tight">
+            First-Run <span className="text-blue-700 font-medium">Admin Setup</span>
           </h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-600">
             Create your primary Operations Desk administrator login. This one-time setup locks permanently after completion.
           </p>
         </div>
 
         {error && (
-          <div className="p-3 rounded-lg bg-red-900/50 border border-red-700 text-xs text-red-200">
+          <div className="p-3 rounded-lg bg-red-50 border border-red-700 text-xs text-red-800">
             ⚠️ {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="font-bold text-slate-300 block mb-1">Administrator Name</label>
+            <label className="font-bold text-slate-700 block mb-1">Administrator Name</label>
             <input
               type="text"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Operations Lead"
-              className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full bg-field border border-slate-300 p-3 rounded-lg text-ink font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="font-bold text-slate-300 block mb-1">Administrator Email</label>
+            <label className="font-bold text-slate-700 block mb-1">Administrator Email</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@yourcompany.com"
-              className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full bg-field border border-slate-300 p-3 rounded-lg text-ink font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="font-bold text-slate-300">Password (min 8 characters)</label>
+              <label className="font-bold text-slate-700">Password (min 8 characters)</label>
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="text-[11px] text-blue-400 hover:text-blue-300 cursor-pointer"
+                className="text-[11px] text-blue-700 hover:text-blue-700 cursor-pointer"
               >
                 {showPassword ? 'Hide' : 'Show'}
               </button>
@@ -134,12 +134,12 @@ export const AdminSetup: React.FC = () => {
               name="password"
               autoComplete="new-password"
               placeholder="••••••••••••"
-              className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full bg-field border border-slate-300 p-3 rounded-lg text-ink font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="font-bold text-slate-300 block mb-1">Confirm Password</label>
+            <label className="font-bold text-slate-700 block mb-1">Confirm Password</label>
             <input
               type={showPassword ? 'text' : 'password'}
               required
@@ -147,7 +147,7 @@ export const AdminSetup: React.FC = () => {
               name="confirmPassword"
               autoComplete="new-password"
               placeholder="••••••••••••"
-              className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full bg-field border border-slate-300 p-3 rounded-lg text-ink font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
           </div>
 
@@ -161,7 +161,7 @@ export const AdminSetup: React.FC = () => {
         </form>
 
         <div className="text-center pt-2">
-          <a href="/" className="text-xs text-slate-400 hover:text-white underline">
+          <a href="/" className="text-xs text-slate-600 hover:text-blue-800 underline">
             &larr; Return to NexTrade Home Gateway
           </a>
         </div>

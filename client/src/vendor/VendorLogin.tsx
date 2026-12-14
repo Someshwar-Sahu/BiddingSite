@@ -43,24 +43,24 @@ export const VendorLogin: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0c0e1a] via-[#121526] to-[#1a1d36] text-slate-100 flex flex-col justify-center items-center p-4">
+    <div className="min-h-screen bg-app text-slate-700 flex flex-col justify-center items-center p-4">
       <div className="max-w-md w-full space-y-6">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 px-3 py-1 rounded-full text-blue-400 text-xs font-mono">
+          <div className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 px-3 py-1 rounded-full text-blue-700 text-xs font-mono">
             <BrandMark fallback="🏭"/>
             <span>NEXTRADE SUPPLIER NETWORK</span>
           </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">Supplier Procurement Hub</h1>
-          <p className="text-xs text-slate-400">
+          <h1 className="text-2xl font-black text-ink tracking-tight">Supplier Procurement Hub</h1>
+          <p className="text-xs text-slate-600">
             Sign in with your verified company credentials to access active e-auctions, submit bids, and download outcome certificates.
           </p>
         </div>
 
         {/* Login Card */}
-        <div className="bg-[#171a2b] border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-5">
+        <div className="bg-surface border border-slate-300 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-5">
           {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3 rounded-xl text-xs flex items-center gap-2">
+            <div className="bg-red-500/10 border border-red-500/30 text-red-700 p-3 rounded-xl text-xs flex items-center gap-2">
               <span>⚠️</span>
               <span>{error}</span>
             </div>
@@ -68,7 +68,7 @@ export const VendorLogin: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="supplier-login-email" className="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">
+              <label htmlFor="supplier-login-email" className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
                 Registered Supplier Email
               </label>
               <input
@@ -78,19 +78,19 @@ export const VendorLogin: React.FC = () => {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="supplier@yourcompany.com"
                 required
-                className="w-full bg-[#0d1021] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500 transition-colors"
+                className="w-full bg-field border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-ink placeholder-slate-500 focus:outline-hidden focus:border-blue-500 transition-colors"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="supplier-login-pin" className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                <label htmlFor="supplier-login-pin" className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                   Permanent PIN / Access Password
                 </label>
                 <button
                   type="button"
                   onClick={() => setShowPin(!showPin)}
-                  className="text-[11px] text-blue-400 hover:text-blue-300 transition-colors"
+                  className="text-[11px] text-blue-700 hover:text-blue-700 transition-colors"
                 >
                   {showPin ? 'Hide' : 'Show'}
                 </button>
@@ -102,7 +102,7 @@ export const VendorLogin: React.FC = () => {
                 autoComplete="current-password"
                 placeholder="Enter 6-digit PIN or password"
                 required
-                className="w-full bg-[#0d1021] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500 font-mono transition-colors"
+                className="w-full bg-field border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-ink placeholder-slate-500 focus:outline-hidden focus:border-blue-500 font-mono transition-colors"
               />
             </div>
 
@@ -126,7 +126,7 @@ export const VendorLogin: React.FC = () => {
           </form>
 
           {/* Enterprise Onboarding Help */}
-          <div className="pt-4 border-t border-slate-800/80 text-[11px] text-slate-400 space-y-1 text-center">
+          <div className="pt-4 border-t border-slate-300 text-[11px] text-slate-600 space-y-1 text-center">
             <p>
               First time participating? Activate your supplier account using the secure onboarding or PIN setup link sent to your registered corporate email address.
             </p>
@@ -134,13 +134,13 @@ export const VendorLogin: React.FC = () => {
         </div>
 
         {/* Back Link */}
-        <div className="text-center text-xs text-slate-500">
+        <div className="text-center text-xs text-slate-600">
           Corporate Buyer or Admin?{' '}
-          <a href="/customer/login" className="text-slate-400 hover:text-white underline">
+          <a href="/customer/login" className="text-slate-600 hover:text-blue-800 underline">
             Customer Portal
           </a>{' '}
           •{' '}
-          <a href="/admin/login" className="text-slate-400 hover:text-white underline">
+          <a href="/admin/login" className="text-slate-600 hover:text-blue-800 underline">
             Admin Desk
           </a>
         </div>

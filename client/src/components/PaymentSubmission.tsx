@@ -48,7 +48,7 @@ export function PaymentSubmission({send,finance=false,onSubmitted}:{send:(payloa
     } catch (failure) {setError(failure instanceof Error?failure.message:'Could not submit the payment reference.');}
     finally {setBusy(false);}
   }
-  return <form onSubmit={event=>void submit(event)} className="space-y-3 rounded-lg border p-4">
+  return <form onSubmit={event=>void submit(event)} className="space-y-3 rounded-lg border border-slate-200 bg-surface p-4">
     <h3 className="font-semibold">Submit a payment reference</h3>
     <p className="text-sm text-slate-600">Submit the reference after transferring funds. NexTrade will check the actual bank credit.</p>
     <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">

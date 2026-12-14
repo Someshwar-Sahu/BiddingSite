@@ -119,7 +119,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
       {isOpen && createPortal(
         <div ref={panel} id={panelId} role="region" aria-label={title} tabIndex={-1} style={position}
           className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-xs text-slate-800 shadow-2xl outline-none">
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-[#1e2238] p-3 text-white">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-navy p-3 text-white">
             <div className="flex items-center gap-2 font-bold text-xs">
               <span aria-hidden="true">🔔</span> {title}
             </div>
@@ -138,7 +138,7 @@ export const NotificationBell: React.FC<Props> = ({ realm, onNavigate }) => {
           {readError && <p role="alert" className="px-3 py-2 text-red-700">{readError}</p>}
           <div role="group" className="min-h-0 max-h-80 overflow-y-auto overscroll-contain divide-y divide-slate-100" aria-label="Notification history" tabIndex={0}>
             {notifications.length === 0 ? (
-              <div className="p-6 text-center text-slate-400">
+              <div className="p-6 text-center text-slate-600">
                 <span className="text-xl block mb-1">📭</span>
                 No notifications right now.
               </div>

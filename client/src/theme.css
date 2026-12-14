@@ -1,3 +1,50 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --nta-app: 225 230 235;
+  --nta-surface: 235 238 242;
+  --nta-field: 227 232 237;
+  --nta-secondary: 229 234 240;
+  --nta-table-head: 220 226 233;
+  --nta-hover: 217 225 234;
+  --nta-border: 197 206 217;
+  --nta-field-border: 117 131 148;
+  --nta-ink: 23 32 51;
+  --nta-navy: 30 34 53;
+}
+
+@layer base {
+  body {
+    background-color: rgb(var(--nta-app));
+    color: rgb(var(--nta-ink));
+  }
+
+  thead {
+    background-color: rgb(var(--nta-table-head));
+  }
+
+  dialog {
+    background-color: rgb(var(--nta-surface));
+  }
+}
+
+/* Use one field surface across existing forms, including controls styled by utility variants. */
+:is(input, select, textarea):not([type="hidden"]):not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]) {
+  background-color: rgb(var(--nta-field));
+}
+
+:is(input, select, textarea):is(.border-slate-200, .border-slate-300):not(:focus, [aria-invalid="true"]) {
+  border-color: rgb(var(--nta-field-border));
+}
+
+@media (min-width: 768px) {
+  .workspace-sidebar {
+    position: sticky;
+    top: calc(var(--workspace-header, 0px) + 1rem);
+    max-height: calc(100dvh - var(--workspace-header, 0px) - 2rem);
+    overflow-y: auto;
+    scroll-padding-block: 0.5rem;
+  }
+}

@@ -551,4 +551,46 @@ Owner retry `phase8-refunds-1VcPeT/retry-QecDhV` passed the Phase 8, Phase 7, pa
 | Refund receipts and cancellation documents | Passed |
 | Overall Phase 8 user experience | Passed |
 
-The owner approved closure with 7 of 7 checks passed, zero failed, zero pending, and no observations. The Phase 8 gate used isolated SQLite data and covered logical concurrency and restart behavior. Independent production processes, actual email delivery, clean Windows installation, extracted production startup and intended-host capacity remain Phase 10 evidence. The Phase 8 commit awaits owner execution.
+The owner approved closure with 7 of 7 checks passed, zero failed, zero pending, and no observations. The Phase 8 gate used isolated SQLite data and covered logical concurrency and restart behavior. Independent production processes, actual email delivery, clean Windows installation, extracted production startup and intended-host capacity remain Phase 10 evidence. The owner confirmed checkpoint commit `337360c`.
+
+### Phase 9A pending verification
+
+| Gate | Evidence planned | Status |
+|---|---|---|
+| R16, A21 | Admin and buyer navigation, direct URLs, legacy redirects, company context and narrow viewport | Pending |
+| R08–R12, A09, A13–A16 | Dashboard totals and entitlement state against the isolated ledger and credit records | Pending |
+| R03, R17, A03, A19 | Scoped overview, company directory, employee actions and Admin accounting CSV | Pending |
+| R15, R16, A17, A21 | Relocated settings, PIN operations, policy, profile, branding and audit history | Pending |
+| R19, R20, A22 | Native tools, builds, fingerprints, financial regressions and screenshots | Pending |
+| R16, A21 | Owner visual approval after automated evidence | Pending |
+
+Owner run `phase9a-dashboards-Y2bL6x` passed all build and fingerprint checks and the dashboard HTTP/SQLite assertions. The suite remains failed pending a retry after correcting Chromium wait and selection for intentionally duplicate company names. The runner stopped before the relocated Settings and other regression suites.
+
+Retry `retry-nMbYq6` passed the corrected company search and deep link and reached the company Settings screen. It stopped at an immediate active-link check after navigating to the first Settings section. The updated test waits for the sole active link and the expected form. The remaining suites and visual acceptance are pending.
+
+Retry `retry-61NTSp` passed both `phase9a-dashboards` and `phase3-corrections`. `phase3-settings` is pending a retry after its exact migration assertion was updated for the current schema. The later financial regressions were not executed in this retry.
+
+Retry `retry-KG2Crw` passed the migration, profile validation, PIN/restart and policy/contact API checkpoints. The browser reached the numeric company override and stopped at a locator that also matched its help button. The selector is now scoped to the exact numeric control. The Settings browser verdict and later financial regressions remain pending.
+
+Retry `retry-QbTqLd` passed `phase3-settings`, `phase8-refunds`, `phase7-authorization` and `phase6-payments` and reused both earlier passes. The quotation suite stopped at the buyer mobile sidebar before the remaining browser quotation assertions. The suite now exercises the drawer and the same acceptance workflow. The quotation, isolation and fee suites and visual approval remain pending.
+
+Retry `retry-JLupZ5` passed quotations and company isolation. The fee regression exposed missing accessible Billing state after a buyer's first fee acceptance. Buyer navigation now retains its active state while staying on the fee page. A fresh build and current acceptance evidence are pending for the frontend correction. Prior results remain associated with the earlier build.
+
+### Phase 9A presentation verification
+
+The earlier presentation passed all 19 named automated gates on `phase9a-dashboards-tkUpGQ`. The owner rejected its Admin, fee and buyer presentation and approved retaining the independent Settings and Billing navigation architecture. That run is baseline evidence for its original fingerprint.
+
+| Gate | Corrected build evidence | Status |
+|---|---|---|
+| P9A-F / R16–R17 | Displayed amounts, filtered export, queue details, fee filters and pagination, buyer amounts and pay-later states | Pending owner run |
+| P9A-G / R16 | Admin Billing, Admin Settings and buyer sidebar clearance and focus after scrolling, representative responsive layouts | Pending owner run |
+| P9A-BUILD and affected regressions | Fresh isolated build, existing financial, security and Settings suites and new evidence fingerprint | Pending owner run |
+| P9A-VISUAL / R16 | Owner review of the corrected dashboards, fee table and sidebar | Pending current screenshots and owner review |
+
+Owner run `phase9a-dashboards-3SjP5G` passed the corrected dashboard, measured sidebar, Settings, refunds, authorization, payments, quotations and isolation suites and the isolated build checks. The fee regression is pending a test-only retry for the legacy summary name order. The corrected dashboard screenshots and populated review snapshot exist. The consolidated gate and owner visual approval are pending.
+
+The owner reported all 19 gates passed on `phase9a-dashboards-3SjP5G/retry-2vLjC5`. It is the verified functional baseline for the final presentation correction. On the new source, P9A-H remains pending for full-width actions and buyer activity, coordinated rows, responsive dimensions, shared exact surface colors, and representative contrast and focus. Existing Settings and finance regressions, screenshots and owner approval remain required for the new build.
+
+### Phase 9A final acceptance
+
+`phase9a-dashboards-4791XP` recorded all 19 named gates at exit 0. P9A-A through P9A-H and the isolated build evidence passed. Evidence includes exact colors across all six entry points, dashboard geometry, measured sidebar scroll and focus, and the Settings, financial and company isolation regressions. The report and 31 screenshots are retained in the accepted stage. The owner approved closure with the Phase 9C items below the current acceptance boundary. The owner did not submit per-item visual results. Phase 9B awaits the owner's Git checkpoint. Phase 10 integrated and production gates remain pending.

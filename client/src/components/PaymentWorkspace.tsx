@@ -74,17 +74,22 @@ export function PaymentWorkspace({admin=false}:{admin?:boolean}) {
   const realm=admin?'admin':'customer';
   const endpoint='/api/'+realm+'/billing/payments';
   if (id&&revision) return <div className="space-y-3">
-    <button type="button" className={button} onClick={()=>setParams({})}>Back to payments</button>
+    <button type="button" className={button} onClick={()=>{
+      const next=new URLSearchParams(params);next.delete('quote');next.delete('revision');setParams(next);
+    }}>Back to payments</button>
     <PaymentDetail key={id+':'+revision} path={endpoint+'/'+encodeURIComponent(id)+'/'+encodeURIComponent(revision)} endpoint={endpoint} admin={admin}/>
   </div>;
   return <PaymentDirectory endpoint={endpoint} admin={admin}
-    open={quote=>setParams({quote:quote.id,revision:String(quote.revision)})}/>;
+    open={quote=>{
+      const next=new URLSearchParams(params);next.set('quote',quote.id);next.set('revision',String(quote.revision));setParams(next);
+    }}/>;
 }
 
 function PaymentDirectory({endpoint,admin,open}:{endpoint:string;admin:boolean;open:(quote:Quote)=>void}) {
   const [search,setSearch]=useState('');
   const [q,setQuery]=useState('');
-  const [status,setStatus]=useState('');
+  const [params,setParams]=useSearchParams();
+  const status=params.get('status')??'';
   const [page,setPage]=useState(0);
   const onSearch=useCallback((value:string)=>{setQuery(value);setPage(0);},[]);
   const {data,error,loading,reload}=usePaymentRead<{rows:DirectoryRow[];more:boolean}>(endpoint+'?'+new URLSearchParams({q,status,page:String(page)}));
@@ -95,7 +100,7 @@ function PaymentDirectory({endpoint,admin,open}:{endpoint:string;admin:boolean;o
         value={search} onChange={setSearch} onSearch={onSearch}/>
       <SearchableSelect label="Submission status" placeholder="All statuses" value={status}
         options={Object.entries(labels).map(([id,primary])=>({id,primary}))}
-        onChange={value=>{setStatus(value);setPage(0);}}/>
+        onChange={value=>{const next=new URLSearchParams(params);if(value)next.set('status',value);else next.delete('status');setParams(next);setPage(0);}}/>
     </div>
     {error?<p role="alert">{error} <button type="button" className={button} onClick={reload}>Retry</button></p>:
       loading||!data?<p role="status">Loading payments…</p>:!data.rows.length?<p>No payments match these filters.</p>:

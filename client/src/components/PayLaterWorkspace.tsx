@@ -259,7 +259,7 @@ export function PayLaterWorkspace({admin=false,queue=false}:{admin?:boolean;queu
       {admin&&<nav className="flex flex-wrap gap-2" aria-label="Pay-later navigation">
         {!directory&&<Link className={button} to={rootPath}>Company directory</Link>}
         <Link className={button} to={rootPath+'/pending'}>Pending requests</Link>
-        {companyId&&<Link className={button} to={root+'/settings?company='+encodeURIComponent(companyId)}>Company billing settings</Link>}
+        {companyId&&<Link className={button} to={'/admin/settings/companies?company='+encodeURIComponent(companyId)}>Company billing settings</Link>}
       </nav>}
       {listing&&<Link className={button} to={rootPath}>Back to pay-later</Link>}
     </header>

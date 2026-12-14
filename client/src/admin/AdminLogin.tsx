@@ -45,20 +45,20 @@ export const AdminLogin: React.FC = () => {
   };
 
   return (
-    <div className="bg-slate-900 min-h-screen text-slate-100 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-slate-800/90 rounded-2xl border border-slate-700 shadow-2xl p-8 space-y-6 backdrop-blur-md">
+    <div className="bg-app min-h-screen text-slate-700 flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-surface rounded-2xl border border-slate-300 shadow-2xl p-8 space-y-6 backdrop-blur-md">
         {/* BRAND LOGO & TITLE */}
         <div className="text-center space-y-2">
           <a href="/" aria-label="NexTrade Auctions home"><BrandMark/></a>
-          <h1 className="text-2xl font-black text-white tracking-tight">
-            NexTrade <span className="text-blue-400 font-medium">Auctions</span>
+          <h1 className="text-2xl font-black text-ink tracking-tight">
+            NexTrade <span className="text-blue-700 font-medium">Auctions</span>
           </h1>
-          <p className="text-xs text-slate-400">Restricted Operations Desk & Superadmin Control Portal</p>
+          <p className="text-xs text-slate-600">Restricted Operations Desk & Superadmin Control Portal</p>
         </div>
 
         {/* ERROR ALERT */}
         {error && (
-          <div className="p-3 rounded-lg bg-red-900/50 border border-red-700 text-xs text-red-200">
+          <div className="p-3 rounded-lg bg-red-50 border border-red-700 text-xs text-red-800">
             ⚠️ {error}
           </div>
         )}
@@ -66,7 +66,7 @@ export const AdminLogin: React.FC = () => {
         {/* LOGIN FORM */}
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label htmlFor="admin-login-email" className="font-bold text-slate-300 block mb-1">Administrative Email</label>
+            <label htmlFor="admin-login-email" className="font-bold text-slate-700 block mb-1">Administrative Email</label>
             <input
               id="admin-login-email"
               name="username"
@@ -76,12 +76,12 @@ export const AdminLogin: React.FC = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@yourcompany.com"
-              className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full bg-field border border-slate-300 p-3 rounded-lg text-ink font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="admin-login-password" className="font-bold text-slate-300 block mb-1">Security Passkey / Password</label>
+            <label htmlFor="admin-login-password" className="font-bold text-slate-700 block mb-1">Security Passkey / Password</label>
             <input
               id="admin-login-password"
               name="password"
@@ -90,7 +90,7 @@ export const AdminLogin: React.FC = () => {
               type="password"
               required
               placeholder="••••••••••••"
-              className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full bg-field border border-slate-300 p-3 rounded-lg text-ink font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
           </div>
 
@@ -105,7 +105,7 @@ export const AdminLogin: React.FC = () => {
 
         {/* RETURN TO PORTAL */}
         <div className="text-center pt-2">
-          <a href="/" className="text-xs text-slate-400 hover:text-white underline">
+          <a href="/" className="text-xs text-slate-600 hover:text-blue-800 underline">
             &larr; Return to NexTrade Home Gateway
           </a>
         </div>

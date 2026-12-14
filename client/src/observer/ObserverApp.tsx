@@ -310,21 +310,21 @@ export const ObserverApp: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6 text-white space-y-3">
+      <div className="min-h-screen bg-app flex flex-col items-center justify-center p-6 text-ink space-y-3">
         <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-sm font-semibold tracking-wide text-slate-300">Connecting to Live Spectator Stream...</p>
-        <span className="text-xs text-slate-500 font-mono">{auctionId}</span>
+        <p className="text-sm font-semibold tracking-wide text-slate-700">Connecting to Live Spectator Stream...</p>
+        <span className="text-xs text-slate-600 font-mono">{auctionId}</span>
       </div>
     );
   }
 
   if (errorMessage) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-6 text-white">
-        <div className="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
+      <div className="min-h-screen bg-app flex items-center justify-center p-6 text-ink">
+        <div className="max-w-md w-full bg-surface p-8 rounded-2xl border border-slate-300 text-center space-y-4 shadow-xl">
           <div className="text-4xl text-amber-400">⚠️</div>
-          <h2 className="text-lg font-bold text-white">Observer Connection Failed</h2>
-          <p className="text-xs text-slate-400">{errorMessage}</p>
+          <h2 className="text-lg font-bold text-ink">Observer Connection Failed</h2>
+          <p className="text-xs text-slate-600">{errorMessage}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
@@ -338,9 +338,9 @@ export const ObserverApp: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 text-slate-800 antialiased">
+    <div className="min-h-screen flex flex-col bg-app text-slate-800 antialiased">
       {/* 1. TOP EXECUTIVE HEADER */}
-      <header className="bg-[#1e2238] text-white shadow-md sticky top-0 z-40">
+      <header className="bg-navy text-white shadow-md sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <BrandMark/>
@@ -565,7 +565,7 @@ export const ObserverApp: React.FC = () => {
                           <td className="p-3.5 text-center whitespace-nowrap">
                             {hasBid ? (
                               <span
-                                className={`bg-[#1e2238] text-white font-mono font-bold px-3.5 py-1.5 rounded-full text-xs inline-block transition-all duration-300 shadow-2xs ${
+                                className={`bg-navy text-white font-mono font-bold px-3.5 py-1.5 rounded-full text-xs inline-block transition-all duration-300 shadow-2xs ${
                                   isFlashing ? 'flash-bid ring-4 ring-emerald-400' : ''
                                 }`}
                               >

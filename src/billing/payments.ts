@@ -464,11 +464,31 @@ export function paymentCompany(db:Database.Database,id:string) {
   return company;
 }
 
-const currentAllocation=`SELECT c.obligation_id,c.quote_revision,sum(d.cash_applied) AS cash_applied,
+const allocationsFor=(scope:string)=>`SELECT c.obligation_id,c.quote_revision,sum(d.cash_applied) AS cash_applied,
     sum(d.tds_applied) AS tds_applied,sum(d.excess) AS excess_cash
   FROM billing_payment_claims c JOIN billing_payment_decisions d ON d.claim_id=c.id AND d.status='verified'
   LEFT JOIN billing_payment_reversals v ON v.claim_id=d.claim_id
-  WHERE c.organization_id=@org AND v.claim_id IS NULL GROUP BY c.obligation_id,c.quote_revision`;
+  WHERE ${scope} AND v.claim_id IS NULL GROUP BY c.obligation_id,c.quote_revision`;
+const currentAllocation=allocationsFor('c.organization_id=@org');
+
+export function billingPaymentPositions(db:Database.Database,organizations:string[]|null) {
+  const scope=(alias:string)=>`(@organizations IS NULL OR ${alias}.organization_id IN (SELECT value FROM json_each(@organizations)))`;
+  const rows=db.prepare(`WITH allocated AS (${allocationsFor(scope('c'))})
+    SELECT ${quoteFields},coalesce(allocated.cash_applied,0) AS cash,
+      coalesce(allocated.tds_applied,0) AS tds,coalesce(allocated.excess_cash,0) AS excess,
+      EXISTS(SELECT 1 FROM billing_payment_claims c WHERE c.obligation_id=b.id AND c.quote_revision=x.quote_revision
+        AND c.closed_at IS NULL) AS pending,
+      (SELECT d.status FROM billing_payment_claims c LEFT JOIN billing_payment_decisions d ON d.claim_id=c.id
+        WHERE c.obligation_id=b.id AND c.quote_revision=x.quote_revision ORDER BY c.submitted_at DESC,c.id DESC LIMIT 1) AS latestDecision
+    ${quoteScope} LEFT JOIN allocated ON allocated.obligation_id=b.id AND allocated.quote_revision=x.quote_revision
+    WHERE ${scope('b')} ORDER BY x.accepted_at DESC,b.id`).all({
+      organizations:organizations===null?null:JSON.stringify(organizations),
+    }) as (Quote&{cash:number;tds:number;excess:number;pending:number;latestDecision:string|null})[];
+  return rows.map(row=>{
+    const open=row.fee_paise*(row.quantity??1)-row.cash-row.tds;
+    return {...row,open:row.cancel_eligible===1&&!row.pending?0:open,outstanding:eligiblePayment(row,open)?open:0};
+  });
+}
 
 export function companyPaymentSummary(db:Database.Database,id:string) {
   const company=paymentCompany(db,id);

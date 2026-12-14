@@ -94,12 +94,12 @@ export const CustomerSetupPassword: React.FC = () => {
   };
 
   return (
-    <div className="bg-slate-100 min-h-screen text-slate-800 flex items-center justify-center p-4">
+    <div className="bg-app min-h-screen text-slate-800 flex items-center justify-center p-4">
       <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-xl p-8 space-y-6">
         <div className="text-center space-y-2">
           <a
             href="/"
-            className="inline-flex items-center gap-2 bg-[#1e2238] text-white font-black px-3.5 py-1.5 rounded-lg text-sm tracking-wider shadow"
+            className="inline-flex items-center gap-2 bg-navy text-white font-black px-3.5 py-1.5 rounded-lg text-sm tracking-wider shadow"
           >
             <BrandMark/>
           </a>
@@ -121,7 +121,7 @@ export const CustomerSetupPassword: React.FC = () => {
             </div>
             <a
               href="/customer/login"
-              className="w-full block text-center bg-[#1e2238] hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg text-xs"
+              className="w-full block text-center bg-navy hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg text-xs"
             >
               Go to Corporate Buyer Sign In
             </a>
@@ -133,7 +133,7 @@ export const CustomerSetupPassword: React.FC = () => {
             </div>
             <a
               href="/customer/login"
-              className="w-full block text-center bg-[#1e2238] hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg text-xs"
+              className="w-full block text-center bg-navy hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg text-xs"
             >
               Sign In to Corporate Buyer Workspace
             </a>
@@ -207,7 +207,7 @@ export const CustomerSetupPassword: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full bg-[#1e2238] hover:bg-slate-800 text-white font-bold py-3 rounded-lg text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full bg-navy hover:bg-slate-800 text-white font-bold py-3 rounded-lg text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <span>🔐</span> {isSubmitting ? 'Activating Account...' : 'Activate Account & Enter Workspace'}
             </button>

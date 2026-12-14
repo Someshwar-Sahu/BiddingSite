@@ -101,6 +101,8 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/admin/registrations', adminAuth, sendAdminBundle);
   router.get('/admin/vendors', adminAuth, sendAdminBundle);
   router.get('/admin/billing/settings', adminAuth, sendAdminBundle);
+  router.get(['/admin/settings','/admin/settings/:section','/admin/billing','/admin/billing/companies',
+    '/admin/billing/companies/:companyId'],adminAuth,sendAdminBundle);
   router.get('/admin/billing/fees', adminAuth, sendAdminBundle);
   router.get('/admin/billing/quotations', adminAuth, sendAdminBundle);
   router.get(['/admin/billing/payments','/admin/billing/tokens'], adminAuth, sendAdminBundle);
@@ -131,6 +133,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/customer', customerAuth, (_req, res) => res.redirect('/customer/dashboard'));
   const companyFee = requireCompanyFee(db,true);
   router.get('/customer/billing', customerAuth, sendCustomerBundle);
+  router.get('/customer/billing/overview', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/billing/quotations', customerAuth, sendCustomerBundle);
   router.get(['/customer/billing/payments','/customer/billing/tokens'], customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/billing/pay-later',customerAuth,companyFee,sendCustomerBundle);
@@ -196,11 +199,11 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       <!DOCTYPE html>
       <html lang="en">
       <head><meta charset="UTF-8"><title>Observer Access Denied - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
-      <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
-        <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4">
+      <body class="bg-app text-ink min-h-screen flex items-center justify-center p-4">
+        <div class="max-w-md w-full bg-surface p-8 rounded-2xl border border-slate-300 text-center space-y-4">
           <div class="text-red-400 text-4xl">🔒</div>
           <h1 class="text-xl font-bold">Unauthorized Spectator Session</h1>
-          <p class="text-xs text-slate-400">Please sign in to your corporate buyer workspace or click the official invitation link to access this auction room.</p>
+          <p class="text-xs text-slate-600">Please sign in to your corporate buyer workspace or click the official invitation link to access this auction room.</p>
           <a href="/customer/login" class="inline-block bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-lg text-xs">Customer Login</a>
         </div>
       </body>
@@ -249,12 +252,12 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     <html lang="en">
     <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
       <title>Auction unavailable | NexTrade Auctions</title><link rel="stylesheet" href="/assets/portal.css"></head>
-    <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
-      <main class="w-full max-w-md rounded-xl border border-slate-700 bg-slate-800 p-6">
-        <p class="text-sm font-semibold text-blue-300">NexTrade Auctions · Supplier Portal</p>
+    <body class="bg-app text-ink min-h-screen flex items-center justify-center p-4">
+      <main class="w-full max-w-md rounded-xl border border-slate-300 bg-surface p-6">
+        <p class="text-sm font-semibold text-blue-700">NexTrade Auctions · Supplier Portal</p>
         <h1 class="my-3 text-xl font-bold">Auction unavailable</h1>
-        <p class="text-sm text-slate-300">This link is unavailable for your account. Check your assigned auctions in the Supplier Hub.</p>
-        <a href="/vendor/dashboard" class="mt-5 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold">Return to Supplier Hub</a>
+        <p class="text-sm text-slate-600">This link is unavailable for your account. Check your assigned auctions in the Supplier Hub.</p>
+        <a href="/vendor/dashboard" class="mt-5 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Return to Supplier Hub</a>
       </main>
     </body></html>`);
 
@@ -272,7 +275,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
         <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <meta name="referrer" content="no-referrer"><title>Auction cancelled | NexTrade</title>
         <link rel="stylesheet" href="/assets/portal.css"></head>
-        <body class="bg-slate-950 text-white min-h-screen flex items-center justify-center p-4"><main class="rounded-xl border border-slate-700 bg-slate-900 p-8 space-y-4">
+        <body class="bg-app text-ink min-h-screen flex items-center justify-center p-4"><main class="rounded-xl border border-slate-300 bg-surface p-8 space-y-4">
         <h1 class="text-2xl font-bold">Auction cancelled</h1><p>Bidding is closed.</p>
         <p><a class="underline" href="/api/vendor/reports/${id}" download>Download Cancellation Notice (PDF)</a></p>
         <p><a class="underline" href="/vendor/dashboard">Back to Supplier Hub</a></p></main></body></html>`);
@@ -333,11 +336,11 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
             <!DOCTYPE html>
             <html lang="en">
             <head><meta charset="UTF-8"><title>Account Suspended - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
-            <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
-              <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
+            <body class="bg-app text-ink min-h-screen flex items-center justify-center p-4">
+              <div class="max-w-md w-full bg-surface p-8 rounded-2xl border border-slate-300 text-center space-y-4 shadow-xl">
                 <div class="text-red-400 text-4xl">⛔</div>
                 <h1 class="text-xl font-bold">Supplier Account Restricted</h1>
-                <p class="text-xs text-slate-400">Your supplier account is suspended or unrecognized. Please contact the NexTrade compliance desk.</p>
+                <p class="text-xs text-slate-600">Your supplier account is suspended or unrecognized. Please contact the NexTrade compliance desk.</p>
               </div>
             </body>
             </html>
@@ -349,11 +352,11 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
             <!DOCTYPE html>
             <html lang="en">
             <head><meta charset="UTF-8"><title>KYC Under Review - NexTrade</title><link rel="stylesheet" href="/assets/portal.css" /></head>
-            <body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
-              <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl border border-slate-700 text-center space-y-4 shadow-xl">
+            <body class="bg-app text-ink min-h-screen flex items-center justify-center p-4">
+              <div class="max-w-md w-full bg-surface p-8 rounded-2xl border border-slate-300 text-center space-y-4 shadow-xl">
                 <div class="text-amber-400 text-4xl">⏳</div>
                 <h1 class="text-xl font-bold">KYC Verification In Progress</h1>
-                <p class="text-xs text-slate-400">Your supplier compliance profile is currently under review by NexTrade Operations Desk.</p>
+                <p class="text-xs text-slate-600">Your supplier compliance profile is currently under review by NexTrade Operations Desk.</p>
               </div>
             </body>
             </html>

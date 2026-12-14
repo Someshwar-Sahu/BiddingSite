@@ -9,7 +9,9 @@ import { VendorsManager } from './pages/VendorsManager';
 import { AuctionBuilder } from './pages/AuctionBuilder';
 import { BillingSettings } from './pages/BillingSettings';
 import { AdminFeeWorkspace } from '../components/FeeWorkspace';
-import { BillingNavigation, QuotationWorkspace } from '../components/QuotationWorkspace';
+import { QuotationWorkspace } from '../components/QuotationWorkspace';
+import { BillingLayout, useWorkspaceHeader } from '../components/WorkspaceLayout';
+import { BillingOverview, BillingCompanyDirectory } from '../components/BillingOverview';
 import { RefundWorkspace } from '../components/RefundWorkspace';
 import {AdminPayments,AdminTokens} from './pages/FinancialWorkspaces';
 import {PayLaterWorkspace} from '../components/PayLaterWorkspace';
@@ -20,6 +22,7 @@ import { AdminSetup } from './AdminSetup';
 const AdminLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const {shell,header}=useWorkspaceHeader();
 
   const handleLogout = async () => {
     try {
@@ -33,9 +36,9 @@ const AdminLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc]">
+    <div ref={shell} className="min-h-screen flex flex-col bg-app">
       {/* TOP ENTERPRISE DESK NAV */}
-      <header className="bg-[#1e2238] border-b border-slate-800 text-white sticky top-0 z-40">
+      <header ref={header} className="bg-navy border-b border-slate-800 text-white sticky top-0 z-40">
         <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
           <div className="min-w-0">
             <Link to="/admin/auctions" className="flex min-w-0 items-center gap-2.5 hover:opacity-90">
@@ -95,9 +98,13 @@ const AdminLayout: React.FC = () => {
             >
               <span>👥</span> Vendor KYC
             </Link>
-            <Link to="/admin/billing/quotations" aria-current={location.pathname.startsWith('/admin/billing/')?'location':undefined}
-              className={`rounded-lg px-3.5 py-1.5 font-bold ${location.pathname.startsWith('/admin/billing/')?'bg-blue-600 text-white':'text-slate-300 hover:text-white'}`}>
+            <Link to="/admin/billing" aria-current={isNavActive('/admin/billing')&&!isNavActive('/admin/billing/settings')?'location':undefined}
+              className={`rounded-lg px-3.5 py-1.5 font-bold ${isNavActive('/admin/billing')&&!isNavActive('/admin/billing/settings')?'bg-blue-600 text-white':'text-slate-300 hover:text-white'}`}>
               Billing
+            </Link>
+            <Link to="/admin/settings" aria-current={isNavActive('/admin/settings')||isNavActive('/admin/billing/settings')?'location':undefined}
+              className={`rounded-lg px-3.5 py-1.5 font-bold ${isNavActive('/admin/settings')||isNavActive('/admin/billing/settings')?'bg-blue-600 text-white':'text-slate-300 hover:text-white'}`}>
+              <span aria-hidden="true">⚙ </span>Settings
             </Link>
           </nav>
 
@@ -116,7 +123,6 @@ const AdminLayout: React.FC = () => {
 
       {/* MAIN BODY */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
-        {location.pathname.startsWith('/admin/billing/')&&<BillingNavigation admin/>}
         <Routes>
           <Route path="/admin/auctions" element={<AuctionsManager />} />
           <Route path="/admin/auction-editor" element={<AuctionBuilder />} />
@@ -125,20 +131,27 @@ const AdminLayout: React.FC = () => {
           <Route path="/admin/registrations" element={<RegistrationManager />} />
           <Route path="/admin/vendors" element={<VendorsManager />} />
           <Route path="/admin/billing/settings" element={<BillingSettings />} />
-          <Route path="/admin/billing/fees" element={<AdminFeeWorkspace />} />
-          <Route path="/admin/billing/quotations" element={<QuotationWorkspace admin/>} />
-          <Route path="/admin/billing/payments" element={<AdminPayments/>} />
-          <Route path="/admin/billing/pay-later" element={<PayLaterWorkspace admin/>} />
-          <Route path="/admin/billing/pay-later/pending" element={<PayLaterWorkspace admin queue/>} />
-          <Route path="/admin/billing/pay-later/company/:companyId" element={<PayLaterWorkspace admin/>} />
-          <Route path="/admin/billing/refunds" element={<RefundWorkspace admin/>} />
-          <Route path="/admin/billing/refunds/pending" element={<RefundWorkspace admin queue/>} />
-          <Route path="/admin/billing/refunds/company/:companyId" element={<RefundWorkspace admin/>} />
-          <Route path="/admin/billing/payments/pending" element={<AdminPayments queue/>} />
-          <Route path="/admin/billing/payments/company/:companyId" element={<AdminPayments/>} />
-          <Route path="/admin/billing/payments/company/:companyId/quote/:quoteId/:revision" element={<AdminPayments/>} />
-          <Route path="/admin/billing/tokens" element={<AdminTokens/>} />
-          <Route path="/admin/billing/tokens/company/:companyId" element={<AdminTokens/>} />
+          <Route path="/admin/settings/:section?" element={<BillingSettings />} />
+          <Route path="/admin/billing/*" element={<BillingLayout admin><Routes>
+          <Route index element={<BillingOverview admin/>} />
+          <Route path="companies" element={<BillingCompanyDirectory/>} />
+          <Route path="companies/:companyId" element={<BillingOverview admin/>} />
+          <Route path="fees" element={<AdminFeeWorkspace />} />
+          <Route path="quotations" element={<QuotationWorkspace admin/>} />
+          <Route path="payments" element={<AdminPayments/>} />
+          <Route path="pay-later" element={<PayLaterWorkspace admin/>} />
+          <Route path="pay-later/pending" element={<PayLaterWorkspace admin queue/>} />
+          <Route path="pay-later/company/:companyId" element={<PayLaterWorkspace admin/>} />
+          <Route path="refunds" element={<RefundWorkspace admin/>} />
+          <Route path="refunds/pending" element={<RefundWorkspace admin queue/>} />
+          <Route path="refunds/company/:companyId" element={<RefundWorkspace admin/>} />
+          <Route path="payments/pending" element={<AdminPayments queue/>} />
+          <Route path="payments/company/:companyId" element={<AdminPayments/>} />
+          <Route path="payments/company/:companyId/quote/:quoteId/:revision" element={<AdminPayments/>} />
+          <Route path="tokens" element={<AdminTokens/>} />
+          <Route path="tokens/company/:companyId" element={<AdminTokens/>} />
+          <Route path="*" element={<Navigate to="/admin/billing" replace />} />
+          </Routes></BillingLayout>} />
           <Route path="/admin/*" element={<Navigate to="/admin/auctions" replace />} />
         </Routes>
       </main>

@@ -34,7 +34,7 @@ export const CustomerLogin: React.FC = () => {
   };
 
   return (
-    <div className="bg-slate-100 min-h-screen text-slate-800 flex items-center justify-center p-4">
+    <div className="bg-app min-h-screen text-slate-800 flex items-center justify-center p-4">
       <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-xl p-8 space-y-6">
         {/* BRAND LOGO & TITLE */}
         <div className="text-center space-y-2">
@@ -83,7 +83,7 @@ export const CustomerLogin: React.FC = () => {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full bg-[#1e2238] hover:bg-slate-800 text-white font-bold py-3 rounded-lg text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full bg-navy hover:bg-slate-800 text-white font-bold py-3 rounded-lg text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <span>🏢</span> {isLoading ? 'Authenticating...' : 'Sign In to Corporate Procurement Desk'}
           </button>

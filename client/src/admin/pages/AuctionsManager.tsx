@@ -60,9 +60,14 @@ export const AuctionsManager: React.FC = () => {
   const reviewReqId=searchParams.get('reviewRequest');
   const reviewAmendmentId=searchParams.get('reviewAmendment');
   const requestedTab=searchParams.get('tab');
+  const requestedFinance=searchParams.get('financial');
+  const requestedCompany=searchParams.get('company');
   useEffect(()=>{
     if (reviewReqId||reviewAmendmentId||requestedTab==='requests') setActiveTab('requests');
-  },[reviewReqId,reviewAmendmentId,requestedTab]);
+    else if (requestedTab==='scheduled') setActiveTab('scheduled');
+    if (requestedFinance==='held') setFinancialFilter('held');
+    else if (!requestedFinance) setFinancialFilter('all');
+  },[reviewReqId,reviewAmendmentId,requestedTab,requestedFinance]);
   function openAmendment(id:string) {
     const params=new URLSearchParams(searchParams);params.delete('reviewRequest');params.set('reviewAmendment',id);setSearchParams(params);
   }
@@ -167,6 +172,7 @@ export const AuctionsManager: React.FC = () => {
   const filterItem = (text?: string | null) => !query || (text ? text.toLowerCase().includes(query) : false);
 
   const displayedAuctions = auctions.filter((a) => {
+    if (requestedCompany && a.customer_org_id !== requestedCompany) return false;
     const matchesSearch = filterItem(a.id) || filterItem(a.title) || filterItem(a.customer_name || '');
     if (!matchesSearch) return false;
 

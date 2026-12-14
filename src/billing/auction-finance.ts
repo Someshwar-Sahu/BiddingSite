@@ -63,6 +63,33 @@ function correctedCashDebt(db:Database.Database,org:string) {
     WHERE l.organization_id=? AND l.mechanism='cash'`).all(org) as {obligation_id:string;quote_revision:number}[];
 }
 
+export function dashboardCreditPositions(db:Database.Database,organizations:string[]|null,
+  payments:ReturnType<typeof import('./payments.js').billingPaymentPositions>,now:number) {
+  const bindings={organizations:organizations===null?null:JSON.stringify(organizations)};
+  const positions=new Map(payments.map(row=>[JSON.stringify([row.id,row.revision]),row]));
+  const scope=(alias:string)=>`(@organizations IS NULL OR ${alias}.organization_id IN (SELECT value FROM json_each(@organizations)))`;
+  const approved=db.prepare(`${requests} WHERE ${scope('r')} AND d.status='approved'`).all(bindings) as Credit[];
+  const open=approved.flatMap(row=>{
+    const position=positions.get(JSON.stringify([row.obligation_id,row.quote_revision]));
+    return position?.open?[{...row,reference:position.reference,state:graceFor(db,row,now)}]:[];
+  });
+  const corrections=db.prepare(`SELECT DISTINCT l.organization_id,l.obligation_id,l.quote_revision FROM billing_auction_launches l
+    JOIN billing_payment_claims c ON c.obligation_id=l.obligation_id AND c.quote_revision=l.quote_revision
+    JOIN billing_payment_reversals v ON v.claim_id=c.id WHERE ${scope('l')} AND l.mechanism='cash'`).all(bindings) as
+    {organization_id:string;obligation_id:string;quote_revision:number}[];
+  const overdue=new Map<string,Set<string>>();
+  function add(org:string,id:string) {
+    const company=overdue.get(org)??new Set<string>();
+    company.add(id);
+    overdue.set(org,company);
+  }
+  for (const row of open) if (row.state==='overdue') add(row.organization_id,row.obligation_id);
+  for (const row of corrections) {
+    if ((positions.get(JSON.stringify([row.obligation_id,row.quote_revision]))?.open??0)>0) add(row.organization_id,row.obligation_id);
+  }
+  return {open,overdue};
+}
+
 export function companyCredit(db:Database.Database,org:string,now=Date.now()) {
   const approved=db.prepare(`${requests} WHERE r.organization_id=? AND d.status='approved'`).all(org) as Credit[];
   const open=approved.flatMap(row=>{

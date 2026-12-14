@@ -3,11 +3,23 @@ import tailwind from 'tailwindcss';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 
+const surface=(name:string)=>`rgb(var(--nta-${name}) / <alpha-value>)`;
+
 export default defineConfig({
   root: 'client',
   plugins: [react()],
   css: {
-    postcss: { plugins: [tailwind({ content: [
+    postcss: { plugins: [tailwind({ theme:{extend:{
+      backgroundColor:{
+        app:surface('app'),surface:surface('surface'),field:surface('field'),secondary:surface('secondary'),
+        'table-head':surface('table-head'),'neutral-hover':surface('hover'),navy:surface('navy'),
+        // Keep existing light portal components on the same surface palette.
+        white:surface('surface'),slate:{50:surface('secondary'),100:surface('hover')},
+      },
+      borderColor:{slate:{200:surface('border'),300:surface('border')}},
+      textColor:{ink:surface('ink')},
+      placeholderColor:{slate:{400:'#475569',500:'#475569'}},
+    }}, content: [
       resolve(import.meta.dirname, 'client/**/*.{html,tsx}').replaceAll('\\','/'),
       resolve(import.meta.dirname, 'src/routes/public.routes.ts').replaceAll('\\','/')
     ] })] }

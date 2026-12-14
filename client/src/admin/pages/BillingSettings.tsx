@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {Link,useSearchParams} from 'react-router-dom';
+import {Link,Navigate,useLocation,useNavigate,useParams,useSearchParams} from 'react-router-dom';
+import {WorkspaceLayout} from '../../components/WorkspaceLayout';
 import {CompanyPicker,panel,secondary,type Company} from './CompanyPeople';
 import {ConfirmModal} from '../../components/ConfirmModal';
 import {FormMessage,settingsUrl,useSettings,type PinStatus,type Version} from './BillingSettingsControls';
@@ -15,8 +16,11 @@ type CompanySettings={
   profile:Version<TextFields>;policy:Version<Policy>;contacts:Version<{employeeIds:string[]}>;
   candidates:ResponsibleEmployee[];effectiveContacts:ResponsibleEmployee[];defaults:Policy;companyDetails:TextFields;
 };
-const sections=['Business Profile','Bank Details','Billing Policies','Security','Customer Billing Profiles','Audit History'] as const;
-type Section=typeof sections[number];
+const sections={
+  business:'Business Profile',bank:'Bank Details',policies:'Billing Policies',security:'Security',
+  companies:'Customer Billing Profiles',audit:'Audit History',
+} as const;
+type Section=keyof typeof sections;
 
 function CompanyWorkspace({active,onSecurity,defaults,initialCompany=''}:{active:boolean;onSecurity:()=>void;defaults?:Policy;initialCompany?:string}) {
   const [selected,setSelected]=useState(initialCompany);
@@ -52,33 +56,36 @@ function CompanyWorkspace({active,onSecurity,defaults,initialCompany=''}:{active
   </div>;
 }
 
-function LoadedSettings({data,company}:{data:Workspace;company?:string}) {
-  const [section,setSection]=useState<Section>(company?'Customer Billing Profiles':'Business Profile');
+function LoadedSettings({data,company,section}:{data:Workspace;company?:string;section:Section}) {
+  const navigate=useNavigate();
   const [status,setStatus]=useState(data.pin);
-  const [defaults,setDefaults]=useState<Policy>();
-  const security=()=>setSection('Security');
+  const security=()=>navigate('/admin/settings/security'+(company?'?company='+encodeURIComponent(company):''));
   return <>
-    <nav aria-label="Billing settings sections" className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2">
-      {sections.map(label=><button key={label} type="button" aria-pressed={section===label} onClick={()=>setSection(label)}
-        className={`rounded-lg px-3 py-2 text-sm font-semibold ${section===label?'bg-blue-700 text-white':'text-slate-700 hover:bg-slate-100'}`}>
-        {label}
-      </button>)}
-    </nav>
-    <div hidden={section!=='Business Profile'}><ProfileForm business initial={data.business} endpoint={settingsUrl+'/business'}/></div>
-    <div hidden={section!=='Bank Details'}><BankForm initial={data.bank} onSecurity={security}/></div>
-    <div hidden={section!=='Billing Policies'}><PolicyForm initial={data.policy} endpoint={settingsUrl+'/policy'} onSaved={setDefaults}/></div>
-    <div hidden={section!=='Security'}><SecurityForm status={status} setStatus={setStatus}/></div>
-    <div hidden={section!=='Customer Billing Profiles'}><CompanyWorkspace active={section==='Customer Billing Profiles'} defaults={defaults} onSecurity={security} initialCompany={company}/></div>
-    {section==='Audit History' && <div className={panel}><h2 className="text-lg font-bold">Audit History</h2><SettingsHistory/></div>}
+    {section==='business'&&<ProfileForm business initial={data.business} endpoint={settingsUrl+'/business'}/>}
+    {section==='bank'&&<BankForm initial={data.bank} onSecurity={security}/>}
+    {section==='policies'&&<PolicyForm initial={data.policy} endpoint={settingsUrl+'/policy'}/>}
+    {section==='security'&&<SecurityForm status={status} setStatus={setStatus}/>}
+    {section==='companies'&&<CompanyWorkspace active defaults={data.policy.values??undefined} onSecurity={security} initialCompany={company}/>}
+    {section==='audit'&&<div className={panel}><h2 className="text-lg font-bold">Audit History</h2><SettingsHistory/></div>}
   </>;
 }
 
 export function BillingSettings() {
   const [params]=useSearchParams();
+  const location=useLocation();
+  const {section:requested}=useParams();
   const contactCompany=params.get('contacts');
-  if (contactCompany) return <CompanyContactSettings key={contactCompany} company={contactCompany}/>;
   const company=params.get('company')??undefined;
-  return <GeneralBillingSettings key={company??'defaults'} company={company}/>;
+  const valid=requested&&Object.prototype.hasOwnProperty.call(sections,requested);
+  const section=valid?requested as Section:'business';
+  if (location.pathname==='/admin/billing/settings'||!valid)
+    return <Navigate replace to={'/admin/settings/'+(company||contactCompany?'companies':'business')+location.search}/>;
+  const links=Object.entries(sections).map(([id,label])=>({label,active:section===id,
+    to:'/admin/settings/'+id+(company?'?company='+encodeURIComponent(company):'')}));
+  return <WorkspaceLayout label="Settings sections" links={links}>
+    {section==='companies'&&contactCompany?<CompanyContactSettings key={contactCompany} company={contactCompany}/>:
+      <GeneralBillingSettings key={section+':'+company} company={company} section={section}/>}
+  </WorkspaceLayout>;
 }
 
 function CompanyContactSettings({company}:{company:string}) {
@@ -103,13 +110,13 @@ function CompanyContactSettings({company}:{company:string}) {
   </div>;
 }
 
-function GeneralBillingSettings({company}:{company?:string}) {
+function GeneralBillingSettings({company,section}:{company?:string;section:Section}) {
   const {data,loading,error,reload}=useSettings<Workspace>(settingsUrl);
   return <div className="mx-auto max-w-5xl space-y-4 text-slate-900">
     <header><h1 className="text-2xl font-bold tracking-tight">Billing Settings</h1>
       <p className="mt-1 text-sm text-slate-600">Manage the issuer, receiving account, billing policies and verified company contacts.</p></header>
     {loading && <p role="status" className={panel}>Loading billing settings…</p>}
     {error && <div className={panel}><FormMessage error={error}/><button type="button" className={secondary+' mt-2'} onClick={reload}>Retry</button></div>}
-    {data && <LoadedSettings data={data} company={company}/>}
+    {data && <LoadedSettings data={data} company={company} section={section}/>}
   </div>;
 }

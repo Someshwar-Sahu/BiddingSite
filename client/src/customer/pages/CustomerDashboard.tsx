@@ -160,23 +160,23 @@ export const CustomerDashboard: React.FC = () => {
       {/* 1. KPI Spend Overview */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Committed Spend</span>
+          <span className="text-[10px] uppercase font-bold text-slate-600 block">Committed Spend</span>
           <span className="text-xl font-black text-slate-900 mt-1 block">
             ₹{Number(kpis.totalCommittedSpend || 0).toLocaleString('en-IN')}
           </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Cost Savings</span>
-          <span className="text-xl font-black text-emerald-600 mt-1 block">
+          <span className="text-[10px] uppercase font-bold text-slate-600 block">Total Cost Savings</span>
+          <span className="text-xl font-black text-emerald-700 mt-1 block">
             ₹{Number(kpis.totalSavings || 0).toLocaleString('en-IN')}
           </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Active Reverse Tenders</span>
+          <span className="text-[10px] uppercase font-bold text-slate-600 block">Active Reverse Tenders</span>
           <span className="text-xl font-black text-blue-600 mt-1 block">{kpis.activeCount || 0}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Closed Tenders</span>
+          <span className="text-[10px] uppercase font-bold text-slate-600 block">Closed Tenders</span>
           <span className="text-xl font-black text-slate-700 mt-1 block">{kpis.concludedCount || 0}</span>
         </div>
       </div>

@@ -2,11 +2,11 @@ import { BrandMark } from '../components/BrandMark';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 const input='mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200';
-const button='inline-flex justify-center rounded-lg bg-[#1e2238] px-5 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50';
+const button='inline-flex justify-center rounded-lg bg-navy px-5 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50';
 const alert='rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800';
 
 function BuyerCard({title,summary,children,wide=false}: {title:string;summary:string;children:ReactNode;wide?:boolean}) {
-  return <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4 sm:p-8">
+  return <main className="flex min-h-screen items-center justify-center bg-app p-4 sm:p-8">
     <section className={`w-full ${wide?'max-w-2xl':'max-w-md'} space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-lg sm:p-6`}>
       <header className="space-y-2 text-center">
         <a href="/" aria-label="NexTrade Auctions home"><BrandMark/></a>

@@ -27,7 +27,9 @@ export function createQuotationRouter(db:Database.Database,io:Server) {
     router.get(root,auth,handle((req,res)=>{
       const page=Number(req.query.page??0);
       if (!Number.isSafeInteger(page)||page<0||page>1_000_000) throw new QuotationError('Invalid page.',400);
-      res.json(listQuotations(db,actor(req),typeof req.query.q==='string'?req.query.q.trim().slice(0,120):'',page,
+      const viewer=actor(req);
+      if (party==='admin'&&typeof req.query.company==='string'&&req.query.company) viewer.org=req.query.company;
+      res.json(listQuotations(db,viewer,typeof req.query.q==='string'?req.query.q.trim().slice(0,120):'',page,
         typeof req.query.status==='string'?req.query.status:'',req.query.kind==='token'?'token':req.query.kind==='service'?'service':''));
     }));
     router.get(root+'/procurement/:kind/:source',auth,handle((req,res)=>{

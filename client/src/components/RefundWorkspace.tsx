@@ -105,7 +105,9 @@ function RefundCompanyDirectory({root}:{root:string}) {
 }
 
 function RefundDirectory({root,admin,companyId,queue}:{root:string;admin:boolean;companyId?:string;queue:boolean}) {
-  const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[status,setStatus]=useState(queue?'open':''),[page,setPage]=useState(0);
+  const [params,setParams]=useSearchParams();
+  const status=params.get('status')??(queue?'open':'');
+  const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(0);
   const result=useRecord<{rows:Refund[];more:boolean}>('/api'+root+'?'+new URLSearchParams({q:query,status,page:String(page),company:companyId??''}));
   const company=useRecord<{rows:Company[]}>('/api'+root+'/companies?'+new URLSearchParams({company:companyId??''}),Boolean(admin&&companyId));
   return <section className={panel}>
@@ -118,7 +120,9 @@ function RefundDirectory({root,admin,companyId,queue}:{root:string;admin:boolean
     <form className="flex flex-wrap items-end gap-3" onSubmit={event=>{event.preventDefault();setQuery(search.trim());setPage(0);}}>
       <label className="min-w-0 flex-1 font-semibold">Search refunds
         <input className={field} value={search} onChange={event=>setSearch(event.target.value)} placeholder="Company, quotation or transfer reference"/></label>
-      <label className="font-semibold">Status<select className={field} value={status} onChange={event=>{setStatus(event.target.value);setPage(0);}}>
+      <label className="font-semibold">Status<select className={field} value={status} onChange={event=>{
+        const next=new URLSearchParams(params);next.set('status',event.target.value);setParams(next);setPage(0);
+      }}>
         <option value="">All statuses</option><option value="open">Open requests</option>
         {Object.entries(statusLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select></label><button className={button} type="submit">Search</button>
@@ -198,7 +202,7 @@ function RefundDetail({id,root,admin}:{id:string;root:string;admin:boolean}) {
         I verified against the bank that no transfer was made and that no transfer is still pending. This closes the request and releases its lock.</label>}
       {(action==='completed'||action==='reconcile')&&<>
         <label className="block">Admin Security PIN<input className={field} name="pin" required type="password" autoComplete="off" inputMode="numeric" minLength={6} maxLength={8}/></label>
-        <Link to="/admin/billing/settings" className="text-sm font-semibold text-blue-800 underline">Security PIN setup or reset</Link>
+        <Link to="/admin/settings/security" className="text-sm font-semibold text-blue-800 underline">Security PIN setup or reset</Link>
       </>}
       <label className="block">Reason or verification note<textarea className={field} name="reason" required maxLength={500}/></label>
       {failure&&<p role="alert" className="text-red-800">{failure}</p>}

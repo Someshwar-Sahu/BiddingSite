@@ -1,6 +1,6 @@
 import { BrandMark } from '../components/BrandMark';
 import React, { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { CustomerDashboard } from './pages/CustomerDashboard';
 import { TenderCreationWizard } from './pages/TenderCreationWizard';
 import { CustomerAuctionDetail } from './pages/CustomerAuctionDetail';
@@ -11,7 +11,9 @@ import { CustomerRegistration, CustomerRegistrationStatus } from './CustomerRegi
 import { CustomerSetupPassword } from './pages/CustomerSetupPassword';
 import { customerSessionInvalidated } from '../hooks/useNotifications';
 import { FeeWorkspace } from '../components/FeeWorkspace';
-import { BillingNavigation, QuotationWorkspace } from '../components/QuotationWorkspace';
+import { QuotationWorkspace } from '../components/QuotationWorkspace';
+import { BillingLayout, useWorkspaceHeader } from '../components/WorkspaceLayout';
+import { BillingOverview } from '../components/BillingOverview';
 import { RefundWorkspace } from '../components/RefundWorkspace';
 import {PayLaterWorkspace} from '../components/PayLaterWorkspace';
 import {PaymentWorkspace,TokenWorkspace} from '../components/PaymentWorkspace';
@@ -22,6 +24,9 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
   const [logoutError, setLogoutError] = useState('');
   const navigate = useNavigate();
   const {pathname} = useLocation();
+  const {shell,header}=useWorkspaceHeader();
+  const billingHome = agreed?'/customer/billing/overview':'/customer/billing';
+  const inBilling = pathname==='/customer/billing'||pathname.startsWith('/customer/billing/');
   const portalLink = 'inline-flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300';
   const navClass = (active:boolean)=>portalLink+(active?' bg-blue-700 text-white':' text-slate-200 hover:bg-slate-800 hover:text-white');
 
@@ -49,8 +54,8 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc]">
-      <header className="bg-[#1e2238] border-b border-slate-800 text-white sticky top-0 z-40">
+    <div ref={shell} className="min-h-screen flex flex-col bg-app">
+      <header ref={header} className="bg-navy border-b border-slate-800 text-white sticky top-0 z-40">
         <div className="max-w-7xl mx-auto grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 px-3 py-2 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-x-5">
           <div className="flex items-center gap-3">
             <Link to={agreed?'/customer/dashboard':'/customer/billing'} className="flex items-center gap-2">
@@ -69,8 +74,9 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
 
           <nav aria-label="Buyer navigation" className="col-span-2 row-start-2 flex flex-wrap items-center gap-1 border-t border-slate-700 pt-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-0 lg:pt-0">
             {agreed && <Link to="/customer/dashboard" aria-current={pathname==='/customer/dashboard'?'page':pathname.startsWith('/customer/auctions/')||pathname==='/customer/request-tender'?'location':undefined}
-              className={navClass(!pathname.startsWith('/customer/billing'))}>Procurement Dashboard</Link>}
-            <NavLink to="/customer/billing" className={({isActive})=>navClass(isActive)}>Billing</NavLink>
+              className={navClass(!inBilling)}>Procurement Dashboard</Link>}
+            <Link to={billingHome} aria-current={inBilling?(pathname===billingHome?'page':'location'):undefined}
+              className={navClass(inBilling)}>Billing</Link>
           </nav>
           <div className="col-start-2 row-start-1 flex items-center gap-1 lg:col-start-3" role="group" aria-label="Notifications and account">
             <NotificationBell realm="customer" onNavigate={(url) => navigate(url)} />
@@ -89,14 +95,17 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
 
       {/* MAIN BODY */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
-        {pathname.startsWith('/customer/billing')&&<BillingNavigation quotations={agreed}/>}
         <Routes>
-          <Route path="/customer/billing" element={<FeeWorkspace onAgreed={onAgreed}/>} />
-          <Route path="/customer/billing/quotations" element={agreed?<QuotationWorkspace/>:<Navigate to="/customer/billing" replace/>} />
-          {agreed&&<Route path="/customer/billing/payments" element={<PaymentWorkspace/>} />}
-          {agreed&&<Route path="/customer/billing/pay-later" element={<PayLaterWorkspace/>} />}
-          {agreed&&<Route path="/customer/billing/refunds" element={<RefundWorkspace/>} />}
-          {agreed&&<Route path="/customer/billing/tokens" element={<TokenWorkspace/>} />}
+          <Route path="/customer/billing/*" element={<BillingLayout agreed={agreed}><Routes>
+            <Route index element={<FeeWorkspace onAgreed={onAgreed}/>} />
+            {agreed&&<Route path="overview" element={<BillingOverview/>} />}
+            {agreed&&<Route path="quotations" element={<QuotationWorkspace/>} />}
+            {agreed&&<Route path="payments" element={<PaymentWorkspace/>} />}
+            {agreed&&<Route path="pay-later" element={<PayLaterWorkspace/>} />}
+            {agreed&&<Route path="refunds" element={<RefundWorkspace/>} />}
+            {agreed&&<Route path="tokens" element={<TokenWorkspace/>} />}
+            <Route path="*" element={<Navigate to="/customer/billing" replace/>} />
+          </Routes></BillingLayout>} />
           {agreed && <Route path="/customer/dashboard" element={<CustomerDashboard />} />}
           {agreed && <Route path="/customer/request-tender" element={<TenderCreationWizard />} />}
           {agreed && <Route path="/customer/auctions/:id" element={<CustomerAuctionDetail />} />}

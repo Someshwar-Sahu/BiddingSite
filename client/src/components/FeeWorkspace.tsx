@@ -7,6 +7,7 @@ import { BillingAmountInput } from './BillingAmountInput';
 import { ContextHelp } from './ContextHelp';
 import { tenderTimeLabel } from '../types/tender-schedule';
 import { feeActivityChanged } from '../hooks/useNotifications';
+import { BillingHeading, BillingStatus, billingButton, billingFocus, billingPanel } from './BillingPresentation';
 
 const statuses: Record<string,string> = {initial:'Initial agreement required',protected:'Fee protected',revision_window:'Revision window open',
   awaiting_response:'Awaiting response',resolution_required:'Resolution required',suspended:'Future cash and credit commitments suspended',pending:'Pending offer'};
@@ -82,6 +83,13 @@ function directoryAction(row:Company) {
   return 'View agreement';
 }
 
+function directoryStatus(row:Company) {
+  if (row.phase==='suspended') return <BillingStatus tone="restricted">Commercial suspension</BillingStatus>;
+  if (row.phase==='resolution_required') return <BillingStatus tone="attention">Resolution required</BillingStatus>;
+  if (row.party) return <BillingStatus tone="attention">{row.party==='admin'?'Awaiting customer response':'Awaiting Admin response'}</BillingStatus>;
+  return <BillingStatus tone={row.phase==='protected'?'success':'neutral'}>{statuses[row.phase]??row.phase}</BillingStatus>;
+}
+
 async function json<T>(url:string, options?:RequestInit):Promise<T> {
   const res = await fetch(url,options);
   const data = await res.json();
@@ -94,7 +102,7 @@ export function AdminFeeWorkspace() {
   const company = params.get('company');
   const [query,setQuery] = useState('');
   const [search,setSearch] = useState('');
-  const [filter,setFilter] = useState('');
+  const [filter,setFilter] = useState(params.get('status')??'');
   const [page,setPage] = useState(0);
   const [list,setList] = useState<Directory>();
   const [loading,setLoading] = useState(true);
@@ -118,16 +126,16 @@ export function AdminFeeWorkspace() {
     <button type="button" className={button} onClick={()=>setParams({})}>All companies</button>
     <FeeWorkspace key={company} endpoint={'/api/admin/billing/fees/'+encodeURIComponent(company)} admin />
   </section>;
-  return <section className="space-y-4 text-slate-900">
-    <header><h1 className="text-2xl font-bold tracking-tight">Fee agreements</h1>
-      <p className="text-sm text-slate-600">Manage company onboarding, negotiated fees and outstanding responses.</p></header>
-    {list && <div aria-label="Fee agreement summary" className="grid grid-cols-2 divide-x divide-slate-200 overflow-hidden rounded-xl border bg-white sm:grid-cols-3 xl:grid-cols-6">
+  return <section className="min-w-0 space-y-4 text-slate-900">
+    <BillingHeading title="Fee agreements" description="Manage company onboarding, negotiated fees and outstanding responses."/>
+    {list && <div role="group" aria-label="Fee agreement summary" className={billingPanel+' grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6'}>
       {summaryOptions.map(([key,label])=><button type="button" key={key} aria-pressed={filter===key}
         onClick={()=>{setFilter(filter===key?'':key);setPage(0);}}
-        className={`border-b p-3 text-left hover:bg-blue-50 focus-visible:outline focus-visible:outline-blue-700 ${filter===key?'bg-blue-50 text-blue-900':'text-slate-800'}`}>
-        <span className="block text-lg font-bold">{list.summary[key]}</span><span className="text-xs font-semibold">{label}</span>
+        className={`grid min-w-0 grid-rows-[minmax(2rem,1fr)_auto] items-start gap-1 border border-slate-100 px-3 py-2.5 text-left hover:bg-blue-50 ${billingFocus} focus-visible:-outline-offset-2 ${filter===key?'bg-blue-50 text-blue-900 ring-1 ring-inset ring-blue-500':'text-slate-800'}`}>
+        <span className="text-xs font-semibold leading-tight">{label}</span>
+        <span className={'text-xl font-bold tabular-nums '+(list.summary[key]>0&&(key==='admin_response'||key==='resolution_required')?'text-amber-800':'')}>{list.summary[key]}</span>
       </button>)}</div>}
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid items-end gap-3 sm:grid-cols-2">
       <SearchInput showLabel value={query} onChange={setQuery} onSearch={onSearch} label="Search companies" placeholder="Company name, email or ID" />
       <SearchableSelect label="Commercial status" placeholder="All commercial statuses" value={filter}
         options={[...summaryOptions,['protected','Fee protected'],['revision_window','Revision window open']].map(([id,label])=>({id,primary:label}))}
@@ -136,15 +144,18 @@ export function AdminFeeWorkspace() {
     {error ? <div role="alert">{error} <button type="button" className={button} onClick={()=>setReload(reload+1)}>Retry</button></div> :
       !list || loading ? <p role="status" className={panel}>Loading companies…</p> : list.companies.length===0 ?
       <div className={panel}><p>No companies match these filters.</p><button type="button" className={button+' mt-3'} onClick={()=>{setQuery('');setSearch('');setFilter('');setPage(0);}}>Clear filters</button></div> :
-      <div className="overflow-x-auto rounded-xl border bg-white" tabIndex={0} role="region" aria-label="Fee agreement directory">
-        <table className="w-full text-left text-sm"><thead><tr className="bg-slate-100">
-          {['Company','Commercial status','Agreed fee','Proposed fee','Next response','Deadline','Action'].map(label=><th key={label} scope="col" className="p-3">{label}</th>)}
-        </tr></thead><tbody>{list.companies.map(row=><tr key={row.id} className="border-t">
-          <th scope="row" className="p-3"><div>{row.name}</div><div className="font-normal text-slate-600">{row.email} · {row.id}</div></th>
-          <td className="p-3"><Status label={statuses[row.phase]}/></td><td className="p-3 font-semibold">{money(row.fee_paise)}</td>
-          <td className="p-3">{money(row.offered_fee)}</td><td className="p-3">{row.party==='admin'?'Billing contact':row.party==='customer'?'NexTrade Operations':'—'}</td>
-          <td className="p-3">{row.deadline ? date(row.deadline) : '—'}</td>
-          <td className="p-3"><button type="button" className={button+' whitespace-nowrap'} onClick={()=>setParams({company:row.id})}>{directoryAction(row)}</button></td>
+      <div className={billingPanel+' overflow-x-auto '+billingFocus} tabIndex={0} role="region" aria-label="Fee agreement directory">
+        <table className="w-full min-w-[49rem] text-left text-sm"><thead><tr className="bg-table-head text-xs text-slate-700">
+          {['Company','Commercial status','Agreed fee','Proposed fee','Next response','Deadline','Action'].map((label,index)=><th key={label} scope="col" className={'whitespace-nowrap px-3 py-2.5 '+([2,3,6].includes(index)?'text-right':'')}>{label}</th>)}
+        </tr></thead><tbody>{list.companies.map(row=><tr key={row.id} className="border-t border-slate-200 hover:bg-slate-50 [&>td]:px-3 [&>td]:py-2.5">
+          <th scope="row" className="px-3 py-2.5"><div className="font-semibold text-slate-950">{row.name}</div>
+            <div className="break-all text-xs font-normal leading-snug text-slate-600">{row.email}<br/>{row.id}</div></th>
+          <td>{directoryStatus(row)}</td>
+          <td className="whitespace-nowrap text-right font-semibold tabular-nums">{row.fee_paise===null?<span aria-label="No agreed fee" className="text-slate-500">—</span>:money(row.fee_paise)}</td>
+          <td className="whitespace-nowrap text-right tabular-nums">{row.offered_fee===null?<span aria-label="No proposed fee" className="text-slate-500">—</span>:money(row.offered_fee)}</td>
+          <td className="text-xs text-slate-700">{row.party==='admin'?'Billing contact':row.party==='customer'?'NexTrade Operations':'—'}</td>
+          <td className="text-xs leading-snug text-slate-700">{row.deadline ? date(row.deadline) : '—'}</td>
+          <td className="text-right"><button type="button" className={billingButton+' whitespace-nowrap'} onClick={()=>setParams({company:row.id})}>{directoryAction(row)}</button></td>
         </tr>)}</tbody></table>
       </div>}
     <Pagination page={page} more={Boolean(list?.more)} onPage={setPage}/>
@@ -354,7 +365,7 @@ export function FeeWorkspace({endpoint='/api/customer/billing',admin=false,onAgr
             {account.phase==='suspended' && <ContextHelp term="commercial suspension">Existing authorized commitments and the current agreed price remain in place. Suspension applies to future cash and credit commitments.</ContextHelp>}
           </p>
           {admin&&!account.contactReady && <Link className={primary}
-            to={'/admin/billing/settings?contacts='+encodeURIComponent(account.company.id)}>Manage Billing Contacts</Link>}
+            to={'/admin/settings/companies?contacts='+encodeURIComponent(account.company.id)}>Manage Billing Contacts</Link>}
           {account.agreement && <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
             <div><p className="text-sm font-semibold">Agreed service fee per auction
               <ContextHelp term="service fee per auction">The flat NexTrade service fee for one auction. This agreement sets your company’s rate. An individual quotation establishes an auction obligation.</ContextHelp></p>
@@ -430,7 +441,7 @@ export function FeeWorkspace({endpoint='/api/customer/billing',admin=false,onAgr
               </li>)}
             </ul>}
           {admin && account.contactReady && <Link className={button}
-            to={'/admin/billing/settings?contacts='+encodeURIComponent(account.company.id)}>Manage Billing Contacts</Link>}
+            to={'/admin/settings/companies?contacts='+encodeURIComponent(account.company.id)}>Manage Billing Contacts</Link>}
           {!admin && !account.agreement && <div className="border-t pt-2 text-sm">
             <p className="font-semibold">Contact NexTrade Operations</p>
             {account.supportEmail && <a className="block break-all text-blue-800 underline" href={'mailto:'+account.supportEmail}>{account.supportEmail}</a>}

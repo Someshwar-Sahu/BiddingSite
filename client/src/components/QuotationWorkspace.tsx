@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {Link,NavLink,useLocation,useSearchParams} from 'react-router-dom';
+import {Link,useSearchParams} from 'react-router-dom';
 import {SearchInput} from './SearchInput';
 import {SearchableSelect} from './SearchableSelect';
 import {ContextHelp} from './ContextHelp';
@@ -33,26 +33,6 @@ async function load<T>(url:string,options?:RequestInit):Promise<T> {
   const data=await response.json();
   if (!response.ok) throw new Error(data.error??'Unable to load the quotation.');
   return data;
-}
-
-export function BillingNavigation({admin=false,quotations=true}:{admin?:boolean;quotations?:boolean}) {
-  const {pathname,search}=useLocation();
-  const root=admin?'/admin/billing':'/customer/billing';
-  const tokens=new URLSearchParams(search).get('kind')==='token';
-  const item=(active:boolean)=>'rounded-md px-3 py-2 text-sm font-semibold focus-visible:outline-blue-700 '+
-    (active?'bg-blue-100 text-blue-950':'text-slate-700 hover:bg-slate-100');
-  return <nav aria-label="Billing sections" className="mb-4 flex flex-wrap items-center gap-1 rounded-lg border bg-white p-1">
-    <NavLink end className={({isActive})=>item(isActive)} to={root+(admin?'/fees':'')}>Fee agreement{admin?'s':''}</NavLink>
-    {quotations&&<><Link aria-current={pathname===root+'/quotations'&&!tokens?'page':undefined}
-      className={item(pathname===root+'/quotations'&&!tokens)} to={root+'/quotations'}>Service quotations</Link>
-      <Link aria-current={pathname===root+'/quotations'&&tokens?'page':undefined}
-        className={item(pathname===root+'/quotations'&&tokens)} to={root+'/quotations?kind=token'}>Token purchase quotations</Link>
-      <NavLink className={({isActive})=>item(isActive)} to={root+'/payments'}>Payments</NavLink>
-      <NavLink className={({isActive})=>item(isActive)} to={root+'/pay-later'}>Pay-later</NavLink>
-      <NavLink className={({isActive})=>item(isActive)} to={root+'/refunds'}>Refunds</NavLink>
-      <NavLink className={({isActive})=>item(isActive)} to={root+'/tokens'}>Tokens</NavLink></>}
-    {admin&&<NavLink className={({isActive})=>item(isActive)} to={root+'/settings'}>Billing settings</NavLink>}
-  </nav>;
 }
 
 function nextAction(status:string,admin:boolean,mayAccept=true) {
@@ -99,7 +79,8 @@ export function QuotationWorkspace({admin=false}:{admin?:boolean}) {
   const [params,setParams]=useSearchParams();
   const id=params.get('quote');
   const kind=params.get('kind')==='token'?'token':'service';
-  const filter:Record<string,string>=kind==='token'?{kind:'token'}:{};
+  const company=admin?params.get('company'):null;
+  const filter:Record<string,string>={...(kind==='token'?{kind:'token'}:{}),...(company?{company}:{})};
   const select=async(value:string)=>{
     if (admin && (value.startsWith('tender:')||value.startsWith('auction:'))) {
       const result=await load<{id:string}>(endpoint+'/source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:value})});
@@ -109,11 +90,11 @@ export function QuotationWorkspace({admin=false}:{admin?:boolean}) {
   return <div className="space-y-3 text-slate-900">
     {id?<><button type="button" className={button} onClick={()=>setParams({...filter})}>Back to quotations</button>
       <QuotationDetail key={id} endpoint={endpoint+'/'+encodeURIComponent(id)} admin={admin}/></>:
-      <QuotationDirectory key={kind} endpoint={endpoint} onSelect={select} admin={admin} kind={kind}/>}
+      <QuotationDirectory key={kind+':'+company} endpoint={endpoint} onSelect={select} admin={admin} kind={kind} company={company}/>}
   </div>;
 }
 
-function QuotationDirectory({endpoint,onSelect,admin,kind}:{endpoint:string;onSelect:(id:string)=>Promise<void>;admin:boolean;kind:'service'|'token'}) {
+function QuotationDirectory({endpoint,onSelect,admin,kind,company}:{endpoint:string;onSelect:(id:string)=>Promise<void>;admin:boolean;kind:'service'|'token';company:string|null}) {
   const [search,setSearch]=useState('');
   const [query,setQuery]=useState('');
   const [status,setStatus]=useState('');
@@ -127,11 +108,11 @@ function QuotationDirectory({endpoint,onSelect,admin,kind}:{endpoint:string;onSe
   useEffect(()=>{
     const request=new AbortController();
     setList(undefined);setError('');
-    load<{rows:Row[];more:boolean}>(endpoint+'?'+new URLSearchParams({q:query,status,kind,page:String(page)}),{signal:request.signal})
+    load<{rows:Row[];more:boolean}>(endpoint+'?'+new URLSearchParams({q:query,status,kind,page:String(page),...(company?{company}:{})}),{signal:request.signal})
       .then(data=>{if(!request.signal.aborted)setList(data);})
       .catch(failure=>{if(!request.signal.aborted)setError(failure.message);});
     return ()=>request.abort();
-  },[endpoint,query,status,kind,page,retry]);
+  },[endpoint,query,status,kind,page,retry,company]);
   const select=async(id:string)=>{
     setSelecting(true);setSelectionError('');
     try {await onSelect(id);} catch(error) {setSelectionError(error instanceof Error?error.message:'Unable to open the quotation.');}
@@ -139,6 +120,7 @@ function QuotationDirectory({endpoint,onSelect,admin,kind}:{endpoint:string;onSe
   };
   const heading=kind==='token'?'Token purchase quotations':'Service quotations';
   return <section className={panel}>
+    {company&&<p className="text-sm"><Link className={button} to={'/admin/billing/companies/'+encodeURIComponent(company)}>Company overview</Link> {company}</p>}
     {admin&&kind==='token'
       ?<TokenQuotationForm title={heading} endpoint={endpoint} onCreated={onSelect}/>
       :<header><h1 className="text-2xl font-bold">{heading}</h1></header>}
