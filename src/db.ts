@@ -8,6 +8,7 @@ import { migrateFinancialAuthorization } from './billing/authorization-schema.js
 import { migrateCancellation } from './billing/cancellation-schema.js';
 import { migrateAuctionReferenceHistory } from './auction-reference.js';
 import { migrateResponsibilities } from './responsibility-migration.js';
+import { migrateVendorSecurity } from './vendor-security-schema.js';
 
 export function initializeDatabase(dbPath: string = ':memory:'): Database.Database {
   const db = new Database(dbPath);
@@ -470,6 +471,7 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     migrateCancellation(db);
     migrateResponsibilities(db);
     migrateAuctionReferenceHistory(db);
+    migrateVendorSecurity(db);
     db.exec('COMMIT');
   } catch (migErr) {
     if (db.inTransaction) db.exec('ROLLBACK');

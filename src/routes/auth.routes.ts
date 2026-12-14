@@ -526,29 +526,28 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
         failed('vendor', cleanEmail);
         return res.status(401).json({ error: 'Invalid supplier PIN / Access Password.' });
       }
-      succeeded('vendor', cleanEmail);
-      if (isLegacyPasswordHash(vendor.password_hash)) {
-        const updated = hashPassword(String(cred));
-        db.prepare('UPDATE vendors SET password_hash = ? WHERE id = ?').run(updated, vendor.id);
-        vendor.password_hash = updated;
-      }
-
-      // A supplier login must never modify a customer's or administrator's credentials.
-      const platformIdentity = db.prepare('SELECT id, role FROM platform_users WHERE LOWER(email) = ?')
-        .get(cleanEmail) as {id: string; role: string} | undefined;
-      if (platformIdentity && (platformIdentity.role !== 'vendor' || platformIdentity.id !== `usr_${vendor.id}`)) {
-        return res.status(409).json({ error: 'This email conflicts with a different account. Contact NexTrade Operations.' });
-      }
       const uId = `usr_${vendor.id}`;
-      db.prepare(`INSERT OR IGNORE INTO platform_users (id, email, password_hash, role, organization_id, full_name)
-        VALUES (?, ?, ?, 'vendor', NULL, ?)`)
-        .run(uId, cleanEmail, vendor.password_hash, vendor.company_name);
-      db.prepare("UPDATE platform_users SET password_hash = ?, full_name = ? WHERE id = ? AND role = 'vendor'")
-        .run(vendor.password_hash, vendor.company_name, uId);
-
-      // Create persistent company login. Each login receives a distinct session,
-      // allowing a reconnecting employee to recover their own bidding seat.
-      const sessionId = createSession(db, uId, 'vendor', vendor.id, 30);
+      const activation = db.transaction(() => {
+        // A concurrent reset, revocation or address change invalidates the credential already checked above.
+        const current = db.prepare(`SELECT password_hash FROM vendors WHERE id=? AND lower(email)=?
+          AND status='approved' AND approval_revoked=0`).pluck().get(vendor.id,cleanEmail);
+        if (current!==vendor.password_hash) return {ok:false,status:401,error:'Supplier credentials changed. Sign in again.'} as const;
+        const platformIdentity = db.prepare('SELECT id, role FROM platform_users WHERE LOWER(email) = ?')
+          .get(cleanEmail) as {id: string; role: string} | undefined;
+        if (platformIdentity && (platformIdentity.role !== 'vendor' || platformIdentity.id !== uId)) {
+          return {ok:false,status:409,error:'This email conflicts with a different account. Contact NexTrade Operations.'} as const;
+        }
+        const hash=isLegacyPasswordHash(vendor.password_hash)?hashPassword(String(cred)):vendor.password_hash;
+        if (hash!==vendor.password_hash) db.prepare('UPDATE vendors SET password_hash = ? WHERE id = ?').run(hash,vendor.id);
+        db.prepare(`INSERT OR IGNORE INTO platform_users (id, email, password_hash, role, organization_id, full_name)
+          VALUES (?, ?, ?, 'vendor', NULL, ?)`).run(uId,cleanEmail,hash,vendor.company_name);
+        db.prepare("UPDATE platform_users SET password_hash = ?, full_name = ? WHERE id = ? AND role = 'vendor'")
+          .run(hash,vendor.company_name,uId);
+        return {ok:true,sessionId:createSession(db,uId,'vendor',vendor.id,30)} as const;
+      }).immediate();
+      if (!activation.ok) return res.status(activation.status).json({error:activation.error});
+      succeeded('vendor', cleanEmail);
+      const {sessionId} = activation;
 
       res.setHeader(
         'Set-Cookie',

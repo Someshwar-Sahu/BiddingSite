@@ -1,7 +1,8 @@
 import {useEffect,useState} from 'react';
 import type {FormEvent,ReactNode} from 'react';
 import {Link,useParams,useSearchParams} from 'react-router-dom';
-import {SearchInput} from './SearchInput';
+import {SearchInput,searchField,searchLabel} from './SearchInput';
+import {billingButton} from './BillingPresentation';
 import {SearchableSelect} from './SearchableSelect';
 import {IstScheduleInput} from './IstScheduleInput';
 import {ContextHelp} from './ContextHelp';
@@ -162,7 +163,7 @@ type WorkspaceData={rows:(Company|Credit)[];more:boolean;summary?:Summary;
   identity?:Pick<Company,'id'|'name'|'email'>;overduePayments?:{id:string;revision:number;reference:string}[]};
 
 function Table({label:caption,headers,children}:{label:string;headers:string[];children:ReactNode}) {
-  return <div className="max-w-full overflow-x-auto rounded-lg border" role="region" aria-label={caption} tabIndex={0}>
+  return <div className="min-w-0 max-w-full overflow-x-auto rounded-lg border" role="region" aria-label={caption} tabIndex={0}>
     <table className="w-full text-left text-sm">
       <thead className="bg-slate-100"><tr>{headers.map(header=><th className="px-3 py-2" scope="col" key={header}>{header}</th>)}</tr></thead>
       <tbody className="divide-y divide-slate-200 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top">{children}</tbody>
@@ -250,16 +251,16 @@ export function PayLaterWorkspace({admin=false,queue=false}:{admin?:boolean;queu
   const more=listing?eligible.data?.more:data?.more;
   const showFilters=directory||queue||Boolean(q||filter||page||creditRows.length);
   return <div className={'min-w-0 space-y-5 text-slate-900 '+(!admin?'mx-auto max-w-4xl':'')}>
-    <header className="flex flex-wrap items-start justify-between gap-3 px-1">
+    <header className="flex min-w-0 flex-wrap items-start justify-between gap-3 px-1">
       <div className="min-w-0">
         <h2 className="break-words text-2xl font-bold tracking-tight">{queue?'Pending pay-later requests':listing?'Eligible service quotations':
         companyId?(data?.identity?.name??'Company pay-later'):'Pay-later'}</h2>
         {admin&&data?.identity&&<p className="mt-1 break-words text-sm text-slate-600">{data.identity.id} · {data.identity.email}</p>}
       </div>
-      {admin&&<nav className="flex flex-wrap gap-2" aria-label="Pay-later navigation">
-        {!directory&&<Link className={button} to={rootPath}>Company directory</Link>}
-        <Link className={button} to={rootPath+'/pending'}>Pending requests</Link>
-        {companyId&&<Link className={button} to={'/admin/settings/companies?company='+encodeURIComponent(companyId)}>Company billing settings</Link>}
+      {admin&&<nav className="flex min-w-0 max-w-full flex-wrap items-center gap-2" aria-label="Pay-later navigation">
+        {!directory&&<Link className={billingButton} to={rootPath}>Company directory</Link>}
+        <Link className={billingButton} to={rootPath+'/pending'}>Pending requests</Link>
+        {companyId&&<Link className={billingButton} to={'/admin/settings/companies?company='+encodeURIComponent(companyId)}>Company billing settings</Link>}
       </nav>}
       {listing&&<Link className={button} to={rootPath}>Back to pay-later</Link>}
     </header>
@@ -281,12 +282,12 @@ export function PayLaterWorkspace({admin=false,queue=false}:{admin?:boolean;queu
           {eligible.data.rows.map(row=><tr key={row.id}><td>{row.reference}</td><td>{row.procurement??'Tender'}</td>
             <td>{stamp(row.deadline)}</td><td><Link className={button} to={quotation(row.id)}>Open eligible quotation</Link></td></tr>)}
         </Table>}
-    </section>:<section className={box}>
+    </section>:<section className={box+' min-w-0'}>
       <h3 className="font-semibold">{directory?'Companies':queue?'Requests awaiting review':'Request history'}</h3>
       {showFilters&&<div className="grid max-w-3xl items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <SearchInput showLabel label={directory?'Search companies':'Search requests'} value={q} onChange={value=>update('q',value)}/>
-        {!queue&&<label className="text-sm font-semibold">{directory?'Eligibility':'Request status'}
-          <select className="mt-1 block h-12 w-full rounded-xl border border-slate-300 bg-white px-2"
+        {!queue&&<label className="min-w-0"><span className={searchLabel}>{directory?'Eligibility':'Request status'}</span>
+          <select className={searchField+' block px-2'}
             value={filter} onChange={event=>update(directory?'state':'status',event.target.value)}>
             <option value="">All {directory?'companies':'requests'}</option>
             {(directory?Object.entries(eligibility):[['pending','Awaiting Admin review'],['approved','Approved'],

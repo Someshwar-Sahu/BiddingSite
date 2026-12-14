@@ -36,9 +36,9 @@ export function releaseDisconnectedVendorSeats(io: SocketIOServer|undefined, ses
 
 function eligibleSeat(db: Database.Database, key: string, vendorId: string) {
   const seat = activeBiddingSeats.get(key);
-  if (!seat?.disconnectTimeout) return seat;
+  if (!seat) return undefined;
   if (validateSession(db,seat.ownerSessionId,'vendor')?.organizationId===vendorId) return seat;
-  clearTimeout(seat.disconnectTimeout);
+  if (seat.disconnectTimeout) clearTimeout(seat.disconnectTimeout);
   activeBiddingSeats.delete(key);
   return undefined;
 }

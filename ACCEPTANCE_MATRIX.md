@@ -594,3 +594,40 @@ The owner reported all 19 gates passed on `phase9a-dashboards-3SjP5G/retry-2vLjC
 ### Phase 9A final acceptance
 
 `phase9a-dashboards-4791XP` recorded all 19 named gates at exit 0. P9A-A through P9A-H and the isolated build evidence passed. Evidence includes exact colors across all six entry points, dashboard geometry, measured sidebar scroll and focus, and the Settings, financial and company isolation regressions. The report and 31 screenshots are retained in the accepted stage. The owner approved closure with the Phase 9C items below the current acceptance boundary. The owner did not submit per-item visual results. Phase 9B awaits the owner's Git checkpoint. Phase 10 integrated and production gates remain pending.
+
+## Phase 9B vendor experience and credential security
+
+| Acceptance ID | Coverage authored | Evidence status |
+|---|---|---|
+| P9B-01, P9B-04 | Supplier Hub search and history pagination, four viewport widths, account, recovery, Admin dialog, active and secondary seats | Owner execution pending |
+| P9B-02, P9B-03 | Verified address, generic recovery, Admin authority and reason, hash-only link, reissue, expiry, current credential, one concurrent reset, session and bidding-seat invalidation, notices and restart limits | Owner execution pending |
+| P9B-05–12 | Existing onboarding, vendor portal, invitation, revocation, reconnect, event scoping, load and expiry regressions | Owner execution pending |
+| P9B commercial continuity | Existing company isolation, fee, quotation, payment, authorization and cancellation/refund tests on the current stage | Owner execution pending |
+| P9B build and visual review | Staged production builds, typechecks, native and PDF preflight, fingerprints and actual browser screenshot generation | Owner execution and visual acceptance pending |
+
+Owner run `phase9b-vendor-QPhOKJ` passed preflight, staging, native dependency checks, both typechecks, both builds and both fingerprints. The vendor log recorded four passing API, SQLite and Socket.IO checkpoints before the Chromium test failed in Playwright page setup. The test-only context correction is awaiting an owner retry on the same build. The vendor suite, later regressions and visual review remain pending.
+
+Retry `retry-F0SP04` passed the staged preflight and fingerprint checks and progressed beyond the original browser context failure. The restriction check expected suspension copy for a fixture with revoked approval. The browser assertion now checks the exact revocation message and HTTP 403. The full suite and later regressions await the owner retry.
+
+Retry `retry-tz86S3` passed `phase9b-vendor` and `phase4a-vendor-navigation`. It stopped in `phase4a-vendor` when the test tried to bootstrap a second Admin after fixture funding created one. The successful suites and initial build evidence carry forward. The targeted fixture correction and later regressions await owner execution.
+
+Retry `retry-OjDvAh` passed the Phase 4A portfolio, PDF and browser checkpoints before the cancellation assertion. The test now verifies immediate invitation and room revocation, denial of a subsequent bid and an unchanged stored bid count. Phase 4A suite completion and subsequent regressions remain pending.
+
+Retry `retry-QfI7Gu` passed `phase4a-vendor` with the corrected cancellation assertions. The onboarding suite stopped after five passes at the old assumption that auction creation issued an operational invitation. Its updated fixture now checks denial before payment and uses the existing quotation and verified-payment routes to authorize invitation issuance. Earlier passing evidence carries forward. Onboarding and later regressions await owner execution.
+
+Retry `retry-aobq3F` passed onboarding and the next five vendor, socket and load regressions. Atomic expiry stopped on the buyer dashboard HTTP assertion because the synthetic company lacked an agreed fee. A Windows libuv assertion followed during process exit. The fixture now meets the existing procurement access requirement and tests each route against its own just-expired auction. Atomic expiry and subsequent suites still await execution.
+### Phase 9B owner correction gate
+
+| Acceptance | Evidence |
+|---|---|
+| Previously accepted automated baseline | `phase9b-vendor-QPhOKJ/retry-2LmUic`. All 26 named gates across the original stage and matching retry evidence passed before the corrections. Visual acceptance pending. |
+| Reported missing policy and QA continuity | Read-only evidence identifies two positive overrides in the earlier Phase 7 copy and their absent or explicit-zero counterparts in persistent manual QA. Exact previously opened Phase 9A and latest owner review runtime paths remain unverified. |
+| Pay-later storage, version history, migration and restart | `phase9b-policy-persistence`. Disposable database and deterministic same-name companies. Owner execution pending. |
+| Vendor Security and Pay-later layout | `phase9b-vendor` and `phase9b-policy-persistence`. Actual bounding rectangles, palette and screenshots. Owner execution and visual acceptance pending. |
+| Completed finance and vendor behavior | Relevant prior suites and Phase 9A dashboard and billing settings check against the corrected build. Owner execution pending. |
+
+Owner stage `phase9b-vendor-FMKrxk` passed both typechecks, builds and fingerprints, along with preflight and staging. The policy suite verified persisted overrides, inheritance, history and migration before the Chromium save received HTTP 403. The retry configures its actual loopback origin and retains an explicit cross-origin rejection assertion. Browser persistence, geometry and the remaining suites are pending.
+
+Owner retry `retry-jd6rDY` closed the corrected automated gate on source `4b9aede20a5a5a11d5e2852963e797c3bc9bc66829042e7fbc92e19bcf50021d`. The policy test passed browser save, reload, restart, directory consistency and geometry. Vendor, finance, settings and affected regressions passed. The owner separately authorized restoring two manual QA policies. The restore and visual approval remain pending.
+
+Phase 9B closure is owner-authorized with visual refinements carried into Phase 9C. The successful corrected run has 28 named zero-exit checks plus the original stage's archive and extract checks. All 180 application and build inputs match that stage. Both restored policies and their revisions are present in the persistent QA database and its post-restore backup. Comparison with the integrity-checked pre-restore backup confirms both policy changes, two audit entries and unchanged unrelated policy rows and 86 other tables. Individual visual checks were not reported. The Phase 9B Git checkpoint awaits the owner.

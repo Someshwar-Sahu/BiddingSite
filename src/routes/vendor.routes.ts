@@ -235,7 +235,8 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         }
 
         let verifiedEmail = String(vendor.email || '').trim().toLowerCase();
-        if (isPlaceholderVendorEmail(verifiedEmail)) {
+        const verifiedByCode = isPlaceholderVendorEmail(verifiedEmail);
+        if (verifiedByCode) {
           const requestedEmail = String(email || '').trim().toLowerCase();
           const code = String(email_verification_code || '').trim();
           if (!isValidSupplierEmail(requestedEmail) || !/^\d{6}$/.test(code)) {
@@ -279,6 +280,8 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
             ON CONFLICT(id) DO UPDATE SET email = excluded.email,
               password_hash = excluded.password_hash, full_name = excluded.full_name, status = 'active'
           `).run(uId, verifiedEmail, pinHash, compName);
+          if (verifiedByCode) db.prepare('INSERT INTO vendor_verified_emails VALUES (?,?,?) ON CONFLICT(vendor_id) DO UPDATE SET email=excluded.email,verified_at=excluded.verified_at')
+            .run(vendor.id,verifiedEmail,Date.now());
           db.prepare('DELETE FROM vendor_email_verifications WHERE vendor_id = ?').run(vendor.id);
         })();
 
@@ -326,34 +329,31 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
     }
   });
 
-  // 1. Get all tenders for the authenticated supplier
+  const invitationScope=`i.vendor_id=@vendor AND i.role='vendor' AND (i.is_revoked=0 OR (a.status='cancelled' AND EXISTS(
+    SELECT 1 FROM billing_cancellation_vendors c WHERE c.auction_id=a.id AND c.vendor_id=i.vendor_id)))
+    AND (datetime(i.expires_at)>datetime('now') OR a.status IN ('ended','cancelled'))
+    AND i.id=(SELECT newest.id FROM auction_invites newest WHERE newest.auction_id=a.id AND newest.vendor_id=@vendor
+      AND newest.role='vendor' AND (newest.is_revoked=0 OR (a.status='cancelled' AND EXISTS(
+        SELECT 1 FROM billing_cancellation_vendors c WHERE c.auction_id=a.id AND c.vendor_id=@vendor)))
+      AND (datetime(newest.expires_at)>datetime('now') OR a.status IN ('ended','cancelled'))
+      ORDER BY datetime(newest.expires_at) DESC,newest.created_at DESC,newest.id LIMIT 1)`;
+  const invitationJoin=`FROM auction_invites i JOIN auctions a ON a.id=i.auction_id LEFT JOIN organizations o ON o.id=a.customer_org_id`;
+
+  // 1. Get all tenders for the authenticated supplier. The Hub loads terminal history separately.
   router.get('/tenders', requireVendorAuth(db), (req, res) => {
     try {
       const vendorId = (req as any).vendorId;
 
-      // Find all auctions invited to this vendor
+      const activeOnly=req.query.history==='separate';
       const invites = db.prepare(`
         SELECT 
           CASE WHEN i.is_revoked=0 THEN i.token END AS token, i.expires_at,
           a.id as auction_id, a.title, a.category, a.status,
           a.scheduled_start, a.current_end, a.duration_minutes, a.delivery_location,
           o.name as customer_name
-        FROM auction_invites i
-        JOIN auctions a ON i.auction_id = a.id
-        LEFT JOIN organizations o ON a.customer_org_id = o.id
-        WHERE i.vendor_id = ? AND i.role='vendor' AND (i.is_revoked=0 OR (a.status='cancelled' AND EXISTS(
-          SELECT 1 FROM billing_cancellation_vendors c WHERE c.auction_id=a.id AND c.vendor_id=i.vendor_id)))
-          AND (datetime(i.expires_at) > datetime('now') OR a.status IN ('ended','cancelled'))
-          AND i.id = (
-            SELECT i2.id FROM auction_invites i2
-            WHERE i2.auction_id = i.auction_id AND i2.vendor_id = i.vendor_id
-              AND i2.role='vendor' AND (i2.is_revoked=0 OR (a.status='cancelled' AND EXISTS(
-                SELECT 1 FROM billing_cancellation_vendors c WHERE c.auction_id=a.id AND c.vendor_id=i2.vendor_id)))
-              AND (datetime(i2.expires_at) > datetime('now') OR a.status IN ('ended','cancelled'))
-            ORDER BY datetime(i2.expires_at) DESC, i2.created_at DESC LIMIT 1
-          )
+        ${invitationJoin} WHERE ${invitationScope} AND (@active=0 OR a.status NOT IN ('ended','cancelled'))
         ORDER BY a.scheduled_start DESC
-      `).all(vendorId) as any[];
+      `).all({vendor:vendorId,active:Number(activeOnly)}) as any[];
 
       // Enhance with lot statistics per auction
       const tendersWithStats = invites.filter(inv=>inv.status!=='scheduled'||mayUseOperationalInvitations(db,inv.auction_id)).map((inv) => {
@@ -395,10 +395,29 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         live,
         upcoming,
         concluded,
+        ...(activeOnly?{historyTotal:db.prepare(`SELECT count(*) ${invitationJoin} WHERE ${invitationScope} AND a.status IN ('ended','cancelled')`)
+          .pluck().get({vendor:vendorId})}:{}),
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Error fetching vendor tenders' });
     }
+  });
+
+  router.get('/tenders/history',requireVendorAuth(db),(req,res)=>{
+    const vendor=(req as any).vendorId;
+    const page=Number(req.query.page??0);
+    const status=req.query.status??'';
+    const query=typeof req.query.q==='string'?req.query.q.trim().slice(0,120).toLowerCase():'';
+    if (!Number.isSafeInteger(page)||page<0||page>10000||typeof status!=='string'||!['','ended','cancelled'].includes(status))
+      return res.status(400).json({error:'Invalid supplier history filter.'});
+    const rows=db.prepare(`SELECT a.id AS auctionId,a.title,a.status,a.current_end AS currentEnd,
+      coalesce(o.name,'Enterprise Buyer') AS customerName,
+      (SELECT count(*) FROM lots l WHERE l.auction_id=a.id) AS totalLots,
+      CASE WHEN a.status='cancelled' THEN 0 ELSE (SELECT count(*) FROM lots l WHERE l.auction_id=a.id AND l.current_l1_vendor_id=@vendor) END AS myL1Wins
+      ${invitationJoin} WHERE ${invitationScope} AND a.status IN ('ended','cancelled') AND (@status='' OR a.status=@status)
+      AND instr(lower(a.id||' '||a.title||' '||coalesce(o.name,'')||' '||coalesce(a.category,'')||' '||coalesce(a.delivery_location,'')),@query)>0
+      ORDER BY datetime(a.current_end) DESC,a.id LIMIT 21 OFFSET @offset`).all({vendor,status,query,offset:page*20});
+    res.json({rows:rows.slice(0,20),more:rows.length>20});
   });
 
   // 2. Download Confidential Supplier Outcome Certificate PDF

@@ -4,6 +4,8 @@ import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { io, Socket } from 'socket.io-client';
 import { SearchBar } from '../components/SearchBar';
 import { useVendorAudio } from './useVendorAudio';
+import {VendorHistory} from './VendorHistory';
+import {BillingStatus,billingButton} from '../components/BillingPresentation';
 
 interface TenderItem {
   auctionId: string;
@@ -47,11 +49,11 @@ export const VendorDashboardApp: React.FC = () => {
   const [profile, setProfile] = useState<VendorProfile | null>(null);
   const [liveTenders, setLiveTenders] = useState<TenderItem[]>([]);
   const [upcomingTenders, setUpcomingTenders] = useState<TenderItem[]>([]);
-  const [concludedTenders, setConcludedTenders] = useState<TenderItem[]>([]);
+  const [historyTotal,setHistoryTotal] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'all' | 'live' | 'upcoming' | 'concluded'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'live' | 'upcoming' | 'concluded'>(()=>new URLSearchParams(location.search).get('view')==='history'?'concluded':'all');
   const [urgentAlert, setUrgentAlert] = useState<CrossAuctionAlert | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
@@ -74,7 +76,7 @@ export const VendorDashboardApp: React.FC = () => {
       }
 
       // Fetch Tenders
-      const tendersRes = await fetch('/api/vendor/tenders');
+      const tendersRes = await fetch('/api/vendor/tenders?history=separate');
       if (!tendersRes.ok) {
         throw new Error('Failed to load supplier tender portfolio');
       }
@@ -82,7 +84,7 @@ export const VendorDashboardApp: React.FC = () => {
 
       setLiveTenders(tendersData.live || []);
       setUpcomingTenders(tendersData.upcoming || []);
-      setConcludedTenders(tendersData.concluded || []);
+      setHistoryTotal(tendersData.historyTotal || 0);
     } catch (err: any) {
       setError(err.message || 'Error loading dashboard');
     } finally {
@@ -124,6 +126,7 @@ export const VendorDashboardApp: React.FC = () => {
     socket.on('auctions_updated', () => {
       loadDashboardData();
     });
+    socket.on('vendor_session_invalidated',()=>window.location.replace('/vendor/login'));
 
     return () => {
       socket.disconnect();
@@ -154,7 +157,6 @@ export const VendorDashboardApp: React.FC = () => {
 
   const filteredLive = useMemo(() => liveTenders.filter(matchesSearch), [liveTenders, searchQuery]);
   const filteredUpcoming = useMemo(() => upcomingTenders.filter(matchesSearch), [upcomingTenders, searchQuery]);
-  const filteredConcluded = useMemo(() => concludedTenders.filter(matchesSearch), [concludedTenders, searchQuery]);
 
   const totalLeadingLots = useMemo(() => {
     return liveTenders.reduce((sum, t) => sum + (t.myL1Wins || 0), 0);
@@ -187,6 +189,7 @@ export const VendorDashboardApp: React.FC = () => {
               <span className="text-slate-300 font-semibold">{profile?.contactPerson || 'Representative'}</span>
               <span className="text-slate-500 text-[10px]">{profile?.email}</span>
             </div>
+            <a href="/vendor/account" className="rounded-lg border border-slate-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-blue-300">Account &amp; security</a>
             <button
               type="button"
               onClick={handleLogout}
@@ -231,6 +234,11 @@ export const VendorDashboardApp: React.FC = () => {
 
       {/* 3. MAIN DASHBOARD CONTENT */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1 w-full">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div><h1 className="text-2xl font-bold text-ink">Supplier Hub</h1>
+            <p className="mt-1 text-sm text-slate-700">Find invited auctions, check bidding status and review closed tenders.</p></div>
+          {profile&&<BillingStatus tone="success">Approved supplier account</BillingStatus>}
+        </header>
         {/* STATS OVERVIEW CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-surface border border-slate-300 p-4 rounded-2xl flex items-center gap-3.5">
@@ -260,7 +268,7 @@ export const VendorDashboardApp: React.FC = () => {
             <div>
               <div className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Total Tenders Invited</div>
               <div className="text-xl font-black text-ink">
-                {liveTenders.length + upcomingTenders.length + concludedTenders.length} Assigned
+                {liveTenders.length + upcomingTenders.length + historyTotal} Assigned
               </div>
             </div>
           </div>
@@ -280,17 +288,19 @@ export const VendorDashboardApp: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('all')}
+              aria-pressed={activeTab==='all'}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'all'
                   ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
                   : 'bg-secondary hover:bg-neutral-hover text-slate-700'
               }`}
             >
-              All Tenders ({liveTenders.length + upcomingTenders.length + concludedTenders.length})
+              All Tenders ({liveTenders.length + upcomingTenders.length + historyTotal})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('live')}
+              aria-pressed={activeTab==='live'}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'live'
                   ? 'bg-red-600 text-white shadow-md shadow-red-600/30'
@@ -303,6 +313,7 @@ export const VendorDashboardApp: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('upcoming')}
+              aria-pressed={activeTab==='upcoming'}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'upcoming'
                   ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
@@ -314,13 +325,14 @@ export const VendorDashboardApp: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('concluded')}
+              aria-pressed={activeTab==='concluded'}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'concluded'
                   ? 'bg-slate-700 text-white'
                   : 'bg-secondary hover:bg-neutral-hover text-slate-700'
               }`}
             >
-              Concluded ({concludedTenders.length})
+              History ({historyTotal})
             </button>
           </div>
         </div>
@@ -336,7 +348,7 @@ export const VendorDashboardApp: React.FC = () => {
         {error && (
           <div className="bg-red-500/10 border border-red-500/30 text-red-700 p-4 rounded-2xl text-xs flex items-center gap-2">
             <span>⚠️</span>
-            <span>{error}</span>
+            <span>{error}</span><button className={billingButton} type="button" onClick={()=>void loadDashboardData()}>Retry</button>
           </div>
         )}
 
@@ -472,69 +484,7 @@ export const VendorDashboardApp: React.FC = () => {
               </section>
             )}
 
-            {/* SECTION C: CONCLUDED TENDERS & CONTRACT CERTIFICATES */}
-            {(activeTab === 'all' || activeTab === 'concluded') && (
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-2">
-                    <span>🏆</span>
-                    <span>Closed Tenders & Supplier Reports ({filteredConcluded.length})</span>
-                  </h2>
-                </div>
-
-                {filteredConcluded.length === 0 ? (
-                  <div className="bg-surface border border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-600">
-                    No concluded tender history yet.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-3">
-                    {filteredConcluded.map((tender) => (
-                      <div
-                        key={tender.auctionId}
-                        className="bg-surface border border-slate-300/70 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
-                      >
-                        <div className="space-y-1.5 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="bg-secondary text-slate-600 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                              {tender.status === 'cancelled' ? '● CANCELLED' : '● CONCLUDED'}
-                            </span>
-                            <span className="font-mono text-xs text-slate-600">{tender.auctionId}</span>
-                            {tender.myL1Wins > 0 ? (
-                              <span className="text-[10px] bg-emerald-500/10 text-emerald-700 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
-                                L1 on {tender.myL1Wins} Lots (subject to buyer approval)
-                              </span>
-                            ) : (
-                              <span className="text-[10px] bg-secondary text-slate-600 px-2 py-0.5 rounded-full">
-                                Participated
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="text-sm font-bold text-slate-700">{tender.title}</h3>
-                          <div className="text-xs text-slate-600 flex flex-wrap items-center gap-3">
-                            <span>Buyer: {tender.customerName}</span>
-                            <span>•</span>
-                            <span>{tender.status === 'cancelled' ? 'Cancelled' : 'Concluded'}: {tenderTimeLabel(tender.currentEnd)}</span>
-                            <span>•</span>
-                            <span>Lots Evaluated: {tender.totalLots}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 w-full md:w-auto">
-                          <a
-                            href={`/api/vendor/reports/${encodeURIComponent(tender.auctionId)}`}
-                            download
-                            className="w-full md:w-auto bg-blue-600/20 hover:bg-blue-600/30 text-blue-700 border border-blue-500/30 font-bold px-3.5 py-2 rounded-xl text-xs text-center transition-colors flex items-center justify-center gap-1.5"
-                          >
-                            <span>📄</span>
-                            <span>{tender.status === 'cancelled' ? 'Download Cancellation Notice (PDF)' : 'Download Supplier Certificate (PDF)'}</span>
-                          </a>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
+            {(activeTab==='all'||activeTab==='concluded')&&<VendorHistory search={searchQuery} total={historyTotal}/>}
           </div>
         )}
       </main>

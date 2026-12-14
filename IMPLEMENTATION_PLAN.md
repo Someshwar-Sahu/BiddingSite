@@ -176,6 +176,8 @@ Phase 4A is owner-approved for progression on `phase4a-corrections-2mBQuN/retry-
 
 Phase 9B must deliver vendor account settings, change PIN with the current credential, verified-email forgotten-PIN recovery and appropriate Admin-assisted recovery. Reset links must expire and be single-use. Invalidate sessions after reset, notify the vendor of credential changes, and enforce rate limits and failed-attempt controls. Keep vendor and Admin financial PINs separate. Preserve the vendor presentation scope, native dependency release checks and the actual hosting-laptop capacity test.
 
+The Phase 9B owner checkpoint uses `tests\run-phase9b.cmd` on a source-fingerprinted stage. The passing gate supplies the requirement evidence, screenshots and isolated review snapshot. Review can use the snapshot or a disposable copy of the usual manual database on port 3017. Obtain owner visual approval before the Phase 9B Git checkpoint.
+
 ### Phase 5 correction and dependent phase gates
 
 | Phase | Gate |
@@ -226,3 +228,5 @@ The owner accepted Phase 9A with these remaining items. Address them in the coor
 | Semantic styling | Use blue for information and active states, green for verified, completed and available, amber for pending or attention, red for critical restrictions, overdue or rejection, and slate for inactive or unavailable. Pair color with readable labels and sufficient contrast. Apply shared table, control, link and filter standards across relevant Admin and buyer operations. |
 
 Retain the existing Phase 9C work for shared search, financial document numbering and consistency, branding, a dedicated Admin Edit Auction interface and responsive refinements. Phase 10 retains integrated tests, independent processes, clean Windows installation, extracted startup, hosting-laptop capacity, live email and legal and accounting review.
+
+The Phase 9B gate passed on `phase9b-vendor-FMKrxk/retry-jd6rDY`. The owner authorized closure and identified three priority Phase 9C pages. Redesign the **customer** Auction Tokens purchase history and its paginated individual record access, `/admin/billing/companies`, and the company financial overview. Carry forward the cross-workspace presentation and operational consistency work, dedicated Admin Edit Auction, immutable financial document references and print consistency, and the accounting CSV and XLSX evaluation. Verify the reported pages at ordinary viewport widths and representative effective zoom sizes. Use the explicit persistent QA mode for owner changes and disposable databases for tests. The Phase 9C implementation starts after the confirmed Phase 9B commit.

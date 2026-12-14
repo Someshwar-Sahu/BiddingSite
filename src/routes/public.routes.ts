@@ -245,6 +245,14 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   const vendorAuth = requireVendorAuth(db);
   router.get('/vendor', vendorAuth, (_req, res) => res.redirect('/vendor/dashboard'));
   router.get('/vendor/dashboard', vendorAuth, sendVendorBundle);
+  router.get('/vendor/account',vendorAuth,(req,res)=>{
+    res.set('X-Robots-Tag','noindex, nofollow');
+    sendVendorBundle(req,res);
+  });
+  router.get(['/vendor/forgot-pin','/vendor/reset-pin','/vendor/verify-recovery-email'],(req,res)=>{
+    res.set('X-Robots-Tag','noindex, nofollow');
+    sendVendorBundle(req,res);
+  });
 
   // Vendor Live Room Handler (supports both Tokenized URL & In-Session Cookie)
   const vendorAuctionUnavailable = (res: Response) => res.status(403).send(`

@@ -31,6 +31,8 @@ import { createPaymentRouter } from './routes/payments.routes.js';
 import {createAuctionFinanceRouter} from './routes/auction-finance.routes.js';
 import {createRefundRouter} from './routes/refunds.routes.js';
 import {createBillingOverviewRouter} from './routes/billing-overview.routes.js';
+import {createVendorSecurityRouter,startVendorSecurityNotices} from './routes/vendor-security.routes.js';
+import type {sendEmail} from './email-service.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -39,7 +41,7 @@ export interface ServerInstance {
   io: SocketIOServer;
 }
 
-export function createAuctionServer(db: Database.Database): ServerInstance {
+export function createAuctionServer(db: Database.Database, vendorSecurityMail?: typeof sendEmail): ServerInstance {
   const app = express();
   const allowedOrigins = new Set(['http://localhost:3000', 'http://127.0.0.1:3000',
     'http://localhost:5173', 'http://127.0.0.1:5173']);
@@ -112,7 +114,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
 
   // Realm 3 Firewall: Intercept and guard all /vendor paths before static assets
   app.use('/vendor', (req, res, next) => {
-    const publicVendorPaths = ['/login', '/register', '/onboard', '/setup-pin'];
+    const publicVendorPaths = ['/login','/register','/onboard','/setup-pin','/forgot-pin','/reset-pin','/verify-recovery-email'];
     if (publicVendorPaths.includes(req.path)) {
       // If visiting /login without any setup action and session exists, redirect to dashboard
       if (req.path === '/login' && !req.query.token && !req.query.key && !req.query.next) {
@@ -145,6 +147,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
 
   // Mount modular route groups
   app.use('/api', createAuthRouter(db, io));
+  app.use('/api', createVendorSecurityRouter(db,io,vendorSecurityMail));
   app.use('/api', createPublicRegistrationRouter(db));
   app.use('/api', createNotificationsRouter(db, io));
   app.use('/api', createFeeRouter(db,io));
@@ -183,6 +186,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   httpServer.on('close', () => clearInterval(ticker));
   httpServer.on('close', startNotificationEmails(db));
   httpServer.on('close', startFeeLifecycle(db,io));
+  httpServer.on('close', startVendorSecurityNotices(db,vendorSecurityMail));
 
   return { app, httpServer, io };
 }

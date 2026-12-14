@@ -13,6 +13,7 @@ export interface EmailOptions {
   to: string;
   subject: string;
   html: string;
+  confidential?: boolean;
 }
 
 export interface EmailResult {
@@ -37,7 +38,8 @@ function sendViaNativeSmtp(
   config: SmtpConfig,
   to: string,
   subject: string,
-  html: string
+  html: string,
+  confidential = false,
 ): Promise<EmailResult> {
   return new Promise((resolve) => {
     const cleanPass = config.pass.replace(/\s+/g, '');
@@ -94,7 +96,7 @@ function sendViaNativeSmtp(
       buffer = ''; // Reset buffer for next stage
 
       if (code >= 400) {
-        console.error(`❌ SMTP Error at stage ${stage}: ${lastLine}`);
+        console.error(confidential ? 'Confidential SMTP delivery failed.' : `❌ SMTP Error at stage ${stage}: ${lastLine}`);
         return cleanupAndResolve({ success: false, error: `SMTP server error: ${lastLine}` });
       }
 
@@ -185,7 +187,7 @@ function sendViaNativeSmtp(
     });
 
     socket.on('error', (err) => {
-      console.error('❌ SMTP Socket Error:', err.message);
+      console.error('❌ SMTP Socket Error:', confidential ? 'Confidential delivery failed.' : err.message);
       cleanupAndResolve({ success: false, error: err.message });
     });
 
@@ -243,7 +245,7 @@ async function trySendWithNodemailer(
   return null;
 }
 
-export async function sendEmail({ to, subject, html }: EmailOptions): Promise<EmailResult> {
+export async function sendEmail({ to, subject, html, confidential = false }: EmailOptions): Promise<EmailResult> {
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
   const rawFrom = process.env.EMAIL_FROM || (smtpUser ? `NexTrade Auctions <${smtpUser.trim()}>` : 'NexTrade Auctions <no-reply@localhost>');
@@ -262,7 +264,7 @@ export async function sendEmail({ to, subject, html }: EmailOptions): Promise<Em
     const nmResult = await trySendWithNodemailer(smtpConfig, to, subject, html);
     if (nmResult) return nmResult;
 
-    return await sendViaNativeSmtp(smtpConfig, to, subject, html);
+    return await sendViaNativeSmtp(smtpConfig, to, subject, html, confidential);
   }
 
   // 2. Secondary: Resend REST API (Fallback)
@@ -272,6 +274,7 @@ export async function sendEmail({ to, subject, html }: EmailOptions): Promise<Em
       console.log(`📤 Dispatching email via Resend to [${to}] from [${fromEmail}]...`);
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
+        signal: AbortSignal.timeout(20_000),
         headers: {
           Authorization: `Bearer ${resendApiKey.trim()}`,
           'Content-Type': 'application/json',
@@ -287,17 +290,19 @@ export async function sendEmail({ to, subject, html }: EmailOptions): Promise<Em
       const data = await res.json();
       if (!res.ok) {
         const errorMsg = data.message || (data.name ? `${data.name}: ${data.message}` : JSON.stringify(data));
-        console.error('❌ Resend API Error:', errorMsg);
+        console.error('❌ Resend API Error:', confidential ? 'Confidential delivery failed.' : errorMsg);
         return { success: false, error: errorMsg };
       }
 
       console.log(`✉️ Live Email successfully dispatched to ${to} (Resend ID: ${data.id})`);
       return { success: true, messageId: data.id };
     } catch (err: any) {
-      console.error('❌ Failed to dispatch email via Resend:', err.message || err);
+      console.error('❌ Failed to dispatch email via Resend:', confidential ? 'Confidential delivery failed.' : err.message || err);
       return { success: false, error: err.message || 'Network fetch failure' };
     }
   }
+
+  if (confidential) return {success:false,error:'Confidential email transport is not configured.'};
 
   // 3. Offline / Local Development Fallback: Console Dispatch Logger
   console.log('\n============================================================');

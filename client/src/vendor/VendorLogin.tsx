@@ -125,6 +125,7 @@ export const VendorLogin: React.FC = () => {
             </button>
           </form>
 
+          <a href="/vendor/forgot-pin" className="inline-flex rounded text-sm font-semibold text-blue-800 hover:underline focus-visible:outline focus-visible:outline-blue-700">Forgot PIN?</a>
           {/* Enterprise Onboarding Help */}
           <div className="pt-4 border-t border-slate-300 text-[11px] text-slate-600 space-y-1 text-center">
             <p>

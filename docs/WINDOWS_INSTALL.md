@@ -33,3 +33,13 @@ Use .env.example to prepare environment settings for that installation. Set DATA
 
 Run `cd /d "E:\Projects\BiddingSite" && call tests\run-phase7-corrections.cmd` in Windows CMD. Keep the existing pinned dependencies and Chromium cache for this focused run. After the success marker, use `call tests\phase7-review.cmd "<build directory>" "<passing evidence directory>"`. The review server listens on port 3017 and uses a copy of the generated synthetic SQLite snapshot. See `visual-review\SCENARIOS.md` for sign-ins and `ui-samples\INDEX.md` for captured screens in the evidence directory. The Phase 10 clean installation and actual host capacity checks remain separate.
 Append `manual-copy` to the Phase 7 review command to use the usual saved QA accounts and records. The launcher backs up the dedicated manual QA SQLite database through a read-only connection and runs against the resulting isolated copy. Stop the prior QA server before starting another one on port 3017. Review changes in the copy do not carry back to the manual database.
+
+For Phase 9B, select a mode after `tests\run-phase9b.cmd` passes on the current source. All three launch on `http://127.0.0.1:3017` and print the actual build, database mode and database path.
+
+| Windows CMD | Where edits go |
+|---|---|
+| `call tests\phase9b-review.cmd persistent` | Dedicated QA `NexTrade-QA\manual-testing\manual.sqlite`. The existing manual launcher takes a SQLite backup before boot and migration. Use this mode for settings or records that should survive restarts. |
+| `call tests\phase9b-review.cmd manual-copy` | A new disposable copy of `manual.sqlite`. Uses familiar accounts and records from the source at startup. Edits live in that copy only. |
+| `call tests\phase9b-review.cmd` | A new disposable synthetic review copy with the verification fixtures. The launcher prints the snapshot's scenario guide and screenshot index. |
+
+Stop the current QA server in its own CMD window with `Ctrl+C` before switching. The port can stay the same when the database changes. The persistent mode permits the verified application to migrate and update the manual QA database. The copy modes are appropriate for a review that should leave that database intact.
