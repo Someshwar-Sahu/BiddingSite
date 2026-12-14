@@ -12,11 +12,11 @@ const money=(paise:number)=>'INR '+formatPaise(paise).slice(1);
 
 export async function renderPaymentDocument(data:ReturnType<typeof paymentDocument>,
   source:ReturnType<typeof readQuotationDocument>,kind:'receipt'|'acknowledgment') {
-  const {claim,quote,decision,credit,reversal}=data;
+  const {claim,quote,decision,credit,reversal,acknowledgment}=data;
   const {issuer,customer}=source.snapshot;
   const receipt=kind==='receipt';
   if (receipt&&(!decision||decision.status!=='verified'||!credit)) throw new PaymentError('Verified receipt unavailable.',404);
-  const reference=receipt?decision!.receipt_number!:'NTA-ACK-'+claim.id.toUpperCase();
+  const reference=receipt?decision!.receipt_number!:(acknowledgment??'NTA-ACK-'+claim.id.toUpperCase());
   const title=receipt?'Verified Payment Receipt':'Payment Submission Acknowledgment';
   const logo=await printableFinancialLogo(source.logo);
   const doc=new PDFDocument({size:'A4',margins:{top:36,left:38,right:38,bottom:48},bufferPages:true,info:{Title:title+' '+reference}});

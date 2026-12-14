@@ -1,13 +1,15 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {Link,useParams,useSearchParams} from 'react-router-dom';
 import {tenderTimeLabel} from '../types/tender-schedule';
 import {ConfirmModal} from './ConfirmModal';
 import {AmendmentDialog} from './AmendmentDetails';
 import {BillingAmountInput} from './BillingAmountInput';
+import {SearchInput,searchField,searchLabel} from './SearchInput';
+import {BillingHeading,BillingStatus,BillingTable,billingButton} from './BillingPresentation';
 
 type Refund={id:string;company:string;organization_id:string;reference:string;quote_revision:number;obligation_id:string;auction_id:string|null;
   issue_id:string|null;ordinal:number|null;origin:string|null;status:string;cash_paise:number;tds_paise:number;requested_at:number;reason:string;
-  bank_reference:string|null;transfer_date:string|null};
+  bank_reference:string|null;transfer_date:string|null;refund_reference:string|null};
 type Detail={row:Refund;canWithdraw:boolean;history:{id:number;status:string;occurred_at:number;reason:string;actor:string}[]};
 const panel='space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6';
 const button='rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50';
@@ -80,25 +82,25 @@ export function RefundWorkspace({admin=false,queue=false}:{admin?:boolean;queue?
   return <RefundDirectory key={root+String(queue)+companyId} root={root} admin={admin} companyId={companyId} queue={queue}/>;
 }
 
-type Company={id:string;name:string;email:string;pending:number;approved:number;processing:number;completed:number};
+type Company={id:string;name:string;email:string;pending:number;approved:number;processing:number;completed:number;rejected:number;withdrawn:number};
 function RefundCompanyDirectory({root}:{root:string}) {
   const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(0);
+  const onSearch=useCallback((value:string)=>{setQuery(value.trim());setPage(0);},[]);
   const result=useRecord<{rows:Company[];more:boolean}>('/api'+root+'/companies?'+new URLSearchParams({q:query,page:String(page)}));
   return <section className={panel}>
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Refunds</h1>
-      <Link className={button} to={root+'/pending'}>Review queue</Link></div>
-    <form className="flex flex-wrap items-end gap-3" onSubmit={event=>{event.preventDefault();setQuery(search.trim());setPage(0);}}>
-      <label className="min-w-0 flex-1">Search companies<input className={field} value={search}
-        onChange={event=>setSearch(event.target.value)} placeholder="Company name, ID or email"/></label>
-      <button className={button} type="submit">Search</button>
-    </form>
+    <BillingHeading title="Refunds" description="Review refund activity by company or open the cross-company queue."
+      actions={<Link className={billingButton} to={root+'/pending'}>Review queue</Link>}/>
+    <SearchInput showLabel label="Search companies" placeholder="Company name, ID or email" value={search} onChange={setSearch}
+      onSearch={onSearch}/>
     {result.error?<p role="alert">{result.error} <button className={button} onClick={result.reload}>Retry</button></p>:
       !result.data?<p role="status">Loading companies…</p>:!result.data.rows.length?<p>No companies match this search.</p>:
-      <ul className="divide-y rounded-lg border">{result.data.rows.map(company=><li key={company.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-        <div className="min-w-0 break-words"><strong>{company.name}</strong><p className="text-sm text-slate-600">{company.id} · {company.email}</p>
-          <p>{company.pending} requested · {company.approved} approved · {company.processing} processing · {company.completed} completed</p></div>
-        <Link className={button} to={root+'/company/'+encodeURIComponent(company.id)}>Company refunds</Link>
-      </li>)}</ul>}
+      <BillingTable label="Company refunds" columns={['Company',...['Requested','Approved','Processing','Completed','Rejected','Withdrawn'].map(label=>({label,numeric:true})),'Action']}>
+        {result.data.rows.map(company=><tr key={company.id}>
+          <td className="min-w-36"><strong>{company.name}</strong><p className="break-all text-xs text-slate-600">{company.id}</p><p className="break-all text-xs text-slate-600">{company.email}</p></td>
+          {(['pending','approved','processing','completed','rejected','withdrawn'] as const).map(state=><td className="text-right tabular-nums" key={state}>{company[state]}</td>)}
+          <td><Link className={billingButton} to={root+'/company/'+encodeURIComponent(company.id)}>Company refunds</Link></td>
+        </tr>)}
+      </BillingTable>}
     {(page>0||result.data?.more)&&<div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
       <button className={button} disabled={!result.data?.more} onClick={()=>setPage(page+1)}>Next</button></div>}
   </section>;
@@ -108,6 +110,7 @@ function RefundDirectory({root,admin,companyId,queue}:{root:string;admin:boolean
   const [params,setParams]=useSearchParams();
   const status=params.get('status')??(queue?'open':'');
   const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(0);
+  const onSearch=useCallback((value:string)=>{setQuery(value.trim());setPage(0);},[]);
   const result=useRecord<{rows:Refund[];more:boolean}>('/api'+root+'?'+new URLSearchParams({q:query,status,page:String(page),company:companyId??''}));
   const company=useRecord<{rows:Company[]}>('/api'+root+'/companies?'+new URLSearchParams({company:companyId??''}),Boolean(admin&&companyId));
   return <section className={panel}>
@@ -117,23 +120,24 @@ function RefundDirectory({root,admin,companyId,queue}:{root:string;admin:boolean
         <Link className={button} to={root}>Company directory</Link><Link className={button} to={root+'/pending'}>Review queue</Link>
       </nav>}</div>
     {companyId&&<p className="text-sm text-slate-600">{companyId}{company.data?.rows[0]?' · '+company.data.rows[0].email:''}</p>}
-    <form className="flex flex-wrap items-end gap-3" onSubmit={event=>{event.preventDefault();setQuery(search.trim());setPage(0);}}>
-      <label className="min-w-0 flex-1 font-semibold">Search refunds
-        <input className={field} value={search} onChange={event=>setSearch(event.target.value)} placeholder="Company, quotation or transfer reference"/></label>
-      <label className="font-semibold">Status<select className={field} value={status} onChange={event=>{
+    <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <SearchInput showLabel label="Search refunds" placeholder="Company, quotation or transfer reference" value={search} onChange={setSearch} onSearch={onSearch}/>
+      <label className="min-w-0"><span className={searchLabel}>Status</span><select className={searchField+' block px-3'} value={status} onChange={event=>{
         const next=new URLSearchParams(params);next.set('status',event.target.value);setParams(next);setPage(0);
       }}>
         <option value="">All statuses</option><option value="open">Open requests</option>
         {Object.entries(statusLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-      </select></label><button className={button} type="submit">Search</button>
-    </form>
+      </select></label>
+    </div>
     {result.error?<p role="alert">{result.error} <button className={button} onClick={result.reload}>Retry</button></p>:
       !result.data?<p role="status">Loading refunds…</p>:!result.data.rows.length?<p>No refunds match this view.</p>:
-      <ul className="divide-y rounded-lg border">{result.data.rows.map(row=><li className="flex flex-wrap items-center justify-between gap-3 p-3" key={row.id}>
-        <div><p className="font-semibold">{row.reference} · {row.company}</p><p>{statusLabels[row.status]} · {money(row.cash_paise)} · {date(row.requested_at)}</p></div>
-        <div className="flex flex-wrap gap-2">{admin&&!companyId&&<Link className={button} to={root+'/company/'+encodeURIComponent(row.organization_id)}>Company refunds</Link>}
-          <Link className={button} to={root+'?refund='+encodeURIComponent(row.id)}>View refund</Link></div>
-      </li>)}</ul>}
+      <BillingTable label="Refund records" columns={['Reference','Status',{label:'Cash amount',numeric:true},'Requested','Action']}>
+        {result.data.rows.map(row=><tr key={row.id}><td><strong>{row.refund_reference??row.reference}</strong><p className="text-xs text-slate-600">{row.company} · {row.reference}</p></td>
+          <td><BillingStatus tone={row.status==='completed'?'success':row.status==='rejected'?'restricted':row.status==='withdrawn'?'neutral':'attention'}>{statusLabels[row.status]}</BillingStatus></td>
+          <td className="whitespace-nowrap text-right tabular-nums">{money(row.cash_paise)}</td><td className="whitespace-nowrap">{date(row.requested_at)}</td>
+          <td><div className="flex flex-wrap gap-2">{admin&&!companyId&&<Link className={billingButton} to={root+'/company/'+encodeURIComponent(row.organization_id)}>Company refunds</Link>}
+            <Link className={billingButton} to={root+'?refund='+encodeURIComponent(row.id)}>View refund</Link></div></td></tr>)}
+      </BillingTable>}
     {(page>0||result.data?.more)&&<div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
       <button className={button} disabled={!result.data?.more} onClick={()=>setPage(page+1)}>Next</button></div>}
   </section>;
@@ -175,7 +179,7 @@ function RefundDetail({id,root,admin}:{id:string;root:string;admin:boolean}) {
       {!admin&&row.issue_id&&<Link className={button} to={'/customer/billing/tokens?token='+encodeURIComponent(row.issue_id)+'&ordinal='+row.ordinal}>
         {row.origin==='cancellation'?'Auction Pass':'Auction token'}</Link>}
       <a className={button} href={url+'/document'}>{row.status==='completed'?'Download refund receipt':'Download status statement'}</a></div>
-    <h1 className="text-2xl font-bold">Refund · {row.reference}</h1>
+    <h1 className="text-2xl font-bold">Refund · {row.refund_reference??row.reference}</h1>
     <p className="font-semibold">{row.company} · {statusLabels[row.status]}</p>
     <p>{row.status==='completed'?'Cash refunded':'Eligible cash'} {money(row.cash_paise)} · Original verified TDS {money(row.tds_paise)}</p>
     {row.bank_reference&&<p>Outgoing bank reference {row.bank_reference} · {row.transfer_date} IST</p>}

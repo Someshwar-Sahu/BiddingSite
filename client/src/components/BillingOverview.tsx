@@ -2,9 +2,9 @@ import {useEffect,useId,useState} from 'react';
 import {Link,useParams,useSearchParams} from 'react-router-dom';
 import {FinancialPagination,usePaymentRead} from './PaymentWorkspace';
 import {paymentMoney as money} from './PaymentSubmission';
-import {SearchInput} from './SearchInput';
+import {SearchInput,searchField,searchLabel} from './SearchInput';
 import {tenderTimeLabel} from '../types/tender-schedule';
-import {BillingFacts,BillingHeading,BillingQueue,BillingSection,BillingStatus,PrimaryMetrics,billingButton,billingFocus,billingPrimary} from './BillingPresentation';
+import {BillingFacts,BillingHeading,BillingQueue,BillingSection,BillingStatus,BillingTable,PrimaryMetrics,billingButton,billingFocus,billingPrimary} from './BillingPresentation';
 
 const adminRoot='/admin/billing',buyerRoot='/customer/billing';
 const card='min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5';
@@ -60,7 +60,8 @@ function AccountingExport({company}:{company?:string}) {
       </select></label>
       <label className="grid gap-1 text-sm">From date (IST)<input className={field} name="from" type="date"/></label>
       <label className="grid gap-1 text-sm">To date (IST)<input className={field} name="to" type="date"/></label>
-      <button type="submit" className={billingPrimary}>Download CSV</button>
+      <div className="flex flex-wrap gap-2"><button type="submit" formAction="/api/admin/billing/accounting.xlsx" className={billingPrimary}>Download Excel</button>
+        <button type="submit" className={billingButton}>Download CSV</button></div>
     </form>}
   </div>;
 }
@@ -174,11 +175,11 @@ export function BillingOverview({admin=false}:{admin?:boolean}) {
       {label:'Available Auction Passes',value:count(metrics.passes)},
     ]}/>
     {admin&&company&&<BillingSection title="Company records">
-      <nav aria-label="Company financial records" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-        <Link className={link} to={root+'/fees?company='+org}>Fee agreement</Link>
-        <Link className={link} to={root+'/quotations?company='+org}>Quotations</Link>
-        {['Payments','Pay-later','Tokens','Refunds'].map(section=><Link key={section} className={link} to={companyPage(section.toLowerCase())}>{section}</Link>)}
-        <Link className={link} to={'/admin/settings/companies?company='+org}>Company billing policy</Link>
+      <nav aria-label="Company financial records" className="flex flex-wrap gap-2">
+        <Link className={billingButton} to={root+'/fees?company='+org}>Fee agreement</Link>
+        <Link className={billingButton} to={root+'/quotations?company='+org}>Quotations</Link>
+        {['Payments','Pay-later','Tokens','Refunds'].map(section=><Link key={section} className={billingButton} to={companyPage(section.toLowerCase())}>{section}</Link>)}
+        <Link className={billingButton} to={'/admin/settings/companies?company='+org}>Company billing policy</Link>
       </nav>
     </BillingSection>}
     <BillingSection title="Action required">
@@ -194,7 +195,7 @@ export function BillingOverview({admin=false}:{admin?:boolean}) {
         <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-600">Excess cash exceeds an obligation. Unallocated cash has no applied balance.</p>
       </BillingSection>
       {entitlements}
-      {creditSection}
+      {!company&&creditSection}
       {agreedFee}
     </div>:<>
       <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -210,6 +211,7 @@ export function BillingOverview({admin=false}:{admin?:boolean}) {
       <div className="grid items-start gap-4 lg:grid-cols-2">{entitlements}{agreedFee}</div>
       <BillingSection title="Recent billing activity"><BillingActivity items={activity}/></BillingSection>
     </>}
+    {admin&&company&&creditSection}
   </div>;
 }
 
@@ -229,42 +231,37 @@ export function BillingCompanyDirectory() {
     setParams(next);
   }
   return <section className={card}>
-    <header className="flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-xl font-bold">Company financial directory</h1>
-      <Link className={link} to={adminRoot}>Billing overview</Link>
-    </header>
-    <div className="grid gap-3 sm:grid-cols-3">
+    <BillingHeading title="Company financial directory" description="Find a company and review its balance, credit and billing actions."
+      actions={<Link className={billingButton} to={adminRoot}>Billing overview</Link>}/>
+    <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
       <SearchInput showLabel label="Search companies" placeholder="Name, email or company ID" value={search} onChange={setSearch} onSearch={value=>update('q',value)}/>
-      <label className="grid gap-1 text-sm">Commercial status<select className={field} value={status} onChange={event=>update('status',event.target.value)}>
+      <label className="min-w-0"><span className={searchLabel}>Commercial status</span><select className={searchField+' block px-3'} value={status} onChange={event=>update('status',event.target.value)}>
         <option value="">All companies</option>{Object.entries(commercial).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select></label>
-      <label className="grid gap-1 text-sm">Attention<select className={field} value={attention} onChange={event=>update('attention',event.target.value)}>
+      <label className="min-w-0"><span className={searchLabel}>Attention</span><select className={searchField+' block px-3'} value={attention} onChange={event=>update('attention',event.target.value)}>
         <option value="">Any</option><option value="reconciliation">Cash reconciliation</option>
       </select></label>
     </div>
-    {!result.data?<ReadState {...result}/>:result.data.rows.length?<div className="overflow-x-auto" role="region" aria-label="Company balances" tabIndex={0}>
-      <table className="w-full text-left text-sm">
-        <thead className="bg-slate-100"><tr>{['Company','Commercial','Outstanding','Pay-later','Available entitlements','Next action']
-          .map(heading=><th scope="col" key={heading} className="p-2">{heading}</th>)}</tr></thead>
-        <tbody className="divide-y">{result.data.rows.map(row=>{
+    {!result.data?<ReadState {...result}/>:result.data.rows.length?<BillingTable label="Company balances" columns={[
+      'Company','Commercial',{label:'Outstanding',numeric:true},'Pay-later',{label:'Available entitlements',numeric:true},'Next action']}>
+        {result.data.rows.map(row=>{
           const company=encode(row.id);
           const next=attention==='reconciliation'?{label:'Reconcile cash',to:adminRoot+'/payments/company/'+company+'?section=reconciliation'}:
             row.pendingPayments?{label:'Verify payment',to:adminRoot+'/payments/company/'+company+'?section=pending'}:
             row.pendingRefunds?{label:'Review refund',to:adminRoot+'/refunds/company/'+company+'?status=requested'}:
             row.pendingCredit?{label:'Review pay-later',to:adminRoot+'/pay-later/company/'+company+'?status=pending'}:null;
-          return <tr key={row.id} className="align-top [&>td]:p-2">
-            <td><Link className={link} to={adminRoot+'/companies/'+company}>{row.name}</Link><p>{row.id}</p><p>{row.email}</p></td>
-            <td>{commercial[row.commercialStatus]}{row.fee!==null&&<p>{money(row.fee)} per auction</p>}</td>
-            <td>{money(row.outstanding)}{row.overdue>0&&<p>{count(row.overdue)} overdue</p>}</td>
-            <td>{row.capacity>0&&row.days?count(row.creditAvailable)+' available':'Disabled'}</td>
-            <td>{count(BigInt(row.purchased)+BigInt(row.passes))}</td>
-            <td>{next?<Link className={link} to={next.to}>{next.label}</Link>:<span>None pending</span>}
+          return <tr key={row.id}>
+            <td className="min-w-36"><Link className={'break-words rounded-sm font-semibold text-blue-800 hover:text-blue-600 '+billingFocus} to={adminRoot+'/companies/'+company}>{row.name}</Link><p className="break-all text-xs text-slate-600">{row.id}</p><p className="break-all text-xs text-slate-600">{row.email}</p></td>
+            <td><BillingStatus tone={row.commercialStatus==='active'?'success':row.commercialStatus==='suspended'?'restricted':'attention'}>{commercial[row.commercialStatus]}</BillingStatus>{row.fee!==null&&<p className="mt-1 whitespace-nowrap text-xs">{money(row.fee)} per auction</p>}</td>
+            <td className="whitespace-nowrap text-right tabular-nums">{money(row.outstanding)}{row.overdue>0&&<p className="text-xs font-semibold text-red-800">{count(row.overdue)} overdue</p>}</td>
+            <td><BillingStatus tone={row.capacity>0&&row.days&&row.creditAvailable?'success':'neutral'}>{row.capacity>0&&row.days?count(row.creditAvailable)+' available':'Disabled'}</BillingStatus></td>
+            <td className="text-right tabular-nums">{count(BigInt(row.purchased)+BigInt(row.passes))}</td>
+            <td>{next?<Link className={billingButton} to={next.to}>{next.label}</Link>:<span className="text-slate-600">None pending</span>}
               {row.pendingPayments>0&&<p>{count(row.pendingPayments)} payment submissions</p>}
               {row.pendingRefunds>0&&<p>{count(row.pendingRefunds)} refund requests</p>}</td>
           </tr>;
-        })}</tbody>
-      </table>
-    </div>:<p>No companies match the current filters.</p>}
+        })}
+    </BillingTable>:<p>No companies match the current filters.</p>}
     <FinancialPagination page={page} more={Boolean(result.data?.more)} setPage={value=>update('page',String(value))}/>
   </section>;
 }

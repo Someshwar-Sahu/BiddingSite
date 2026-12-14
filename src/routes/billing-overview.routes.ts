@@ -4,6 +4,7 @@ import {requireAdminAuth,requireCustomerAuth,type UserSession} from '../auth.js'
 import {listBillingCompanies,readBillingOverview} from '../billing/overview.js';
 import {PaymentError,paymentCompany} from '../billing/payments.js';
 import {requireCompanyFee} from './fee-agreements.routes.js';
+import {accountingColumns,accountingRupees,renderAccountingWorkbook,type AccountingRow} from '../billing/accounting-xlsx.js';
 
 function query(req:Request,key:string) {
   const value=req.query[key];
@@ -24,7 +25,7 @@ const csvCell=(value:string)=>{
   const safe=/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value;
   return '"'+safe.replaceAll('"','""')+'"';
 };
-function* accountingRows(db:Database.Database,filters:{company:string|null;kind:string;from:string|null;to:string|null}) {
+function* accountingRows(db:Database.Database,filters:{company:string|null;kind:string;from:string|null;to:string|null}):Generator<AccountingRow> {
   const rows=db.prepare(`WITH entries AS (
       SELECT l.id,l.organization_id,l.obligation_id,l.quote_revision,l.kind,l.amount_paise,l.recorded_at,
         CASE WHEN EXISTS(SELECT 1 FROM billing_ledger_entries r WHERE r.reverses_id=l.id) THEN 'reversed' ELSE 'recorded' END AS status
@@ -38,12 +39,8 @@ function* accountingRows(db:Database.Database,filters:{company:string|null;kind:
       ORDER BY julianday(e.recorded_at) DESC,e.id`).iterate(filters) as Iterable<{
         organization_id:string;name:string;reference:string;quote_revision:number;kind:string;amount_paise:number;status:string;ist_date:string;
       }>;
-  yield 'Company ID,Company,Quotation,Revision,Recorded date (IST),Entry,Status,Amount (INR)\r\n';
   for (const row of rows) {
-    const paise=BigInt(row.amount_paise);
-    const rupees=String(paise/100n)+'.'+String(paise%100n).padStart(2,'0');
-    yield [row.organization_id,row.name,row.reference,String(row.quote_revision),row.ist_date,row.kind,row.status,rupees]
-      .map(csvCell).join(',')+'\r\n';
+    yield [row.organization_id,row.name,row.reference,row.quote_revision,row.ist_date,row.kind,row.status,row.amount_paise];
   }
 }
 
@@ -72,15 +69,25 @@ export function createBillingOverviewRouter(db:Database.Database) {
       !['','reconciliation'].includes(attention)) throw new PaymentError('Invalid company filter.',400);
     res.json(listBillingCompanies(db,query(req,'q'),filter,page,attention));
   }));
-  router.get('/admin/billing/accounting.csv',admin,handle(async(req,res)=>{
+  router.get(['/admin/billing/accounting.csv','/admin/billing/accounting.xlsx'],admin,handle((req,res)=>{
     const company=query(req,'company')||null,kind=query(req,'kind');
     const from=dateFilter(query(req,'from')),to=dateFilter(query(req,'to'));
     if (from&&to&&from>to) throw new PaymentError('The end date must be on or after the start date.',400);
     if (!['','cash_received','tds_verified','refund_paid','excess_returned','reversal','unallocated_credit'].includes(kind))
       throw new PaymentError('Invalid accounting entry type.',400);
     if (company) paymentCompany(db,company);
-    res.type('text/csv; charset=utf-8').attachment('nextrade-accounting.csv');
-    res.send([...accountingRows(db,{company,kind,from,to})].join(''));
+    const rows=accountingRows(db,{company,kind,from,to});
+    if (req.path.endsWith('.xlsx')) {
+      let workbook;
+      try {workbook=renderAccountingWorkbook(rows);}
+      catch(error) {if(error instanceof RangeError) throw new PaymentError(error.message,400);throw error;}
+      res.attachment('nextrade-accounting.xlsx').type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(workbook);
+      return;
+    }
+    const lines=[accountingColumns.join(',')];
+    for (const [id,name,quote,revision,date,entry,status,paise] of rows)
+      lines.push([id,name,quote,String(revision),date,entry,status,accountingRupees(paise)].map(csvCell).join(','));
+    res.type('text/csv; charset=utf-8').attachment('nextrade-accounting.csv').send(lines.join('\r\n')+'\r\n');
   }));
   return router;
 }

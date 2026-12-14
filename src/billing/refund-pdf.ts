@@ -12,7 +12,7 @@ export async function renderRefundDocument(data:ReturnType<typeof refundDocument
   const paid=event.status==='completed';
   const title=paid?'Refund Receipt':event.status==='requested'?'Refund Request Acknowledgment':
     event.status==='approved'?'Refund Approval Statement':'Refund Status Statement';
-  const reference=(paid?'NTA-RFR-':'NTA-RFS-')+row.id.toUpperCase()+'-'+event.id;
+  const reference=(paid?'NTA-RFR-':'NTA-RFS-')+(row.refund_reference?.slice('NTA-RF-'.length)??row.id.toUpperCase())+'-'+event.id;
   const logo=await printableFinancialLogo(source.logo);
   const doc=new PDFDocument({size:'A4',margin:42,bufferPages:true,info:{Title:title+' '+reference}});
   const chunks:Buffer[]=[];
@@ -27,10 +27,20 @@ export async function renderRefundDocument(data:ReturnType<typeof refundDocument
   doc.moveDown(2).font('Helvetica-Bold').fontSize(16).text(title,42,Math.max(doc.y,110));
   doc.moveDown(.4).fontSize(10).text(paid?'COMPLETED - OUTGOING TRANSFER RECORDED':event.status.toUpperCase()+' - REFUND NOT CONFIRMED');
   doc.moveDown().font('Helvetica').fillColor('#172033');
+  const left=42,width=doc.page.width-84;
+  const footerAddress=(issuer.address??'').replace(/\s+/g,' ').trim();
+  const footerHeight=doc.fontSize(8).heightOfString(footerAddress,{width})+42;
+  doc.fontSize(10);
+  function room(height:number) {
+    if (doc.y+height<=doc.page.height-footerHeight-12) return;
+    doc.addPage();
+    doc.font('Helvetica-Bold').fontSize(11).text(title+' | '+row.reference,left,42,{width});
+    doc.moveDown(.45).font('Helvetica').fontSize(10);
+  }
   const field=(label:string,value:string,isMoney=false)=>{
-    const left=42,width=doc.page.width-84,labelWidth=176;
+    const labelWidth=176;
     const height=Math.max(doc.heightOfString(label,{width:labelWidth-12}),doc.heightOfString(value,{width:width-labelWidth-12}))+12;
-    if (doc.y+height>doc.page.height-85) doc.addPage();
+    room(height);
     const top=doc.y;
     doc.rect(left,top,width,height).lineWidth(.5).strokeColor('#8392a3').stroke();
     doc.moveTo(left+labelWidth,top).lineTo(left+labelWidth,top+height).stroke();
@@ -39,7 +49,7 @@ export async function renderRefundDocument(data:ReturnType<typeof refundDocument
     doc.x=left;doc.y=top+height;
   };
   field('Document reference',reference);
-  field('Refund reference',row.id);
+  field('Refund reference',row.refund_reference??row.id);
   field('Customer',customer.legalName);
   if (customer.address) field('Customer billing address',customer.address);
   field('Quotation',row.reference+' | Version '+row.quote_revision);
@@ -53,17 +63,20 @@ export async function renderRefundDocument(data:ReturnType<typeof refundDocument
     field('Transfer date',event.transfer_date!+' (IST)');
     field('Completion recorded',ist.format(event.occurred_at)+' IST');
   }
-  doc.moveDown().text(event.reason,{lineGap:3});
-  doc.moveDown().fontSize(9).text('GST is not charged because the service provider is not registered for GST. This document is not a GST tax invoice.');
+  doc.moveDown();
+  room(doc.heightOfString(event.reason,{width,lineGap:3})+48);
+  doc.text(event.reason,left,doc.y,{width,lineGap:3});
+  doc.moveDown().fontSize(9).text('GST is not charged because the service provider is not registered for GST. This document is not a GST tax invoice.',{width});
   if (paid) doc.text([issuer.signatory||issuer.legalName,issuer.designation].filter(Boolean).join(' | '));
   const pages=doc.bufferedPageRange();
   for (let index=0;index<pages.count;index++) {
     doc.switchToPage(pages.start+index);
     doc.page.margins.bottom=0;
-    const top=doc.page.height-48,width=doc.page.width-84;
+    const top=doc.page.height-footerHeight;
     doc.moveTo(42,top).lineTo(42+width,top).lineWidth(.5).strokeColor('#8392a3').stroke();
-    doc.fontSize(8).text([issuer.email,issuer.phone].filter(Boolean).join(' | '),42,top+6,{width});
-    doc.text(title+' | Page '+(index+1)+' of '+pages.count,42,top+19,{width,align:'right'});
+    doc.fontSize(8).text(footerAddress,42,top+6,{width});
+    doc.text([issuer.email,issuer.phone].filter(Boolean).join(' | '),42,doc.y+2,{width});
+    doc.text(title+' | Page '+(index+1)+' of '+pages.count,42,doc.y+2,{width,align:'right'});
   }
   doc.end();
   return {reference,pdf:await output};

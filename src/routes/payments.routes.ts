@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3';
 import type {Server} from 'socket.io';
 import {requireAdminAuth,requireCustomerAuth,type UserSession} from '../auth.js';
 import {financeCapability,manageFinanceLink} from '../billing/finance-links.js';
-import {companyPaymentHistory,companyPaymentSummary,companyTokenSummary,decidePayment,entitlementFunding,listEntitlements,listPayments,
+import {companyPaymentHistory,companyPaymentSummary,companyTokenSummary,decidePayment,entitlementFunding,listEntitlements,listEntitlementUnits,listPayments,
   listPendingPurchases,paymentClaimDirectory,paymentCompanies,PaymentError,paymentDocument,readPayment,recordUnallocatedCredit,reportPaymentClaim,reversePayment,submitPayment,tokenCompanies,
   type PaymentActor} from '../billing/payments.js';
 import {renderPaymentDocument} from '../billing/payment-pdf.js';
@@ -95,6 +95,8 @@ export function createPaymentRouter(db:Database.Database,io:Server) {
         res.json({success:true});
       }));
     }
+    router.get(tokenRoot+'/:id/units',auth,handle((req,res)=>res.json(listEntitlementUnits(db,actor(req),id(req),
+      integer(req.query.page??'0',0,Math.floor((Number.MAX_SAFE_INTEGER-1)/20)),typeof req.query.company==='string'?req.query.company:null))));
     router.get(tokenRoot+'/:id/:ordinal',auth,handle((req,res)=>res.json(
       entitlementFunding(db,actor(req),id(req),integer(req.params.ordinal,1,Number.MAX_SAFE_INTEGER)))));
     router.post(root+'/claims/:id/report',auth,handle((req,res)=>{

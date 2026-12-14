@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import type {FormEvent,ReactNode} from 'react';
 import {Link,useParams,useSearchParams} from 'react-router-dom';
 import {SearchInput,searchField,searchLabel} from './SearchInput';
-import {billingButton} from './BillingPresentation';
+import {BillingTable,billingButton} from './BillingPresentation';
 import {SearchableSelect} from './SearchableSelect';
 import {IstScheduleInput} from './IstScheduleInput';
 import {ContextHelp} from './ContextHelp';
@@ -163,12 +163,7 @@ type WorkspaceData={rows:(Company|Credit)[];more:boolean;summary?:Summary;
   identity?:Pick<Company,'id'|'name'|'email'>;overduePayments?:{id:string;revision:number;reference:string}[]};
 
 function Table({label:caption,headers,children}:{label:string;headers:string[];children:ReactNode}) {
-  return <div className="min-w-0 max-w-full overflow-x-auto rounded-lg border" role="region" aria-label={caption} tabIndex={0}>
-    <table className="w-full text-left text-sm">
-      <thead className="bg-slate-100"><tr>{headers.map(header=><th className="px-3 py-2" scope="col" key={header}>{header}</th>)}</tr></thead>
-      <tbody className="divide-y divide-slate-200 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top">{children}</tbody>
-    </table>
-  </div>;
+  return <BillingTable label={caption} columns={headers}>{children}</BillingTable>;
 }
 
 function Status({state}:{state:Eligibility}) {

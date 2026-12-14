@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {Link,useSearchParams} from 'react-router-dom';
+import {Link,useParams,useSearchParams} from 'react-router-dom';
 import {feeActivityChanged} from '../hooks/useNotifications';
 import {tenderTimeLabel} from '../types/tender-schedule';
 import {SearchInput} from './SearchInput';
@@ -8,6 +8,7 @@ import {BillingAmountInput} from './BillingAmountInput';
 import {ContextHelp} from './ContextHelp';
 import {ConfirmModal} from './ConfirmModal';
 import {RefundRequestForm} from './RefundWorkspace';
+import {BillingHeading,BillingStatus,BillingTable,PrimaryMetrics,billingButton,billingPrimary} from './BillingPresentation';
 import {paymentButton as button,paymentField as field,paymentJson,paymentMoney as money,
   PaymentSubmission,paymentPrimary as primary,ReceivingBank} from './PaymentSubmission';
 
@@ -112,15 +113,15 @@ function PaymentDirectory({endpoint,admin,open}:{endpoint:string;admin:boolean;o
 }
 
 export function PaymentRows({rows,action,showCompanyId=false}:{rows:DirectoryRow[];action:(row:DirectoryRow)=>ReactNode;showCompanyId?:boolean}) {
-  return <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-    <thead className="bg-slate-100"><tr>{['Quotation and company','Submission','Reported','Outstanding','Action'].map(label=><th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
-    <tbody className="divide-y">{rows.map(row=><tr key={row.claim_id??row.id+':'+row.revision} className="[&_td]:p-2">
-      <td><strong>{row.reference} · v{row.revision}</strong><p>{row.company}{showCompanyId&&' · '+row.organization_id}</p><p>{subject(row)}</p></td>
-      <td>{row.token_covered?'Covered by token':labels[row.claim_status]}{row.submitted_reference&&<p>{row.submitted_reference}</p>}{row.submitted_at&&<p>{stamp(row.submitted_at)}</p>}</td>
-      <td>{row.reported_paise==null?'—':money(row.reported_paise)}</td><td>{row.token_covered?'—':money(row.balance.outstanding)}</td>
+  return <BillingTable label="Payment records" columns={['Quotation and company','Submission',{label:'Reported',numeric:true},{label:'Outstanding',numeric:true},'Action']}>
+    {rows.map(row=><tr key={row.claim_id??row.id+':'+row.revision}>
+      <td><strong>{row.reference} · v{row.revision}</strong><p className="break-words text-xs text-slate-600">{row.company}{showCompanyId&&' · '+row.organization_id}</p><p>{subject(row)}</p></td>
+      <td><BillingStatus tone={row.token_covered||row.claim_status==='verified'?'success':row.claim_status==='pending'?'attention':row.claim_status==='rejected'?'restricted':'neutral'}>
+        {row.token_covered?'Covered by token':labels[row.claim_status]}</BillingStatus>{row.submitted_reference&&<p className="break-words">{row.submitted_reference}</p>}{row.submitted_at&&<p className="text-xs">{stamp(row.submitted_at)}</p>}</td>
+      <td className="whitespace-nowrap text-right tabular-nums">{row.reported_paise==null?'—':money(row.reported_paise)}</td><td className="whitespace-nowrap text-right tabular-nums">{row.token_covered?'—':money(row.balance.outstanding)}</td>
       <td>{action(row)}</td>
-    </tr>)}</tbody>
-  </table></div>;
+    </tr>)}
+  </BillingTable>;
 }
 
 export function PaymentDetail({path,endpoint,admin,company,claim}:{path:string;endpoint:string;admin:boolean;company?:string;claim?:string}) {
@@ -348,43 +349,68 @@ function UnallocatedForm({path,quote,banks,onSaved}:{path:string;quote:Quote;ban
 }
 
 export function IssuedTokenRows({rows,admin=false}:{rows:Token[];admin?:boolean}) {
-  const realm=admin?'admin':'customer';
-  return <div className="divide-y rounded-lg border">{rows.map(item=><article key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-    <div><strong>{item.reference}</strong><p>{item.quantity} tokens · {money(item.unit_paise)} per token · {stamp(item.issued_at)}</p>
-      <p>{item.reversal_claim?'Funding reversed':`${item.quantity-item.allocated_count-item.refund_count} available · ${item.allocated_count-item.consumed_count} reserved · ${item.consumed_count} consumed${item.refund_count?' · '+item.refund_count+' refund-locked or refunded':''}`}</p></div>
-    <div className="flex flex-wrap gap-2">
-      <Link className={button} to={`/${realm}/billing/quotations?${item.origin==='cancellation'?'':'kind=token&'}quote=${encodeURIComponent(item.obligation_id)}`}>{item.origin==='cancellation'?'View originating quotation':'View purchase quotation'}</Link>
-      {!admin&&<TokenOrdinal token={item.id} quantity={item.quantity}/>}
-      <Link className={button} to={admin
-        ?`/admin/billing/payments/company/${encodeURIComponent(item.organization_id)}/quote/${encodeURIComponent(item.obligation_id)}/${item.quote_revision}`
-        :`/customer/billing/payments?quote=${encodeURIComponent(item.obligation_id)}&revision=${item.quote_revision}`}>View funding record</Link>
-      {item.canDownload&&item.receipt_claim&&<a className={button} href={`/api/${realm}/billing/payments/docs/${encodeURIComponent(item.receipt_claim)}/receipt`}>Settlement receipt</a>}
-    </div>
-  </article>)}</div>;
+  return <BillingTable label="Issued token history" columns={['Purchase or pass','Issued on',{label:'Quantity',numeric:true},
+    {label:'Unit price',numeric:true},'Entitlement status','Action']}>
+    {rows.map(item=><tr key={item.id}>
+      <td><strong className="whitespace-nowrap">{item.reference}</strong><p className="text-xs text-slate-600">{item.origin==='cancellation'?'Auction Pass':'Purchased tokens'}</p></td>
+      <td className="whitespace-nowrap">{stamp(item.issued_at)}</td><td className="text-right tabular-nums">{item.quantity}</td>
+      <td className="whitespace-nowrap text-right tabular-nums">{money(item.unit_paise)}</td>
+      <td>{item.reversal_claim?<BillingStatus tone="restricted">Funding reversed</BillingStatus>:<>
+        <p className="font-semibold">{item.quantity-item.allocated_count-item.refund_count} available</p>
+        <p className="text-xs text-slate-600">{item.allocated_count-item.consumed_count} reserved · {item.consumed_count} consumed</p>
+        {item.refund_count>0&&<p className="text-xs text-slate-600">{item.refund_count} refund-locked or refunded</p>}
+      </>}</td>
+      <td><Link className={billingButton+' whitespace-nowrap'} to={tokenCollection(item,admin)}>{item.origin==='cancellation'?'View Auction Pass':'View tokens'}</Link></td>
+    </tr>)}
+  </BillingTable>;
 }
 
-function TokenOrdinal({token,quantity}:{token:string;quantity:number}) {
-  const [ordinal,setOrdinal]=useState('1');
-  return <div className="flex flex-wrap items-end gap-2">
-    {quantity>1&&<label>Token number<input className={field} type="number" min={1} max={quantity} value={ordinal}
-      onChange={event=>setOrdinal(event.target.value)}/></label>}
-    {Number.isSafeInteger(Number(ordinal))&&Number(ordinal)>=1&&Number(ordinal)<=quantity&&
-      <Link className={button} to={'/customer/billing/tokens?token='+encodeURIComponent(token)+'&ordinal='+ordinal}>View token details</Link>}
-  </div>;
+function tokenCollection(item:Pick<Token,'id'|'organization_id'>,admin:boolean) {
+  return (admin?'/admin/billing/tokens/company/'+encodeURIComponent(item.organization_id):'/customer/billing/tokens')+'?purchase='+encodeURIComponent(item.id);
+}
+
+export function TokenCollection({token,admin=false,company}:{token:string;admin?:boolean;company?:string}) {
+  const [params,setParams]=useSearchParams();
+  const parsed=Number(params.get('page')??0);
+  const page=Number.isSafeInteger(parsed)&&parsed>=0&&parsed<=Math.floor((Number.MAX_SAFE_INTEGER-1)/20)?parsed:0;
+  const realm=admin?'admin':'customer',root=`/${realm}/billing`;
+  const result=usePaymentRead<{issue:Token;rows:{ordinal:number;status:string}[];more:boolean}>(
+    `/api${root}/tokens/${encodeURIComponent(token)}/units?`+new URLSearchParams({page:String(page),...(admin&&company?{company}:{})}));
+  const item=result.data?.issue;
+  const home=(admin&&company?root+'/tokens/company/'+encodeURIComponent(company):root+'/tokens');
+  return <section className={panel}>
+    <BillingHeading title={item?.reference??'Entitlements'} description={item?`${item.quantity} ${item.origin==='cancellation'?'Auction Pass':'tokens'} · ${money(item.unit_paise)} per entitlement`:'View individual entitlements and purchase records.'}
+      actions={<Link className={billingButton} to={home}>Back to token history</Link>}/>
+    {result.error?<p role="alert">{result.error}</p>:!item||!result.data?<p role="status">Loading entitlements…</p>:<>
+      <nav aria-label="Purchase documents" className="flex flex-wrap gap-2">
+        <Link className={billingButton} to={`${root}/quotations?${item.origin==='cancellation'?'':'kind=token&'}quote=${encodeURIComponent(item.obligation_id)}`}>{item.origin==='cancellation'?'View originating quotation':'View purchase quotation'}</Link>
+        <Link className={billingButton} to={admin?`${root}/payments/company/${encodeURIComponent(item.organization_id)}/quote/${encodeURIComponent(item.obligation_id)}/${item.quote_revision}`:
+          `${root}/payments?quote=${encodeURIComponent(item.obligation_id)}&revision=${item.quote_revision}`}>View funding record</Link>
+        {item.canDownload&&item.receipt_claim&&<a className={billingButton} href={`/api${root}/payments/docs/${encodeURIComponent(item.receipt_claim)}/receipt`}>Settlement receipt</a>}
+      </nav>
+      {result.data.rows.length?<BillingTable label="Individual entitlements" columns={['Entitlement','Status','Action']}>
+        {result.data.rows.map(unit=><tr key={unit.ordinal}><td>{item.origin==='cancellation'?'Auction Pass':`Token ${unit.ordinal}`}</td>
+          <td><BillingStatus tone={unit.status==='Available'?'success':unit.status==='Refund locked'?'attention':'neutral'}>{unit.status}</BillingStatus></td>
+          <td><Link className={billingButton} to={tokenCollection(item,admin)+'&token='+encodeURIComponent(token)+'&ordinal='+unit.ordinal+'&page='+page}>View details</Link></td></tr>)}
+      </BillingTable>:<p>No entitlements on this page.</p>}
+      <FinancialPagination page={page} more={result.data.more} setPage={value=>setParams({purchase:token,page:String(value)})}/>
+    </>}
+  </section>;
 }
 
 export function PendingTokenRows({rows,admin=false,company}:{rows:PendingPurchase[];admin?:boolean;company?:string}) {
   const realm=admin?'admin':'customer';
-  return <div className="divide-y rounded-lg border">{rows.map(item=><article key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-    <div><strong>{item.reference} · {item.status}</strong><p>{item.quantity} requested · {money(item.unit_paise)} per token</p>
-      <p>{item.status==='Awaiting acceptance'?'Quote value':'Outstanding'} {money(item.outstanding)}</p></div>
-    <div className="flex flex-wrap gap-2">
-      <Link className={button} to={`/${realm}/billing/quotations?kind=token&quote=${encodeURIComponent(item.id)}`}>View purchase quotation</Link>
-      {item.status==='Payment outstanding'&&<Link className={button} to={admin&&company
+  return <BillingTable label="Pending token purchases" columns={['Quotation','Status',{label:'Unit price',numeric:true},{label:'Balance',numeric:true},'Action']}>
+    {rows.map(item=><tr key={item.id}><td><strong>{item.reference}</strong><p className="text-xs text-slate-600">{item.quantity} requested</p></td>
+    <td><BillingStatus tone="attention">{item.status}</BillingStatus></td><td className="whitespace-nowrap text-right tabular-nums">{money(item.unit_paise)}</td>
+    <td className="whitespace-nowrap text-right tabular-nums">{money(item.outstanding)}<p className="text-xs">{item.status==='Awaiting acceptance'?'Quote value':'Outstanding'}</p></td>
+    <td><div className="flex flex-wrap gap-2">
+      <Link className={billingButton} to={`/${realm}/billing/quotations?kind=token&quote=${encodeURIComponent(item.id)}`}>View purchase quotation</Link>
+      {item.status==='Payment outstanding'&&<Link className={billingButton} to={admin&&company
         ?`/admin/billing/payments/company/${encodeURIComponent(company)}/quote/${encodeURIComponent(item.id)}/${item.revision}`
         :`/customer/billing/payments?quote=${encodeURIComponent(item.id)}&revision=${item.revision}`}>View payment record</Link>}
-    </div>
-  </article>)}</div>;
+    </div></td></tr>)}
+  </BillingTable>;
 }
 
 export function TokenWorkspace() {
@@ -395,12 +421,23 @@ export function TokenWorkspace() {
   const pending=params.get('section')==='pending';
   const onSearch=useCallback((value:string)=>{setQuery(value);setPage(0);},[]);
   const query=new URLSearchParams({q,page:String(page)});
-  const result=usePaymentRead<{available:string;rows:Token[];more:boolean}>('/api/customer/billing/tokens?'+(pending?'':query));
-  const token=params.get('token'),ordinal=params.get('ordinal');
+  const result=usePaymentRead<{available:string;totals:Record<string,string>;rows:Token[];more:boolean}>('/api/customer/billing/tokens?'+(pending?'':query));
+  const token=params.get('token'),ordinal=params.get('ordinal'),purchase=params.get('purchase');
   if (token&&ordinal) return <TokenAllocation token={token} ordinal={ordinal}/>;
-  return <section className={panel}>
+  if (purchase) return <TokenCollection token={purchase}/>;
+  return <section className={panel+' min-w-0'}>
     <h1 className="text-2xl font-bold">Auction tokens <ContextHelp term="Auction token">One verified token covers one eligible auction service.</ContextHelp></h1>
-    <p className="font-semibold">Available tokens {result.data?new Intl.NumberFormat('en-IN').format(BigInt(result.data.available)):'…'}</p>
+    {result.data&&<div className="space-y-2">
+      <p className="text-sm font-semibold">Available entitlements {new Intl.NumberFormat('en-IN').format(BigInt(result.data.available))}</p>
+      <PrimaryMetrics items={Object.entries({purchased:'Available purchased tokens',passes:'Available Auction Passes',reserved:'Reserved',consumed:'Consumed'})
+        .map(([key,label])=>({label,value:new Intl.NumberFormat('en-IN').format(BigInt(result.data!.totals[key])),highlight:key==='purchased'}))}/>
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
+        {Object.entries({refundLocked:'Refund-locked',refunded:'Refunded',reversed:'Funding reversed'})
+          .filter(([key])=>key!=='reversed'||result.data!.totals[key]!=='0').map(([key,label])=><div className="flex gap-1.5" key={key}>
+            <dt>{label}</dt><dd className="font-semibold tabular-nums">{new Intl.NumberFormat('en-IN').format(BigInt(result.data!.totals[key]))}</dd>
+          </div>)}
+      </dl>
+    </div>}
     <nav aria-label="Token history" className="flex flex-wrap gap-2">
       <button className={button} type="button" aria-pressed={!pending} onClick={()=>{setParams({});setPage(0);}}>Issued history</button>
       <button className={button} type="button" aria-pressed={pending} onClick={()=>{setParams({section:'pending'});setPage(0);}}>Pending purchases</button>
@@ -416,6 +453,10 @@ export function TokenWorkspace() {
 
 export function TokenAllocation({token,ordinal,admin=false}:{token:string;ordinal:string;admin?:boolean}) {
   const root=admin?'/admin/billing':'/customer/billing';
+  const [params]=useSearchParams();
+  const {companyId}=useParams();
+  const back=params.get('purchase')===token?(admin&&companyId?root+'/tokens/company/'+encodeURIComponent(companyId):root+'/tokens')+
+    '?'+new URLSearchParams({purchase:token,page:params.get('page')??'0'}):root+'/tokens';
   const {data,error,loading,reload}=usePaymentRead<{
     reference:string;ordinal:number;unitPaise:number;available:boolean;origin:string;canRequestRefund:boolean;
     refund?:{id:string;status:string};history:{auction_id:string|null;reserved_at:number;started_at:number|null;restored_at:number|null}[];
@@ -423,7 +464,7 @@ export function TokenAllocation({token,ordinal,admin=false}:{token:string;ordina
     funding:{receipt:string;cashPaise:number;tdsPaise:number}[];
   }>('/api'+root+'/tokens/'+encodeURIComponent(token)+'/'+encodeURIComponent(ordinal));
   return <section className={panel}>
-    <Link className={button} to={root+'/tokens'}>Back to tokens</Link>
+    <Link className={billingPrimary} to={back}>Back to tokens</Link>
     {error?<p role="alert">{error} <button className={button} onClick={reload}>Retry</button></p>:
       loading||!data?<p role="status">Loading token…</p>:<>
         <h2 className="text-xl font-semibold">{data.reference} · {data.origin==='cancellation'?'Auction Pass':'Token '+data.ordinal}</h2>

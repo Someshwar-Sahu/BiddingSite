@@ -43,3 +43,5 @@ For Phase 9B, select a mode after `tests\run-phase9b.cmd` passes on the current 
 | `call tests\phase9b-review.cmd` | A new disposable synthetic review copy with the verification fixtures. The launcher prints the snapshot's scenario guide and screenshot index. |
 
 Stop the current QA server in its own CMD window with `Ctrl+C` before switching. The port can stay the same when the database changes. The persistent mode permits the verified application to migrate and update the manual QA database. The copy modes are appropriate for a review that should leave that database intact.
+
+For Phase 9C, use `tests\phase9c-review.cmd` with the passing Phase 9C build and evidence directories. To keep the existing QA accounts and records on port 3017, pass `persistent` as the third argument. The launcher validates the phase, gate results and build fingerprints. It verifies the new SQLite backup's application ID and integrity before starting the application. The startup output identifies the build, database path, database mode, backup and server URL.

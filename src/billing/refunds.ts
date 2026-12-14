@@ -6,19 +6,21 @@ import {cancellationOutcome,cancellationView,operationKey,requiredReason} from '
 import {parseRupees} from './money.js';
 import {canManagePayment,date,entitlementFunding,normalizePaymentReference,PaymentError,paymentQuote,type PaymentActor} from './payments.js';
 import {performProtectedAction} from './security-pin.js';
+import {issueDocumentNumber} from './document-numbers.js';
 
 type RefundStatus='requested'|'approved'|'processing'|'completed'|'rejected'|'withdrawn';
 type Refund={id:string;organization_id:string;obligation_id:string;quote_revision:number;auction_id:string|null;issue_id:string|null;
   ordinal:number|null;requested_by:string;requested_at:number;reason:string;cash_paise:number;tds_paise:number;
   status:RefundStatus;decision_reason:string;transfer_date:string|null;bank_reference:string|null;company:string;reference:string;
-  funding_json:string;origin:string|null};
+  funding_json:string;origin:string|null;refund_reference:string|null};
 type Notice=ReturnType<typeof persistNotification>;
 const labels:Record<RefundStatus,string>={requested:'Refund requested',approved:'Refund approved',processing:'Refund processing',
   completed:'Refund completed',rejected:'Refund rejected',withdrawn:'Refund withdrawn'};
-const refundSelect=`SELECT r.*,o.name AS company,q.reference,l.bank_reference,
+const refundSelect=`SELECT r.*,o.name AS company,q.reference,l.bank_reference,n.reference AS refund_reference,
   (SELECT origin FROM billing_entitlements e WHERE e.id=r.issue_id) AS origin FROM billing_refund_status r
   JOIN organizations o ON o.id=r.organization_id JOIN billing_quotation_references q ON q.obligation_id=r.obligation_id
-  LEFT JOIN billing_ledger_entries l ON l.id=r.ledger_id`;
+  LEFT JOIN billing_ledger_entries l ON l.id=r.ledger_id
+  LEFT JOIN billing_document_numbers n ON n.series='NTA-RF' AND n.record_id=r.id`;
 
 function findRefund(db:Database.Database,id:string,actor:PaymentActor) {
   const org=actor.party==='customer'?actor.org:null;
@@ -117,6 +119,7 @@ export function requestRefund(db:Database.Database,actor:PaymentActor,input:Reco
     const id=randomUUID();
     db.prepare(`INSERT INTO billing_refunds(id,organization_id,obligation_id,quote_revision,auction_id,issue_id,ordinal,requested_by,requested_at,reason,cash_paise,tds_paise,funding_json)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,actor.org,obligation,revision,auction,issue,issue?ordinal:null,actor.userId,now,reason,cash,tds,JSON.stringify(funding));
+    issueDocumentNumber(db,'NTA-RF',id,now);
     db.prepare(`INSERT INTO billing_refund_events(refund_id,status,actor_id,occurred_at,reason,operation_id,operation_digest)
       VALUES (?,'requested',?,?,?,?,?)`).run(id,actor.userId,now,reason,key,hash);
     return {id,notices:refundNotice(db,findRefund(db,id,actor),'requested')};
@@ -146,7 +149,7 @@ export function listRefunds(db:Database.Database,actor:PaymentActor,company:stri
   const org=actor.party==='customer'?actor.org:company;
   const rows=db.prepare(refundSelect+` WHERE (@org IS NULL OR r.organization_id=@org)
     AND (@status='' OR r.status=@status OR (@status='open' AND r.status IN ('requested','approved','processing')))
-    AND instr(lower(o.name||' '||q.reference||' '||r.id||' '||coalesce(l.bank_reference,'')),@q)>0
+    AND instr(lower(o.name||' '||q.reference||' '||r.id||' '||coalesce(n.reference,'')||' '||coalesce(l.bank_reference,'')),@q)>0
     ORDER BY r.requested_at DESC,r.id LIMIT 21 OFFSET @offset`).all({org,status,q:search.toLowerCase(),offset:page*20}) as Refund[];
   return {rows:rows.slice(0,20),more:rows.length>20};
 }
@@ -156,7 +159,9 @@ export function refundCompanies(db:Database.Database,search:string,page:number,c
       count(CASE WHEN r.status='requested' THEN 1 END) AS pending,
       count(CASE WHEN r.status='approved' THEN 1 END) AS approved,
       count(CASE WHEN r.status='processing' THEN 1 END) AS processing,
-      count(CASE WHEN r.status='completed' THEN 1 END) AS completed
+      count(CASE WHEN r.status='completed' THEN 1 END) AS completed,
+      count(CASE WHEN r.status='rejected' THEN 1 END) AS rejected,
+      count(CASE WHEN r.status='withdrawn' THEN 1 END) AS withdrawn
     FROM organizations o LEFT JOIN billing_refund_status r ON r.organization_id=o.id
     WHERE (@company IS NULL OR o.id=@company) AND instr(lower(o.name||' '||o.id||' '||coalesce(o.email,'')),@q)>0
     GROUP BY o.id ORDER BY o.name COLLATE NOCASE,o.id LIMIT 21 OFFSET @offset`)

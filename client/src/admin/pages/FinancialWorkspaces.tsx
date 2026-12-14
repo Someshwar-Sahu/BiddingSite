@@ -1,11 +1,12 @@
 import {useCallback,useEffect,useState,type ReactNode} from 'react';
 import {Link,Navigate,useLocation,useParams,useSearchParams} from 'react-router-dom';
-import {FinancialPagination,IssuedTokenRows,PaymentDetail,PaymentRows,PaymentWorkspace,PendingTokenRows,TokenAllocation,usePaymentRead,
+import {FinancialPagination,IssuedTokenRows,PaymentDetail,PaymentRows,PaymentWorkspace,PendingTokenRows,TokenAllocation,TokenCollection,usePaymentRead,
   type DirectoryRow,type PendingPurchase,type Token} from '../../components/PaymentWorkspace';
 import {paymentButton as button,paymentMoney as money} from '../../components/PaymentSubmission';
 import {SearchInput} from '../../components/SearchInput';
 import {SearchableSelect} from '../../components/SearchableSelect';
 import {tenderTimeLabel} from '../../types/tender-schedule';
+import {BillingStatus,BillingTable,billingButton} from '../../components/BillingPresentation';
 
 const portal='/admin/billing';
 const api='/api'+portal;
@@ -80,33 +81,30 @@ function CompaniesDirectory({kind}:{kind:'payments'|'tokens'}) {
   const billing=kind==='payments';
   const root=billing?payments:tokens;
   const result=usePaymentRead<Page<PaymentSummary|TokenSummary>>('/api'+root+'/companies?'+new URLSearchParams({q:dir.q,page:String(dir.page)}));
-  const headers=billing?['Company','Pending verification','Verified cash','Open obligations','Reconciliation','Attention','Action']:
-    ['Company','Available tokens','Total issued historically','Pending purchases','Action'];
+  const headers=billing?['Company',...['Pending verification','Verified cash','Open obligations','Reconciliation'].map(label=>({label,numeric:true})),'Attention','Action']:
+    ['Company',...['Available tokens','Total issued historically','Pending purchases'].map(label=>({label,numeric:true})),'Action'];
   return <section className={panel}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h1 className="text-2xl font-bold">{billing?'Company payments':'Company tokens'}</h1>
       {billing&&<Link className={button} to={payments+'/pending'} state={{directorySearch:location.search}}>Pending verification queue</Link>}
     </header>
     <ResultsSearch directory={dir} label="Search companies"/>
-    <ReadState {...result}>{result.data?.rows.length?<div className="overflow-x-auto" role="region" aria-label={billing?'Company payment directory':'Company token directory'} tabIndex={0}>
-      <table className="w-full text-left text-sm">
-        <thead className="bg-slate-100"><tr>{headers.map(heading=><th key={heading} scope="col" className="p-2">{heading}</th>)}</tr></thead>
-        <tbody className="divide-y">{result.data.rows.map(row=><tr key={row.company.id} className="[&_td]:p-2">
+    <ReadState {...result}>{result.data?.rows.length?<BillingTable label={billing?'Company payment directory':'Company token directory'} columns={headers}>
+        {result.data.rows.map(row=><tr key={row.company.id}>
           <td className="min-w-32"><CompanyIdentity company={row.company}/></td>
           {'pending' in row?<>
-            <td>{row.pending}</td><td>{money(row.verifiedCash)}</td><td>{money(row.outstanding)}</td>
-            <td>{money((BigInt(row.unallocatedCash)+BigInt(row.excessCash)).toString())}</td>
-            <td>{row.pending?'Verification pending':row.excessCash!=='0'||row.unallocatedCash!=='0'?'Reconciliation needed':
-              row.outstanding!=='0'?'Payment outstanding':'No action due'}</td>
+            <td className="text-right tabular-nums">{row.pending}</td><td className="whitespace-nowrap text-right tabular-nums">{money(row.verifiedCash)}</td><td className="whitespace-nowrap text-right tabular-nums">{money(row.outstanding)}</td>
+            <td className="whitespace-nowrap text-right tabular-nums">{money((BigInt(row.unallocatedCash)+BigInt(row.excessCash)).toString())}</td>
+            <td><BillingStatus tone={row.pending||row.excessCash!=='0'||row.unallocatedCash!=='0'?'attention':'neutral'}>{row.pending?'Verification pending':row.excessCash!=='0'||row.unallocatedCash!=='0'?'Reconciliation needed':
+              row.outstanding!=='0'?'Payment outstanding':'No action due'}</BillingStatus></td>
           </>:<>
-            <td>{count(row.available)}</td><td>{count(row.totalIssued)}</td>
-            <td>{row.pendingCount} {row.pendingCount===1?'purchase':'purchases'} · {count(row.pendingQuantity)} requested</td>
+            <td className="text-right font-semibold tabular-nums">{count(row.available)}</td><td className="text-right tabular-nums">{count(row.totalIssued)}</td>
+            <td className="text-right tabular-nums">{row.pendingCount} {row.pendingCount===1?'purchase':'purchases'} · {count(row.pendingQuantity)} requested</td>
           </>}
-          <td><Link className={button} to={companyPath(root,row.company.id)}
+          <td><Link className={billingButton+' whitespace-nowrap'} to={companyPath(root,row.company.id)}
             state={{directorySearch:location.search}}>{billing?'View Payments':'View Company Tokens'}</Link></td>
-        </tr>)}</tbody>
-      </table>
-    </div>:<p>No companies match this search.</p>}</ReadState>
+        </tr>)}
+    </BillingTable>:<p>No companies match this search.</p>}</ReadState>
     <FinancialPagination page={dir.page} more={Boolean(result.data?.more)} setPage={dir.setPage}/>
   </section>;
 }
@@ -274,6 +272,8 @@ export function AdminTokens() {
   const legacy=params.get('company');
   const token=params.get('token'),ordinal=params.get('ordinal');
   if (token&&ordinal) return <TokenAllocation token={token} ordinal={ordinal} admin/>;
+  const purchase=params.get('purchase');
+  if (purchase&&companyId) return <TokenCollection token={purchase} admin company={companyId}/>;
   if (companyId) return <CompanyTokens key={companyId} id={companyId}/>;
   if (legacy) return <Navigate replace to={companyPath(tokens,legacy)}/>;
   return <CompaniesDirectory kind="tokens"/>;

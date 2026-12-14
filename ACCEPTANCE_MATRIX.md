@@ -631,3 +631,27 @@ Owner stage `phase9b-vendor-FMKrxk` passed both typechecks, builds and fingerpri
 Owner retry `retry-jd6rDY` closed the corrected automated gate on source `4b9aede20a5a5a11d5e2852963e797c3bc9bc66829042e7fbc92e19bcf50021d`. The policy test passed browser save, reload, restart, directory consistency and geometry. Vendor, finance, settings and affected regressions passed. The owner separately authorized restoring two manual QA policies. The restore and visual approval remain pending.
 
 Phase 9B closure is owner-authorized with visual refinements carried into Phase 9C. The successful corrected run has 28 named zero-exit checks plus the original stage's archive and extract checks. All 180 application and build inputs match that stage. Both restored policies and their revisions are present in the persistent QA database and its post-restore backup. Comparison with the integrity-checked pre-restore backup confirms both policy changes, two audit entries and unchanged unrelated policy rows and 86 other tables. Individual visual checks were not reported. The Phase 9B Git checkpoint awaits the owner.
+
+### Phase 9C implementation gate
+
+| Acceptance | Authored evidence | Status |
+|---|---|---|
+| Customer and Admin entitlement navigation and company scope | `phase9c-consistency`, `phase6-payments`, `phase8-refunds` | Automated pass |
+| Company directory, overview, shared filters, payments, fee, refund and pay-later layouts | `phase9c-consistency`, `phase9a-dashboards`, `phase9b-policy-persistence` | Automated pass. Owner carried company overview spacing into Phase 10. |
+| Dedicated Admin edit, approval and financial restrictions | `phase9c-consistency`, `phase0a3-tender`, `phase0a4-commercial`, `phase7-authorization` | Automated pass. Owner confirmed Edit Auction is present for Admin and customer. |
+| Historic and new commercial document references and printable output | `phase9c-consistency`, `phase5-quotations`, `phase6-payments`, `phase8-refunds` | Automated pass |
+| Same-scope typed spreadsheet and CSV accounting | `phase9c-consistency`, `phase9a-dashboards` | Automated pass |
+| Vendor security, bidding and isolation | Existing Phase 9B suites on the fresh stage | Automated pass |
+| Effective zoom and visual quality | Measured equivalent viewports, captured screenshots and owner report | Owner approved phase closure. Individual visual results and browser-native zoom were not reported. |
+
+Owner stage `phase9c-consistency-G1nHo7` passed all nine preflight and build checks. The first suite logged two passing functional checkpoints covering entitlement access, document references, PDFs and the accounting exports. Its concluded-auction check timed out on a partial exact-text locator. A test-only correction now validates the complete lock banner and disabled editing controls on the same build. End-to-end browser completion and subsequent regressions remain pending.
+
+Retry `retry-KOVXO4` passed the Phase 9C end-to-end suite and pay-later policy persistence. The vendor regression failed in artifact setup with `EEXIST` before executing assertions. A runner-only change isolates the Phase 9B artifacts. The remaining pass evidence is pending, and the two completed suites retain matching source and test fingerprints.
+
+Retry `retry-XjL6ks` passed the remaining suites through Phase 6 payments. The Phase 5 quotation check observed zero availability, no issued token rows and all-zero Phase 9C lifecycle totals after acceptance without payment. Its strict expectation now includes the new totals on the Phase 9C schema. Earlier passes carry forward, while the corrected quotation suite and subsequent regressions await owner execution.
+
+Retry `retry-cUff8O` passed quotations, company isolation and fee agreements. The tender suite passed its migration and conversion checkpoints, then reached the existing financial launch gate with an unpaid fixture. The updated fixture tests the gate, settles the linked quotation before launch and still verifies automatic start and extension. The tender and commercial-input suites await the owner retry.
+
+Retry `retry-8QVmHW` passed tender verification, including the authorized scheduled start and extension. The commercial-input suite's synthetic buyer was blocked at the fee prerequisite before the invalid-input checks. The fixture correction adds the required agreement and paid clock auction. The final suite awaits execution.
+
+Owner retry `retry-ezXdlj` passed the commercial-input regression and completed the automated gate on `phase9c-consistency-G1nHo7`. The [final coverage report](NexTrade-QA/phase9c-consistency-G1nHo7/retry-ezXdlj/phase9c-coverage.md) records 31 zero-exit checks and 54 passing acceptance entries. On 15 December 2026, the owner approved Phase 9C closure and confirmed both Edit Auction actions are present. The company financial overview spacing correction and live production email delivery remain Phase 10 work.

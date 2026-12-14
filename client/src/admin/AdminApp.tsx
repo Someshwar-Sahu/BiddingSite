@@ -126,6 +126,7 @@ const AdminLayout: React.FC = () => {
         <Routes>
           <Route path="/admin/auctions" element={<AuctionsManager />} />
           <Route path="/admin/auction-editor" element={<AuctionBuilder />} />
+          <Route path="/admin/auctions/:auctionId/edit" element={<AuctionBuilder />} />
           <Route path="/admin/clients" element={<ClientsManager />} />
           <Route path="/admin/clients/:id/employees" element={<CompanyEmployees />} />
           <Route path="/admin/registrations" element={<RegistrationManager />} />

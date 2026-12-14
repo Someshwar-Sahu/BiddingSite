@@ -6,6 +6,18 @@ export const billingFocus='focus-visible:outline focus-visible:outline-2 focus-v
 export const billingButton='inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:border-blue-400 hover:bg-blue-50 '+billingFocus;
 export const billingPrimary='inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800 '+billingFocus;
 
+export function BillingTable({label,columns,children}:{label:string;columns:(string|{label:string;numeric?:boolean})[];children:ReactNode}) {
+  return <div role="region" aria-label={label} tabIndex={0} className={'min-w-0 max-w-full overflow-x-auto rounded-lg border border-slate-200 '+billingFocus}>
+    <table className="w-full text-left text-sm">
+      <thead><tr>{columns.map(column=>{
+        const text=typeof column==='string'?column:column.label;
+        return <th key={text} scope="col" className={'px-3 py-2.5 '+(typeof column!=='string'&&column.numeric?'text-right':'')}>{text}</th>;
+      })}</tr></thead>
+      <tbody className="divide-y divide-slate-200 [&_td]:align-top [&_td]:px-3 [&_td]:py-3">{children}</tbody>
+    </table>
+  </div>;
+}
+
 export function BillingHeading({title,description,actions}:{title:string;description:string;actions?:ReactNode}) {
   return <header className="flex flex-wrap items-end justify-between gap-3 pb-1">
     <div className="min-w-0"><h1 className="break-words text-2xl font-bold tracking-tight text-slate-950">{title}</h1>

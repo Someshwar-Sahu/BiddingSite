@@ -6,6 +6,7 @@ import {MAX_PAISE,parseRupees} from './money.js';
 import {performProtectedAction} from './security-pin.js';
 import {settingVersion} from './settings-history.js';
 import {assertClaimArrangement,releaseCompanyHoldsBeforeStart,reservationFor} from './auction-finance.js';
+import {issueDocumentNumber} from './document-numbers.js';
 
 export class PaymentError extends Error {
   constructor(message:string,readonly status=409) {super(message);}
@@ -182,6 +183,7 @@ export function submitPayment(db:Database.Database,id:string,revision:number,inp
       transfer_date,method,finance_email,bank_version,submitted_by,finance_digest,submitted_at,operation_id)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(claimId,id,quote.organization_id,revision,reference,amount,dateOfTransfer,method,
         email||null,bank.version,external?null:actor.userId,external?actor.digest:null,now,op);
+    issueDocumentNumber(db,'NTA-ACK',claimId,now);
     return {id:claimId,notices:paymentNotices(db,quote,'Payment reference submitted','A transfer reference is pending independent bank verification.',true)};
   }).immediate();
 }
@@ -264,7 +266,7 @@ export function decidePayment(db:Database.Database,userId:string,id:string,input
         tdsEntry=randomUUID();
         ledger.run(tdsEntry,quote.id,quote.organization_id,quote.revision,'tds_verified',tds,null,userId,new Date(now).toISOString());
       }
-      receipt='NTR-'+new Date(now).getUTCFullYear()+'-'+id.replace(/-/g,'').toUpperCase();
+      receipt=issueDocumentNumber(db,'NTR',id,now);
     }
     const remaining=balance.outstanding-cashApplied-tds;
     db.prepare('INSERT INTO billing_payment_decisions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -431,16 +433,32 @@ export function paymentDocument(db:Database.Database,actor:PaymentActor,id:strin
   const credit=decision?.cash_entry?db.prepare('SELECT amount_paise,bank_reference FROM billing_ledger_entries WHERE id=?')
     .get(decision.cash_entry) as {amount_paise:number;bank_reference:string}|undefined:undefined;
   const reversal=db.prepare('SELECT reversed_at,reason FROM billing_payment_reversals WHERE claim_id=?').get(id) as {reversed_at:number;reason:string}|undefined;
-  return {claim,quote,decision,credit,reversal};
+  const acknowledgment= db.prepare("SELECT reference FROM billing_document_numbers WHERE series='NTA-ACK' AND record_id=?")
+    .pluck().get(id) as string|undefined;
+  return {claim,quote,decision,credit,reversal,acknowledgment};
 }
 
 export function listEntitlements(db:Database.Database,actor:PaymentActor,org:string|null,search:string,page:number) {
   const company=actor.party==='customer'?actor.org:org;
-  const counts=db.prepare(`SELECT e.quantity-(SELECT count(*) FROM billing_active_reservations t WHERE t.issue_id=e.id)
-    -(SELECT count(*) FROM billing_blocked_entitlements t WHERE t.issue_id=e.id)
-    FROM billing_entitlements e WHERE (? IS NULL OR e.organization_id=?)
-    AND NOT EXISTS (SELECT 1 FROM billing_entitlement_invalidations i WHERE i.issue_id=e.id)`).pluck().all(company,company) as number[];
-  const available=counts.reduce((sum,quantity)=>sum+BigInt(quantity),0n).toString();
+  const totals={purchased:0n,passes:0n,reserved:0n,consumed:0n,refundLocked:0n,refunded:0n,reversed:0n};
+  const counts=db.prepare(`SELECT e.quantity,e.origin,i.issue_id AS reversed,
+    (SELECT count(*) FROM billing_active_reservations r WHERE r.issue_id=e.id) AS allocated,
+    (SELECT count(*) FROM billing_active_reservations r JOIN billing_auction_launches l ON l.obligation_id=r.obligation_id
+      WHERE r.issue_id=e.id AND l.mechanism='token') AS consumed,
+    (SELECT count(*) FROM billing_refund_status r WHERE r.issue_id=e.id AND r.status IN ('requested','approved','processing')) AS locked,
+    (SELECT count(*) FROM billing_refund_status r WHERE r.issue_id=e.id AND r.status='completed') AS refunded
+    FROM billing_entitlements e LEFT JOIN billing_entitlement_invalidations i ON i.issue_id=e.id
+    WHERE (? IS NULL OR e.organization_id=?)`).iterate(company,company) as Iterable<{
+      quantity:number;origin:string;reversed:string|null;allocated:number;consumed:number;locked:number;refunded:number}>;
+  for (const item of counts) {
+    if (item.reversed) {totals.reversed+=BigInt(item.quantity);continue;}
+    totals[item.origin==='cancellation'?'passes':'purchased']+=BigInt(item.quantity-item.allocated-item.locked-item.refunded);
+    totals.reserved+=BigInt(item.allocated-item.consumed);
+    totals.consumed+=BigInt(item.consumed);
+    totals.refundLocked+=BigInt(item.locked);
+    totals.refunded+=BigInt(item.refunded);
+  }
+  const available=(totals.purchased+totals.passes).toString();
   const rows=db.prepare(`SELECT e.*,o.name AS company,r.reference,i.reversal_claim,
       (SELECT count(*) FROM billing_active_reservations t WHERE t.issue_id=e.id) AS allocated_count,
       (SELECT count(*) FROM billing_blocked_entitlements t WHERE t.issue_id=e.id) AS refund_count,
@@ -454,8 +472,31 @@ export function listEntitlements(db:Database.Database,actor:PaymentActor,org:str
     WHERE (@org IS NULL OR e.organization_id=@org) AND instr(lower(o.name||' '||r.reference),@q)>0
     ORDER BY e.issued_at DESC,e.id LIMIT 21 OFFSET @offset`).all({org:company,q:search.toLowerCase(),offset:page*20}) as
     {obligation_id:string;quote_revision:number}[];
-  return {available,rows:rows.slice(0,20).map(row=>({...row,canDownload:actor.party==='admin'||
+  return {available,totals:Object.fromEntries(Object.entries(totals).map(([key,value])=>[key,value.toString()])),rows:rows.slice(0,20).map(row=>({...row,canDownload:actor.party==='admin'||
     canManagePayment(db,paymentQuote(db,row.obligation_id,row.quote_revision,actor.org),actor)})),more:rows.length>20};
+}
+
+export function listEntitlementUnits(db:Database.Database,actor:PaymentActor,id:string,page:number,company:string|null=null) {
+  const org=actor.party==='customer'?actor.org:company;
+  const issue=db.prepare(`SELECT e.id,e.quantity,e.organization_id,e.origin,e.unit_paise,e.issued_at,e.obligation_id,
+    e.quote_revision,e.closing_claim AS receipt_claim,r.reference,i.issue_id AS reversal_claim
+    FROM billing_entitlements e JOIN billing_quotation_references r ON r.obligation_id=e.obligation_id
+    LEFT JOIN billing_entitlement_invalidations i ON i.issue_id=e.id WHERE e.id=? AND (? IS NULL OR e.organization_id=?)`)
+    .get(id,org,org) as {quantity:number;organization_id:string;obligation_id:string;quote_revision:number}|undefined;
+  if (!issue) throw new PaymentError('Token unavailable.',404);
+  const first=page*20+1,last=first+Math.min(19,issue.quantity-first);
+  const rows=db.prepare(`WITH RECURSIVE units(ordinal) AS (SELECT @first WHERE @first<=@last UNION ALL
+      SELECT ordinal+1 FROM units WHERE ordinal<@last)
+    SELECT u.ordinal,CASE WHEN f.status='completed' THEN 'Refunded' WHEN f.id IS NOT NULL THEN 'Refund locked'
+      WHEN l.mechanism='token' THEN 'Consumed' WHEN r.issue_id IS NOT NULL THEN 'Reserved'
+      WHEN i.issue_id IS NOT NULL THEN 'Funding reversed' ELSE 'Available' END AS status
+    FROM units u LEFT JOIN billing_entitlement_invalidations i ON i.issue_id=@id
+    LEFT JOIN billing_active_reservations r ON r.issue_id=@id AND r.ordinal=u.ordinal
+    LEFT JOIN billing_auction_launches l ON l.obligation_id=r.obligation_id
+    LEFT JOIN billing_refund_status f ON f.issue_id=@id AND f.ordinal=u.ordinal AND f.status NOT IN ('rejected','withdrawn')
+    ORDER BY u.ordinal`).all({id,first,last});
+  const canDownload=actor.party==='admin'||canManagePayment(db,paymentQuote(db,issue.obligation_id,issue.quote_revision,issue.organization_id),actor);
+  return {issue:{...issue,canDownload},rows,more:last<issue.quantity};
 }
 
 export function paymentCompany(db:Database.Database,id:string) {

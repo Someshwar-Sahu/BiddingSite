@@ -5,7 +5,8 @@ import { tenderStartInput, tenderStartIso } from '../../types/tender-schedule';
 import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { ProcurementQuotation } from '../../components/QuotationWorkspace';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { BillingHeading, billingButton } from '../../components/BillingPresentation';
 import { SearchInput } from '../../components/SearchInput';
 import { CompanyPicker, read, errorMessage, type Company } from './CompanyPeople';
 
@@ -42,7 +43,8 @@ interface PoolVendor {
 
 export const AuctionBuilder: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const auctionIdParam = searchParams.get('id');
+  const {auctionId}=useParams();
+  const auctionIdParam = auctionId??searchParams.get('id');
   return <AuctionBuilderForm key={auctionIdParam ?? ''} auctionIdParam={auctionIdParam}/>;
 };
 
@@ -106,6 +108,24 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
   const [masterApprovedVendors, setMasterApprovedVendors] = useState<PoolVendor[]>([]);
   const [selectedPoolVendorIds, setSelectedPoolVendorIds] = useState<Set<string>>(new Set());
   const [poolVendorSearch, setPoolVendorSearch] = useState('');
+  const savedDraft=useRef<string|null>(null);
+  const draft=JSON.stringify([title,category,deliveryLocation,specialInstructions,paymentTerms,deliveryTimeline,
+    complianceRequirements,scheduledStart,durationMinutes,antiSnipingMinutes,maxBufferMinutes,lots,assignedVendors,notifyVendors]);
+  useEffect(()=>{
+    if (!isEditing||isLoading||!auctionId||isAuctionLocked) return;
+    if (savedDraft.current===null) savedDraft.current=draft;
+    if (savedDraft.current===draft) return;
+    const warn=(event:BeforeUnloadEvent)=>{if(savedDraft.current!==draft){event.preventDefault();event.returnValue='';}};
+    const checkNavigation=(event:MouseEvent)=>{
+      if (savedDraft.current===draft||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!(event.target instanceof Element)) return;
+      const link=event.target.closest('a');
+      if (!link||link.target||link.hasAttribute('download')||link.pathname===location.pathname) return;
+      if (!window.confirm('Leave this auction without saving your changes?')) {event.preventDefault();event.stopPropagation();}
+    };
+    window.addEventListener('beforeunload',warn);
+    document.addEventListener('click',checkNavigation,true);
+    return ()=>{window.removeEventListener('beforeunload',warn);document.removeEventListener('click',checkNavigation,true);};
+  },[isEditing,isLoading,auctionId,isAuctionLocked,draft]);
 
   const showAlert = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setAlert({ message, type });
@@ -449,6 +469,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save tender');
 
+      savedDraft.current=draft;
       showAlert(`Auction ${isEditing ? auctionId : data.auctionId} ${isEditing ? 'updated' : 'published'} successfully!`, 'success');
       setTimeout(() => {
         navigate('/admin/auctions');
@@ -496,6 +517,8 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
+      {isEditing&&<BillingHeading title={`Edit Reverse Auction: ${auctionIdParam}`} description="Review the auction schedule, procurement lots and invited suppliers."
+        actions={<Link className={billingButton} to="/admin/auctions">Back to Auctions Desk</Link>}/>}
       {/* ALERT BANNER */}
       {alert && (
         <div role={alert.type === 'error' ? 'alert' : 'status'}
@@ -538,9 +561,8 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
         {/* HEADER & MODE BADGE */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
           <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {isEditing ? `Edit Reverse Auction: ${auctionId}` : 'Configure Planned Reverse Auction'}
-            </h1>
+            {isEditing?<h2 className="text-lg font-bold">Auction specifications</h2>:
+              <h1 className="text-xl font-bold text-slate-900 tracking-tight">Configure Planned Reverse Auction</h1>}
             <p className="text-xs text-slate-500 mt-0.5">
               Define multi-lot procurement items, timing parameters, and assign exclusive vendor pools.
             </p>

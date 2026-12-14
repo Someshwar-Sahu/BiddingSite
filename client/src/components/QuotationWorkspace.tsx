@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {SearchInput} from './SearchInput';
+import {BillingStatus,BillingTable} from './BillingPresentation';
 import {SearchableSelect} from './SearchableSelect';
 import {ContextHelp} from './ContextHelp';
 import {ConfirmModal} from './ConfirmModal';
@@ -124,7 +125,7 @@ function QuotationDirectory({endpoint,onSelect,admin,kind,company}:{endpoint:str
     {admin&&kind==='token'
       ?<TokenQuotationForm title={heading} endpoint={endpoint} onCreated={onSelect}/>
       :<header><h1 className="text-2xl font-bold">{heading}</h1></header>}
-    <div className="grid items-start gap-3 sm:grid-cols-[2fr_1fr]">
+    <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <SearchInput showLabel value={search} onChange={setSearch} onSearch={onSearch} label="Search quotations"
         placeholder={kind==='token'?'Company or quotation reference':'Company, auction or quotation reference'}/>
       <SearchableSelect label="Quotation status" placeholder="All statuses" value={status}
@@ -141,17 +142,16 @@ function QuotationDirectory({endpoint,onSelect,admin,kind,company}:{endpoint:str
           :admin?'No service quotations yet. A quotation is associated when a tender or direct auction is submitted.'
             :'No service quotations are available for your company yet.'}</p>}
       </div>:
-      <div className="overflow-auto"><table className="w-full text-left text-sm">
-        <thead className="bg-slate-100"><tr>{['Subject / company','Quotation','Status','Amount','Issue / validity','Next action'].map(label=><th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
-        <tbody className="divide-y">{list.rows.map(row=><tr key={row.id} className="[&_td]:p-2">
+      <BillingTable label="Quotation directory" columns={['Subject / company','Quotation','Status',{label:'Amount',numeric:true},'Issue / validity','Next action']}>
+        {list.rows.map(row=><tr key={row.id}>
           <td><strong>{title(row)}</strong><div className="text-slate-600">{[row.company_name,reference(row)].filter(Boolean).join(' · ')}</div></td>
-          <td>{row.reference??'—'}</td><td>{labels[row.status]}</td><td className="whitespace-nowrap">{money(row.feePaise)}
+          <td>{row.reference??'—'}</td><td><BillingStatus tone={row.status==='accepted'?'success':row.status==='issued'?'attention':'neutral'}>{labels[row.status]}</BillingStatus></td><td className="whitespace-nowrap text-right tabular-nums">{money(row.feePaise)}
             {row.token_quantity&&<div className="text-slate-600">{grouping.format(row.token_quantity)} tokens</div>}</td>
           <td>{row.issued_at?date(row.issued_at):'—'}{row.expires_at&&<div className="text-slate-600">Until {date(row.expires_at)}</div>}</td>
           <td><div className="mb-1 text-xs text-slate-600">{nextAction(row.status,admin,false)}</div>
             <button type="button" className={button} disabled={selecting} onClick={()=>void select(row.id)}>View quotation</button></td>
-        </tr>)}</tbody>
-      </table></div>}
+        </tr>)}
+      </BillingTable>}
     {(page>0||list?.more) && <div className="flex items-center gap-3">
       <button type="button" className={button} disabled={page===0||!list} onClick={()=>setPage(page-1)}>Previous</button>
       <span>Page {page+1}</span>

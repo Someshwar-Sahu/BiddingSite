@@ -542,14 +542,14 @@ export const AuctionsManager: React.FC = () => {
                     <div className="flex items-center gap-2 flex-wrap">
                       {isScheduled ? (
                         <Link
-                          to={`/admin/auction-editor?id=${auc.id}`}
+                          to={`/admin/auctions/${encodeURIComponent(auc.id)}/edit`}
                           className="bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-3.5 py-2 rounded-xl border border-amber-200 transition-colors whitespace-nowrap flex-shrink-0 flex items-center gap-1 shadow-2xs"
                         >
                           <span>✏️</span> Edit Specs
                         </Link>
                       ) : (
                         <Link
-                          to={`/admin/auction-editor?id=${auc.id}`}
+                          to={`/admin/auctions/${encodeURIComponent(auc.id)}/edit`}
                           className="bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold px-3.5 py-2 rounded-xl border border-slate-200 transition-colors whitespace-nowrap flex-shrink-0 flex items-center gap-1 shadow-2xs"
                         >
                           <span>🔒</span> Inspect Specs
