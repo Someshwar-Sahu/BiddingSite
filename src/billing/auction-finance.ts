@@ -85,7 +85,7 @@ export function assertNewCashCommitment(db:Database.Database,org:string,now=Date
 }
 
 export function reservationFor(db:Database.Database,id:string) {
-  return db.prepare('SELECT issue_id,ordinal,obligation_id,quote_revision FROM billing_token_reservations WHERE obligation_id=?').get(id) as Reservation|undefined;
+  return db.prepare('SELECT issue_id,ordinal,obligation_id,quote_revision FROM billing_active_reservations WHERE obligation_id=?').get(id) as Reservation|undefined;
 }
 
 export function assertClaimArrangement(db:Database.Database,quote:Quote) {
@@ -117,7 +117,7 @@ function financialReady(db:Database.Database,quote:Quote,now:number):Launch|{rea
   const token=reservationFor(db,quote.id);
   if (token&&token.quote_revision===quote.revision&&!db.prepare('SELECT 1 FROM billing_entitlement_invalidations WHERE issue_id=?').get(token.issue_id))
     return {mechanism:'token',source:token.issue_id+':'+token.ordinal,quote,authorizedAt:Number(db.prepare(
-      'SELECT reserved_at FROM billing_token_reservations WHERE obligation_id=?').pluck().get(quote.id))};
+      'SELECT reserved_at FROM billing_active_reservations WHERE obligation_id=?').pluck().get(quote.id))};
   const credit=creditFor(db,quote);
   if (credit?.status!=='approved') return {reason:credit?.status===null?'The pay-later request is awaiting Admin approval.':'Verify full payment, obtain pay-later approval or reserve an eligible token.'};
   const creditState=graceFor(db,credit,now);
@@ -333,16 +333,18 @@ export function reserveAuctionToken(db:Database.Database,actor:PaymentActor,id:s
     const credit=creditFor(db,quote),balance=paymentBalance(db,quote);
     if (existing||credit?.status==='approved'||credit?.status===null||pendingPayment(db,quote)||balance.outstanding!==balance.due||
       companyCredit(db,actor.org,now).overdue.length) throw new PaymentError('The quotation is restricted or already has a financial arrangement.');
-    const issue=db.prepare(`SELECT quantity FROM billing_entitlement_issues e WHERE e.id=? AND e.organization_id=?
+    const issue=db.prepare(`SELECT quantity FROM billing_entitlements e WHERE e.id=? AND e.organization_id=?
       AND NOT EXISTS(SELECT 1 FROM billing_entitlement_invalidations i WHERE i.issue_id=e.id)`).get(issueId,actor.org) as {quantity:number}|undefined;
     if (!issue) throw new PaymentError('Token purchase unavailable.',404);
     let ordinal=1;
-    for (const item of db.prepare('SELECT ordinal FROM billing_token_reservations WHERE issue_id=? ORDER BY ordinal').pluck().iterate(issueId) as Iterable<number>) {
+    for (const item of db.prepare(`SELECT ordinal FROM billing_active_reservations WHERE issue_id=?
+      UNION SELECT ordinal FROM billing_blocked_entitlements WHERE issue_id=? ORDER BY ordinal`).pluck().iterate(issueId,issueId) as Iterable<number>) {
       if (item!==ordinal) break;
       ordinal++;
     }
     if (ordinal>issue.quantity) throw new PaymentError('No token is available from this purchase.');
-    db.prepare('INSERT INTO billing_token_reservations VALUES (?,?,?,?,?,?,?)').run(issueId,ordinal,id,actor.org,revision,actor.userId,now);
+    db.prepare(`INSERT INTO billing_entitlement_reservations(issue_id,ordinal,obligation_id,organization_id,quote_revision,actor_id,reserved_at)
+      VALUES (?,?,?,?,?,?,?)`).run(issueId,ordinal,id,actor.org,revision,actor.userId,now);
     revokeQuoteLinks(db,quote,'token reserved',now);
     auditPaymentAction(db,quote,actor.userId,'token_reserved','reserved',issueId+':'+ordinal,op);
     return {notices:[...releaseCompanyHoldsBeforeStart(db,quote.organization_id,now),
@@ -378,10 +380,11 @@ export function financialQuoteView(db:Database.Database,actor:PaymentActor,id:st
   const noCommitment=!token&&(!credit||credit.status==='rejected'||credit.status==='withdrawn');
   const canManage=canManagePayment(db,quote,actor);
   const issues=editable&&canManage&&actor.party==='customer'?db.prepare(`SELECT e.id,r.reference,
-    e.quantity-(SELECT count(*) FROM billing_token_reservations t WHERE t.issue_id=e.id) AS available
-    FROM billing_entitlement_issues e JOIN billing_quotation_references r ON r.obligation_id=e.obligation_id
+    e.quantity-(SELECT count(*) FROM billing_active_reservations t WHERE t.issue_id=e.id)
+      -(SELECT count(*) FROM billing_blocked_entitlements t WHERE t.issue_id=e.id) AS available
+    FROM billing_entitlements e JOIN billing_quotation_references r ON r.obligation_id=e.obligation_id
     WHERE e.organization_id=? AND NOT EXISTS(SELECT 1 FROM billing_entitlement_invalidations i WHERE i.issue_id=e.id)
-    AND e.quantity>(SELECT count(*) FROM billing_token_reservations t WHERE t.issue_id=e.id) ORDER BY e.issued_at,e.id`).all(quote.organization_id):[];
+    AND available>0 ORDER BY e.issued_at,e.id`).all(quote.organization_id):[];
   const suspended=feeSuspended(db,quote.organization_id);
   const canRequest=editable&&noCommitment&&balance.outstanding>0&&Boolean(plan.due_at&&plan.due_at>Date.now()&&plan.capacity&&company.available)&&
     !company.overdue.length&&!company.grace&&!suspended;

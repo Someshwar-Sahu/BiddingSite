@@ -113,16 +113,15 @@ export function BillingContactsForm({companyName,endpoint,initial,candidates,onS
 
 export function SecurityForm({status,setStatus}:{status:PinStatus;setStatus:(status:PinStatus)=>void}) {
   const [mode,setMode]=useState<'change'|'reset'>('change');
-  const [password,setPassword]=useState('');
-  const [currentPin,setCurrentPin]=useState('');
-  const [newPin,setNewPin]=useState('');
-  const [confirmPin,setConfirmPin]=useState('');
+  const form=useRef<HTMLFormElement>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const submitting=useRef(false);
-  function clear() {setPassword('');setCurrentPin('');setNewPin('');setConfirmPin('');}
+  function clear() {for (const input of form.current?.querySelectorAll('input[type="password"]')??[]) (input as HTMLInputElement).value='';}
   async function submit(event:FormEvent) {
     event.preventDefault();
-    if (submitting.current) return;
+    if (submitting.current||!form.current) return;
+    const values=new FormData(form.current);
+    const [password,currentPin,newPin,confirmPin]=['password','currentPin','newPin','confirmPin'].map(name=>String(values.get(name)??''));
     if (newPin!==confirmPin) {setError('Enter the same Security PIN twice.');return;}
     submitting.current=true;setBusy(true);setError('');setNotice('');
     try {
@@ -141,7 +140,7 @@ export function SecurityForm({status,setStatus}:{status:PinStatus;setStatus:(sta
     <p className="mt-1 text-sm text-slate-600">Your Security PIN is a separate confirmation for sensitive billing actions. It does not replace your Admin login.</p>
     <p className="mt-3 text-sm font-semibold">{status.configured?'Security PIN configured':'Security PIN setup required'}</p>
     {status.lockedUntil && status.lockedUntil>Date.now() && <p role="status" className="mt-2 text-sm">Protected actions are locked until {tenderTimeLabel(new Date(status.lockedUntil).toISOString())}.</p>}
-    <form className="mt-5 max-w-xl space-y-4" onSubmit={event=>void submit(event)}>
+    <form ref={form} className="mt-5 max-w-xl space-y-4" onSubmit={event=>void submit(event)}>
       <fieldset className="min-w-0 space-y-4" disabled={busy}>
         {status.configured && <label className="block font-semibold">Security action
           <select className={billingField} value={mode} onChange={event=>{setMode(event.target.value==='reset'?'reset':'change');clear();setError('');setNotice('');}}>
@@ -149,11 +148,11 @@ export function SecurityForm({status,setStatus}:{status:PinStatus;setStatus:(sta
           </select>
         </label>}
         <label className="block font-semibold">Admin login password *<input className={billingField} type="password" autoComplete="current-password"
-          required maxLength={1024} value={password} onChange={event=>setPassword(event.target.value)}/></label>
+          required maxLength={1024} name="password"/></label>
         {status.configured && mode==='change' && <label className="block font-semibold">Current Security PIN *<input {...pinProps}
-          value={currentPin} onChange={event=>setCurrentPin(event.target.value)}/></label>}
-        <label className="block font-semibold">New Security PIN *<input {...pinProps} value={newPin} onChange={event=>setNewPin(event.target.value)}/></label>
-        <label className="block font-semibold">Confirm new Security PIN *<input {...pinProps} value={confirmPin} onChange={event=>setConfirmPin(event.target.value)}/></label>
+          name="currentPin"/></label>}
+        <label className="block font-semibold">New Security PIN *<input {...pinProps} name="newPin"/></label>
+        <label className="block font-semibold">Confirm new Security PIN *<input {...pinProps} name="confirmPin"/></label>
       </fieldset>
       <p className="text-sm text-slate-600">Use 6–8 digits. A reset requires your Admin password and leaves any active PIN lockout in effect.</p>
       <FormMessage error={error} notice={notice}/>

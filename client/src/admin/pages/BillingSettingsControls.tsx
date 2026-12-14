@@ -55,7 +55,8 @@ export function FormMessage({error,notice}:{error:string;notice?:string}) {
 export function ProtectedBillingDialog({title,children,onCancel,onConfirm,onSecurity}:{
   title:string;children:ReactNode;onCancel:()=>void;onConfirm:(pin:string,operationId:string)=>Promise<void>;onSecurity:()=>void;
 }) {
-  const [pin,setPin]=useState('');
+  const pinInput=useRef<HTMLInputElement>(null);
+  const [valid,setValid]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [lock,setLock]=useState<number|null>(null);
@@ -68,6 +69,7 @@ export function ProtectedBillingDialog({title,children,onCancel,onConfirm,onSecu
     return ()=>window.clearTimeout(timeout);
   },[lock]);
   async function confirm() {
+    const pin=pinInput.current?.value??'';
     if (submitting.current || lock || !/^\d{6,8}$/.test(pin)) return;
     submitting.current=true;
     setBusy(true);setError('');
@@ -78,13 +80,13 @@ export function ProtectedBillingDialog({title,children,onCancel,onConfirm,onSecu
         setLock(failure.lockedUntil??null);
         setNeedsSetup(failure.code==='pin_setup_required');
       }
-    } finally {setPin('');submitting.current=false;setBusy(false);}
+    } finally {if (pinInput.current) pinInput.current.value='';setValid(false);submitting.current=false;setBusy(false);}
   }
   return <AmendmentDialog title={title} onClose={onCancel} canClose={!busy}>
     {children}
     <label className="block font-semibold">Security PIN
       <input className={billingField} type="password" autoComplete="off" inputMode="numeric" maxLength={8}
-        value={pin} disabled={busy||!!lock||needsSetup} onChange={event=>setPin(event.target.value)}
+        ref={pinInput} disabled={busy||!!lock||needsSetup} onInput={event=>setValid(/^\d{6,8}$/.test(event.currentTarget.value))}
         onKeyDown={event=>{if(event.key==='Enter') event.preventDefault();}}/>
     </label>
     <FormMessage error={error}/>
@@ -94,7 +96,7 @@ export function ProtectedBillingDialog({title,children,onCancel,onConfirm,onSecu
     </button>
     <div className="flex flex-wrap justify-end gap-2">
       <button type="button" className={secondary} onClick={onCancel} disabled={busy}>Cancel</button>
-      <button type="button" className={primary} disabled={busy||!!lock||needsSetup||!/^\d{6,8}$/.test(pin)} onClick={()=>void confirm()}>
+      <button type="button" className={primary} disabled={busy||!!lock||needsSetup||!valid} onClick={()=>void confirm()}>
         {busy?'Confirming…':'Confirm protected change'}
       </button>
     </div>

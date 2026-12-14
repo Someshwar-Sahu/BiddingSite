@@ -3,12 +3,14 @@ import React, { useState } from 'react';
 
 export const CustomerLogin: React.FC = () => {
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form=e.currentTarget;
+    const passwordInput=form.elements.namedItem('password') as HTMLInputElement;
+    const password=passwordInput.value;
     setError(null);
     setIsLoading(true);
 
@@ -26,6 +28,7 @@ export const CustomerLogin: React.FC = () => {
     } catch (err: any) {
       setError(err.message || 'Authentication failed');
     } finally {
+      passwordInput.value='';
       setIsLoading(false);
     }
   };
@@ -52,9 +55,10 @@ export const CustomerLogin: React.FC = () => {
         {/* LOGIN FORM */}
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Official Corporate Email</label>
+            <label htmlFor="buyer-login-email" className="font-bold text-slate-700 block mb-1">Official Corporate Email</label>
             <input
               type="email"
+              id="buyer-login-email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -64,12 +68,13 @@ export const CustomerLogin: React.FC = () => {
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Enterprise Password / Access Key</label>
+            <label htmlFor="buyer-login-password" className="font-bold text-slate-700 block mb-1">Enterprise Password / Access Key</label>
             <input
               type="password"
+              id="buyer-login-password"
               required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              name="password"
+              autoComplete="current-password"
               placeholder="••••••••••••"
               className="w-full border border-slate-300 p-3 rounded-lg text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none bg-slate-50 focus:bg-white"
             />

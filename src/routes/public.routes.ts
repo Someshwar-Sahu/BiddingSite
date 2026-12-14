@@ -105,6 +105,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/admin/billing/quotations', adminAuth, sendAdminBundle);
   router.get(['/admin/billing/payments','/admin/billing/tokens'], adminAuth, sendAdminBundle);
   router.get(['/admin/billing/pay-later','/admin/billing/pay-later/pending','/admin/billing/pay-later/company/:companyId'],adminAuth,sendAdminBundle);
+  router.get(['/admin/billing/refunds','/admin/billing/refunds/pending','/admin/billing/refunds/company/:companyId'],adminAuth,sendAdminBundle);
   router.get(['/admin/billing/payments/pending','/admin/billing/payments/company/:companyId',
     '/admin/billing/payments/company/:companyId/quote/:quoteId/:revision','/admin/billing/tokens/company/:companyId'],
     adminAuth,sendAdminBundle);
@@ -133,6 +134,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/customer/billing/quotations', customerAuth, sendCustomerBundle);
   router.get(['/customer/billing/payments','/customer/billing/tokens'], customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/billing/pay-later',customerAuth,companyFee,sendCustomerBundle);
+  router.get('/customer/billing/refunds',customerAuth,companyFee,sendCustomerBundle);
   router.get('/customer/dashboard', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/request-tender', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/auctions/:id', customerAuth, companyFee, sendCustomerBundle);
@@ -261,6 +263,20 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     const vendorSession = validateSession(db,parseCookies(req.headers.cookie)['nta_vendor_session'],'vendor');
     if (!auctionPath || (req.query.key !== undefined &&
       (typeof req.query.key !== 'string' || !vendorReturnPath(auctionPath+'?key='+req.query.key)))) return vendorAuctionUnavailable(res);
+    if (db.prepare(`SELECT 1 FROM billing_cancellations c JOIN auctions a ON a.id=c.auction_id
+      WHERE a.status='cancelled' AND a.id=?`).get(req.params.id)) {
+      if (!vendorSession?.organizationId||!db.prepare('SELECT 1 FROM billing_cancellation_vendors WHERE auction_id=? AND vendor_id=?')
+        .get(req.params.id,vendorSession.organizationId)) return vendorAuctionUnavailable(res);
+      const id=encodeURIComponent(String(req.params.id));
+      return res.set('Cache-Control','no-store').type('html').send(`<!doctype html><html lang="en"><head>
+        <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <meta name="referrer" content="no-referrer"><title>Auction cancelled | NexTrade</title>
+        <link rel="stylesheet" href="/assets/portal.css"></head>
+        <body class="bg-slate-950 text-white min-h-screen flex items-center justify-center p-4"><main class="rounded-xl border border-slate-700 bg-slate-900 p-8 space-y-4">
+        <h1 class="text-2xl font-bold">Auction cancelled</h1><p>Bidding is closed.</p>
+        <p><a class="underline" href="/api/vendor/reports/${id}" download>Download Cancellation Notice (PDF)</a></p>
+        <p><a class="underline" href="/vendor/dashboard">Back to Supplier Hub</a></p></main></body></html>`);
+    }
     if (!mayUseOperationalInvitations(db,String(req.params.id))) return vendorAuctionUnavailable(res);
     const token = req.query.key as string | undefined;
     const signIn = (destination: string) => res.redirect('/vendor/login?next='+encodeURIComponent(destination));

@@ -30,7 +30,8 @@ export function manageFinanceLink(db:Database.Database,actor:PaymentActor,id:str
     if (!canManagePayment(db,quote,actor)) throw new PaymentError('Billing authority is required.',403);
     if (db.prepare('SELECT 1 FROM billing_audit_events WHERE organization_id=? AND operation_id=?').get(quote.organization_id,operation))
       throw new PaymentError('This finance link action was already recorded. Refresh the payment record.');
-    if (create&&!eligiblePayment(quote,paymentBalance(db,quote).outstanding)) throw new PaymentError('This quotation is closed to finance links.');
+    if (create&&(quote.auction_status==='cancelled'||!eligiblePayment(quote,paymentBalance(db,quote).outstanding)))
+      throw new PaymentError('This quotation is closed to finance links.');
     if (create) assertClaimArrangement(db,quote);
     const bank=bankInstructions(db);
     const now=Date.now();

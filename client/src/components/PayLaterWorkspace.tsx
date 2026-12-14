@@ -137,7 +137,7 @@ export function ArrangementPanel({id,revision,admin=false,compact=false}:{id:str
           {' · '}{data.quote.reference}{' · '}{money(data.quote.fee_paise)}</p>
         {action==='request'&&data.plan.due_at&&<p>Requested deadline {stamp(data.plan.due_at)}. Admin approval is required before this arrangement can authorize the auction.</p>}
         {action==='token'?<><p>This reserves one available token for this quotation. The token is consumed when the auction starts.</p>
-          <SearchableSelect label="Token purchase" placeholder="Search token purchase references" value={issue} onChange={setIssue}
+          <SearchableSelect label="Available token or Auction Pass" placeholder="Search originating quotation references" value={issue} onChange={setIssue}
             options={data.issues.map(row=>({id:row.id,primary:row.reference,secondary:row.available+' available'}))}/></>:
           <label className="block">Reason<textarea className="block w-full rounded border p-2" required maxLength={500}
             value={reason} onChange={event=>setReason(event.target.value)}/></label>}

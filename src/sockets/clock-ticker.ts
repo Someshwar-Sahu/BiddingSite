@@ -6,6 +6,7 @@ import {emitScopedAuctionStatus} from './auction-events.js';
 import {publishCreditLifecycle,startAuthorizedAuction} from '../billing/auction-finance.js';
 import {publishNotification} from '../notifications.js';
 import {scheduleOperationalInvitations,deliverOperationalInvitation} from '../auction-invitations.js';
+import {deliverCancellationEmail} from '../billing/cancellations.js';
 
 export function startAuctionTicker(io: SocketIOServer, db: Database.Database): NodeJS.Timeout {
   let lastLifecycle=0;
@@ -73,7 +74,8 @@ export function startAuctionTicker(io: SocketIOServer, db: Database.Database): N
     }
     if (!delivering&&(process.env.RESEND_API_KEY||(process.env.SMTP_USER&&process.env.SMTP_PASS))) {
       delivering=true;
-      void deliverOperationalInvitation(db).catch(()=>console.warn('Auction invitation delivery will retry.'))
+      void Promise.allSettled([deliverOperationalInvitation(db),deliverCancellationEmail(db)])
+        .then(results=>{if (results.some(result=>result.status==='rejected')) console.warn('Auction email delivery will retry.');})
         .finally(()=>{delivering=false;});
     }
   }, 1000);

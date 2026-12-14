@@ -10,6 +10,7 @@ import { AuctionBuilder } from './pages/AuctionBuilder';
 import { BillingSettings } from './pages/BillingSettings';
 import { AdminFeeWorkspace } from '../components/FeeWorkspace';
 import { BillingNavigation, QuotationWorkspace } from '../components/QuotationWorkspace';
+import { RefundWorkspace } from '../components/RefundWorkspace';
 import {AdminPayments,AdminTokens} from './pages/FinancialWorkspaces';
 import {PayLaterWorkspace} from '../components/PayLaterWorkspace';
 import { NotificationBell } from '../components/NotificationBell';
@@ -130,6 +131,9 @@ const AdminLayout: React.FC = () => {
           <Route path="/admin/billing/pay-later" element={<PayLaterWorkspace admin/>} />
           <Route path="/admin/billing/pay-later/pending" element={<PayLaterWorkspace admin queue/>} />
           <Route path="/admin/billing/pay-later/company/:companyId" element={<PayLaterWorkspace admin/>} />
+          <Route path="/admin/billing/refunds" element={<RefundWorkspace admin/>} />
+          <Route path="/admin/billing/refunds/pending" element={<RefundWorkspace admin queue/>} />
+          <Route path="/admin/billing/refunds/company/:companyId" element={<RefundWorkspace admin/>} />
           <Route path="/admin/billing/payments/pending" element={<AdminPayments queue/>} />
           <Route path="/admin/billing/payments/company/:companyId" element={<AdminPayments/>} />
           <Route path="/admin/billing/payments/company/:companyId/quote/:quoteId/:revision" element={<AdminPayments/>} />

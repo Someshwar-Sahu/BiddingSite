@@ -17,8 +17,6 @@ export const CustomerSetupPassword: React.FC = () => {
   const [info, setInfo] = useState<SetupAccountInfo | null>(null);
 
   const [fullName, setFullName] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -52,8 +50,13 @@ export const CustomerSetupPassword: React.FC = () => {
       });
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form=e.currentTarget;
+    const passwordInput=form.elements.namedItem('password') as HTMLInputElement;
+    const password=passwordInput.value;
+    const confirmPasswordInput=form.elements.namedItem('confirmPassword') as HTMLInputElement;
+    const confirmPassword=confirmPasswordInput.value;
     setFormError(null);
 
     if (password.length < 8) {
@@ -84,6 +87,8 @@ export const CustomerSetupPassword: React.FC = () => {
     } catch (err: any) {
       setFormError(err.message || 'Unable to complete activation.');
     } finally {
+      passwordInput.value='';
+      confirmPasswordInput.value='';
       setIsSubmitting(false);
     }
   };
@@ -179,8 +184,8 @@ export const CustomerSetupPassword: React.FC = () => {
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                name="password"
+                autoComplete="new-password"
                 placeholder="Create a strong confidential password"
                 className="w-full border border-slate-300 p-3 rounded-lg text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none bg-slate-50 focus:bg-white"
               />
@@ -192,8 +197,8 @@ export const CustomerSetupPassword: React.FC = () => {
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={8}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                name="confirmPassword"
+                autoComplete="new-password"
                 placeholder="Re-enter password"
                 className="w-full border border-slate-300 p-3 rounded-lg text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none bg-slate-50 focus:bg-white"
               />

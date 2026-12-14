@@ -312,7 +312,7 @@ export function changeQuotation(db:Database.Database,actor:Actor,id:string,input
       throw new QuotationError('Resolve the pending payment submission before changing the quotation.');
     if (accepted && db.prepare('SELECT 1 FROM billing_ledger_entries WHERE obligation_id=? LIMIT 1').get(id))
       throw new QuotationError('The accepted fee is fixed once settlement begins.');
-    if (accepted && (db.prepare('SELECT 1 FROM billing_token_reservations WHERE obligation_id=?').get(id)||
+    if (accepted && (db.prepare('SELECT 1 FROM billing_entitlement_reservations WHERE obligation_id=?').get(id)||
         db.prepare(`SELECT 1 FROM billing_credit_requests r LEFT JOIN billing_credit_decisions d ON d.request_id=r.id
           WHERE r.obligation_id=? AND (d.status IS NULL OR d.status='approved')`).get(id)))
       throw new QuotationError('This quotation already has a token or a pending or approved pay-later arrangement.');

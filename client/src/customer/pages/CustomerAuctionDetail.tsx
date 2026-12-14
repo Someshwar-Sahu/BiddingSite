@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { customerAuctionsUpdated } from '../../hooks/useNotifications';
 import { Link, useParams } from 'react-router-dom';
 import { ProcurementQuotation } from '../../components/QuotationWorkspace';
+import { CancellationPanel } from '../../components/RefundWorkspace';
 
 interface AuctionDetailInfo {
   id: string;
@@ -163,6 +164,8 @@ export const CustomerAuctionDetail: React.FC = () => {
   return (
     <div className="space-y-6">
       <ProcurementQuotation kind="auction" source={auction.id} refresh={auction.status}/>
+      <CancellationPanel key={auction.id} auction={auction.id} refresh={auction.status}
+        onChanged={()=>window.dispatchEvent(new Event(customerAuctionsUpdated))}/>
       <div className="flex items-center justify-between gap-4">
         <Link
           to="/customer/dashboard"

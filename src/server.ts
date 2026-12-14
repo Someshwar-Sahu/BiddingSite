@@ -29,6 +29,7 @@ import { createFeeRouter, startFeeLifecycle } from './routes/fee-agreements.rout
 import { createQuotationRouter } from './routes/quotations.routes.js';
 import { createPaymentRouter } from './routes/payments.routes.js';
 import {createAuctionFinanceRouter} from './routes/auction-finance.routes.js';
+import {createRefundRouter} from './routes/refunds.routes.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -149,6 +150,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   app.use('/api', createQuotationRouter(db,io));
   app.use('/api', createPaymentRouter(db,io));
   app.use('/api',createAuctionFinanceRouter(db,io));
+  app.use('/api',createRefundRouter(db,io));
   app.use('/', createPublicRouter(repo, db));
   app.use('/api/admin/billing/settings', requireAdminAuth(db), createAdminBillingSettingsRouter(db,io));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));

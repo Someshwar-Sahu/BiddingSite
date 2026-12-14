@@ -334,19 +334,21 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
       // Find all auctions invited to this vendor
       const invites = db.prepare(`
         SELECT 
-          i.token, i.expires_at,
+          CASE WHEN i.is_revoked=0 THEN i.token END AS token, i.expires_at,
           a.id as auction_id, a.title, a.category, a.status,
           a.scheduled_start, a.current_end, a.duration_minutes, a.delivery_location,
           o.name as customer_name
         FROM auction_invites i
         JOIN auctions a ON i.auction_id = a.id
         LEFT JOIN organizations o ON a.customer_org_id = o.id
-        WHERE i.vendor_id = ? AND i.is_revoked = 0
+        WHERE i.vendor_id = ? AND i.role='vendor' AND (i.is_revoked=0 OR (a.status='cancelled' AND EXISTS(
+          SELECT 1 FROM billing_cancellation_vendors c WHERE c.auction_id=a.id AND c.vendor_id=i.vendor_id)))
           AND (datetime(i.expires_at) > datetime('now') OR a.status IN ('ended','cancelled'))
           AND i.id = (
             SELECT i2.id FROM auction_invites i2
             WHERE i2.auction_id = i.auction_id AND i2.vendor_id = i.vendor_id
-              AND i2.is_revoked = 0
+              AND i2.role='vendor' AND (i2.is_revoked=0 OR (a.status='cancelled' AND EXISTS(
+                SELECT 1 FROM billing_cancellation_vendors c WHERE c.auction_id=a.id AND c.vendor_id=i2.vendor_id)))
               AND (datetime(i2.expires_at) > datetime('now') OR a.status IN ('ended','cancelled'))
             ORDER BY datetime(i2.expires_at) DESC, i2.created_at DESC LIMIT 1
           )
@@ -411,9 +413,10 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         return res.status(401).json({ error: 'Sign in to your supplier account to download this certificate.' });
       }
       const vendorId: string = vendor.id;
-      const invitation = db.prepare(`SELECT id FROM auction_invites
-        WHERE auction_id = ? AND vendor_id = ? AND role = 'vendor' AND is_revoked = 0 LIMIT 1`)
-        .get(auctionId, vendorId);
+      const invitation = db.prepare(`SELECT 1 FROM auction_invites
+        WHERE auction_id=? AND vendor_id=? AND role='vendor' AND is_revoked=0
+        UNION ALL SELECT 1 FROM billing_cancellation_vendors c JOIN auctions a ON a.id=c.auction_id AND a.status='cancelled'
+        WHERE c.auction_id=? AND c.vendor_id=? LIMIT 1`).get(auctionId,vendorId,auctionId,vendorId);
       if (!invitation) {
         return res.status(403).json({ error: 'Your company is not authorized for this auction.' });
       }

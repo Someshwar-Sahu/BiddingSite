@@ -5,6 +5,8 @@ import { tenderSchedule } from '../tender-specifications.js';
 import { auctionNumber, validAuctionLots, isTerminalAuction, optionalTextUpdate } from '../auction-validation.js';
 import {emitScopedAuctionStatus} from '../sockets/auction-events.js';
 import { Router } from 'express';
+import {cancelAuction,cancellationRequestKey,publishCancellation} from '../billing/cancellations.js';
+import {PaymentError} from '../billing/payments.js';
 import Database from 'better-sqlite3';
 import { AuctionRepository, parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
 import { generateMagicToken, buildAccessUrl, buildWhatsAppShareUrl } from '../magic-link.js';
@@ -186,6 +188,12 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
     }
     try {
       const actor = (req as any).adminUser;
+      if (action==='cancel') {
+        const result=cancelAuction(db,req.params.id,{party:'admin',userId:actor.userId},
+          {...req.body,operationId:cancellationRequestKey(req.body?.operationId)});
+        publishCancellation(db,io,result);
+        return res.json({success:true,auctionId:result.auction.id,status:result.auction.status==='ended'?'ended':'cancelled'});
+      }
       if (action==='start') {
         const auction=db.prepare('SELECT customer_org_id FROM auctions WHERE id=?').get(req.params.id) as {customer_org_id:string|null}|undefined;
         if (!auction) return res.status(404).json({error:'Auction not found.'});
@@ -205,14 +213,11 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
           closeExpiredAuction(db, auction.id);
           return {error:'Auction has already expired.', status:409};
         }
-        if (action === 'cancel' && !['scheduled', 'live', 'extended'].includes(auction.status))
-          return {error: 'This auction can no longer be cancelled.', status: 409};
-        if (action !== 'cancel' && !['live', 'extended'].includes(auction.status))
+        if (!['live', 'extended'].includes(auction.status))
           return {error: 'Only a live auction can be ended or extended.', status: 409};
         let newStatus = auction.status;
         let end = auction.current_end;
         if (action === 'end') {newStatus = 'ended'; end = new Date().toISOString();}
-        if (action === 'cancel') {newStatus = 'cancelled'; end = new Date().toISOString();}
         if (action === 'extend') {newStatus = 'extended'; end = new Date(Math.max(Date.now(), parseUtcTimestamp(end).getTime()) + minutes * 60_000).toISOString();}
         const extraBuffer = action === 'extend'
           ? Math.max(auction.max_buffer_minutes, Math.ceil((parseUtcTimestamp(end).getTime() - parseUtcTimestamp(auction.scheduled_end).getTime()) / 60000))
@@ -226,7 +231,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
           .run(auction.id, actor?.userId || 'admin', action, reason, auction.status, newStatus, action === 'extend' ? minutes : null);
         const notification=auction.customer_org_id?persistNotification(db,{
           recipient_role:'customer',...responsibleRecipient(db,auction.customer_org_id,'auction',auction.id),
-          title:`Auction ${action==='end'?'closed early':action==='extend'?'extended':'cancelled'}: ${auction.id}`,
+          title:`Auction ${action==='end'?'closed early':'extended'}: ${auction.id}`,
           message:reason,type:'auction_concluded',reference_id:auction.id,target_url:`/customer/auctions/${encodeURIComponent(auction.id)}`,
         }):null;
         return {auctionId:auction.id,customerOrgId:auction.customer_org_id,status:newStatus,currentEnd:end,notification};
@@ -235,13 +240,15 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       if (io) {
         emitScopedAuctionStatus(io, db, result.auctionId, result.customerOrgId, result.status);
         if (action === 'end') io.to(`auction:${result.auctionId}`).emit('auction_ended', {auctionId: result.auctionId, reason});
-        if (action === 'cancel') io.to(`auction:${result.auctionId}`).emit('auction_cancelled', {auctionId: result.auctionId, reason});
         if (action === 'extend') io.to(`auction:${result.auctionId}`).emit('auction_extended', {newEndTime: result.currentEnd, manual: true});
       }
       const {notification,...outcome}=result;
       publishNotification(io??null,notification);
       res.json({success:true,...outcome});
-    } catch (err: any) {res.status(500).json({error: 'Unable to complete auction management action.'});}
+    } catch (err: unknown) {
+      if (err instanceof PaymentError) return res.status(err.status).json({error:err.message});
+      res.status(500).json({error: 'Unable to complete auction management action.'});
+    }
   });
 
   router.get('/auctions/:id/actions', (req, res) => {

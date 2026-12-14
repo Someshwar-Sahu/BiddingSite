@@ -11,6 +11,7 @@ import { SearchBar } from '../../components/SearchBar';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { ReviewRequestModal } from './ReviewRequestModal';
 import { InvitesModal } from './InvitesModal';
+import { AdminCancellationFacts } from '../../components/RefundWorkspace';
 
 type ActiveTab = 'live' | 'scheduled' | 'requests' | 'ended' | 'rejected' | 'all';
 
@@ -25,11 +26,12 @@ export const AuctionsManager: React.FC = () => {
   const [financialFilter,setFinancialFilter]=useState('all');
   const [activeInvitesAuction, setActiveInvitesAuction] = useState<{ id: string; title: string } | null>(null);
 
-  const [auctionControl, setAuctionControl] = useState<{id:string; action:'start'|'end'|'extend'|'cancel'; reason:string; minutes:string}|null>(null);
+  const [auctionControl, setAuctionControl] = useState<{id:string; action:'start'|'end'|'extend'|'cancel'; reason:string; minutes:string;
+    classification?:string;evidence?:string;operationId?:string;historical?:boolean}|null>(null);
   const [auctionControlError, setAuctionControlError] = useState('');
   const [auctionControlBusy, setAuctionControlBusy] = useState(false);
   const submitAuctionControl = async (e: React.FormEvent) => {
-    e.preventDefault(); if (!auctionControl) return;
+    e.preventDefault(); if (!auctionControl||auctionControlBusy) return;
     const minutes = procurementNumber(auctionControl.minutes);
     if (auctionControl.action === 'extend' && (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 120)) {
       setAuctionControlError('Enter a whole-number extension between 1 and 120 minutes.');
@@ -566,8 +568,12 @@ export const AuctionsManager: React.FC = () => {
                         <button type="button" onClick={()=>setAuctionControl({id:auc.id,action:'start',reason:'',minutes:''})}
                           className="px-3 py-2 rounded-lg border border-green-300 text-green-800 bg-green-50 font-semibold">Start auction</button>}
                       {(isLive || isScheduled) && <button type="button"
-                        onClick={() => setAuctionControl({id:auc.id,action:'cancel',reason:'',minutes:''})}
+                        onClick={() => {setAuctionControlError('');setAuctionControl({id:auc.id,action:'cancel',reason:'',minutes:'',
+                          classification:'operational',operationId:crypto.randomUUID()});}}
                         className="px-3 py-2 rounded-lg border border-red-300 text-red-700 bg-red-50 font-semibold">Cancel Auction</button>}
+                      {auc.status==='ended'&&<button type="button" className="px-3 py-2 rounded-lg border border-slate-300 font-semibold"
+                        onClick={()=>{setAuctionControlError('');setAuctionControl({id:auc.id,action:'cancel',reason:'',minutes:'',
+                          classification:'platform_failure',operationId:crypto.randomUUID(),historical:true});}}>Record platform failure relief</button>}
 
                       {/* Official Settlement Audit PDF: ONLY available once auction is ended */}
                       {isEnded && (
@@ -630,10 +636,21 @@ export const AuctionsManager: React.FC = () => {
 
       {auctionControl && <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
         <form onSubmit={submitAuctionControl} className="bg-white rounded-xl p-6 max-w-md w-full space-y-4 text-sm">
-          <h2 className="font-bold text-lg">{auctionControl.action==='start'?'Start scheduled auction':auctionControl.action === 'end' ? 'End auction immediately?' : auctionControl.action === 'extend' ? 'Extend live auction' : 'Cancel auction'} · {auctionControl.id}</h2>
+          <h2 className="font-bold text-lg">{auctionControl.historical?'Record platform failure relief':auctionControl.action==='start'?'Start scheduled auction':auctionControl.action === 'end' ? 'End auction immediately?' : auctionControl.action === 'extend' ? 'Extend live auction' : 'Cancel auction'} · {auctionControl.id}</h2>
           <p className="text-xs text-slate-500">{auctionControl.action==='start'?
             'Starting rechecks the approved schedule and financial authorization before opening bidding. The reason is recorded.':
+            auctionControl.historical?'Record material platform failure evidence to allow eligible relief while preserving the concluded record.':
             'The action and reason are recorded. Ending or cancelling stops further bidding.'}</p>
+          {auctionControl.action==='cancel'&&<AdminCancellationFacts auction={auctionControl.id} classification={auctionControl.classification??'operational'}/>}
+          {auctionControl.action==='cancel'&&!auctionControl.historical&&<label className="block text-xs font-semibold">Cancellation classification
+            <select className="block w-full border rounded-lg p-2 mt-1" value={auctionControl.classification}
+              onChange={event=>setAuctionControl(current=>current&&{...current,classification:event.target.value,operationId:crypto.randomUUID()})}>
+              <option value="operational">Operational intervention</option><option value="pre_start">Eligible pre-start cancellation</option>
+              <option value="customer_fault">Customer fault</option><option value="platform_failure">Confirmed material platform failure</option>
+            </select></label>}
+          {auctionControl.classification==='platform_failure'&&<label className="block text-xs font-semibold">Platform failure evidence reference
+            <input required maxLength={500} className="block w-full border rounded-lg p-2 mt-1" value={auctionControl.evidence??''}
+              onChange={event=>setAuctionControl(current=>current&&{...current,evidence:event.target.value,operationId:crypto.randomUUID()})}/></label>}
           {auctionControl.action === 'extend' && <label className="block text-xs font-semibold">Additional minutes (1–120)
             <ProcurementNumberInput min={1} max={120} required value={auctionControl.minutes}
               onValueChange={value => setAuctionControl(c => c ? {...c,minutes:value} : c)}

@@ -514,3 +514,41 @@ The owner accepted `phase7-corrections-QzE1mt` for closure after reviewing the c
 The saved `phase7-coverage.json` and named logs record 15 exit-zero gates. These cover preflight, staged build preparation, native checks, typechecks, production builds and fingerprints, the Phase 7 authorization and browser suite, and the payment, quotation, company-isolation and fee regressions. All 165 current application and build-input files and all eight staged regression sources and helpers match the accepted stage byte-for-byte. Evidence for the original `phase7-authorization-WAVB9U` retries and both intermediate correction builds remains separate.
 
 The Phase 7 evidence covers successful launch through the shared service and denied manual start over HTTP. Successful manual start through HTTP, independent production processes and live email delivery remain open verification items. Phase 10 still owns the actual clean Windows installation, extracted verification and hosting-laptop capacity checks. Phase 8 entry awaits owner confirmation of the Phase 7 commit.
+
+### Phase 8 implementation evidence pending · 14 December 2026
+
+Baseline commit `a5f7dfe`. Run `tests\run-phase8.cmd`. The runner records the source fingerprint and named gates. Existing Phase 7 results do not verify the changed source.
+
+| Requirements | Prepared evidence | Status |
+|---|---|---|
+| R03, R06, R09–R10 / A03, A07, A13–A14 | Cutoff boundary, stored policy, historical and held records, buyer permission, Admin cancellation, retained debt and capacity release | Pending |
+| R08, R10–R12 / A09, A14–A16 | Pending claim, partial cash, original allocation and TDS, mutually exclusive relief, same-token restoration, approval and transfer states, duplicate outgoing reference and concurrency | Pending |
+| R11, R15 / A15–A17 | Multi-token attribution, access and activation lock, conflicting reservations, refund withdrawal and rejection, incorrect PIN and atomic completion | Pending |
+| R14, R17 / A18–A19 | Scoped records and notifications, revoked vendor invitation and authorized cancellation certificate, historical/approval/receipt PDF versions, PDF inspection samples | Pending |
+| R16, R19–R20 / A01, A21–A22 | Operational regression, isolated additive upgrade, Chromium workflows, credential markup, visual samples, production build and fingerprints | Pending |
+
+Owner review is for layout, navigation and document presentation. SMTP delivery to real recipients, independent production-process stress and clean production installation remain separate evidence. The automated coverage report lists actual executed checks separately from owner visual acceptance.
+
+The first Phase 8 attempt, `phase8-refunds-8hCtlN`, failed PDF-tool preflight because the version probe returned 99. Application gates were not reached. The replacement capability probe and all application gates await owner execution.
+
+Owner stage `phase8-refunds-7NyjTx` passed PDF/native preflight, both typechecks, both builds and their fingerprints. P8-A failed on the first eligible cancellation at `phase8-refunds.log` line 1 because the insert had 13 placeholders for 14 columns. The named bindings and strengthened record assertion await verification. Subsequent functional checkpoints and affected regression suites were not reached.
+
+Owner stage `phase8-refunds-1VcPeT` passed the cancellation insert and stored-field assertions. The suite reached the pay-later approval fixture and stopped on HTTP 400 for the unrecognized `approve` action. The corrected fixture sends `approved` and retains the approval and capacity-release assertions. Overall Phase 8 and the downstream regression suites remain pending.
+
+Owner retry `phase8-refunds-1VcPeT/retry-QecDhV` passed the Phase 8, Phase 7, payment, and quotation suites with exit 0. The isolation suite passed its first three checkpoints and stopped at the browser logout navigation wait. The updated test checks the rendered sign-in page and requires HTTP 401 for the previous buyer session before switching accounts. Isolation and the fee suite remain pending.
+
+### Phase 8 final acceptance
+
+**Automated gate passed.** On build `NexTrade-QA/phase8-refunds-1VcPeT`, all 16 named gates passed across the original stage and matching retries. The final `retry-XyAJfj/phase8-coverage.md` records P8-A through P8-K and the downstream payment, quotation, isolation and fee regression results. Core suites first passed in `retry-QecDhV` and the final report retains matching core evidence from `retry-MXPzH8`. The exact source fingerprint is `88a957b399fd3782a6a04f11112453f69d38e7d45c7b5a1d1d7aa24edc852677`.
+
+| Owner visual check | Result |
+|---|---|
+| Admin refund directory and company workspace | Passed |
+| Customer cancellation and refund pages | Passed |
+| Cancellation eligibility and available actions | Passed |
+| Auction Passes and restored tokens | Passed |
+| Navigation, spacing and page organization | Passed |
+| Refund receipts and cancellation documents | Passed |
+| Overall Phase 8 user experience | Passed |
+
+The owner approved closure with 7 of 7 checks passed, zero failed, zero pending, and no observations. The Phase 8 gate used isolated SQLite data and covered logical concurrency and restart behavior. Independent production processes, actual email delivery, clean Windows installation, extracted production startup and intended-host capacity remain Phase 10 evidence. The Phase 8 commit awaits owner execution.

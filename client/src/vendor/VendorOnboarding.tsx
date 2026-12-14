@@ -40,8 +40,6 @@ export const VendorOnboarding: React.FC = () => {
   const [gstin, setGstin] = useState('');
   const [pan, setPan] = useState('');
   const [address, setAddress] = useState('');
-  const [pin, setPin] = useState('');
-  const [confirmPin, setConfirmPin] = useState('');
   const [showPin, setShowPin] = useState(false);
 
   useEffect(() => {
@@ -112,8 +110,13 @@ export const VendorOnboarding: React.FC = () => {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form=e.currentTarget;
+    const pinInput=form.elements.namedItem('pin') as HTMLInputElement;
+    const pin=pinInput.value;
+    const confirmPinInput=form.elements.namedItem('confirmPin') as HTMLInputElement;
+    const confirmPin=confirmPinInput.value;
     setFormError(null);
 
     if (!pin.trim()) {
@@ -200,6 +203,8 @@ export const VendorOnboarding: React.FC = () => {
     } catch (err: any) {
       setFormError(err.message || 'Error completing registration.');
     } finally {
+      pinInput.value='';
+      confirmPinInput.value='';
       setIsSubmitting(false);
     }
   };
@@ -502,8 +507,8 @@ export const VendorOnboarding: React.FC = () => {
                     </label>
                     <input
                       type={showPin ? 'text' : 'password'}
-                      value={pin}
-                      onChange={(e) => setPin(e.target.value)}
+                      name="pin"
+                      autoComplete="new-password"
                       placeholder="e.g. 654321"
                       required
                       className="w-full bg-[#0d1021] border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white font-mono placeholder-slate-500 focus:outline-hidden focus:border-blue-500 transition-colors"
@@ -514,8 +519,8 @@ export const VendorOnboarding: React.FC = () => {
                     <label className="block text-[11px] text-slate-400 mb-1">Confirm Security PIN *</label>
                     <input
                       type={showPin ? 'text' : 'password'}
-                      value={confirmPin}
-                      onChange={(e) => setConfirmPin(e.target.value)}
+                      name="confirmPin"
+                      autoComplete="new-password"
                       placeholder="Re-enter PIN"
                       required
                       className="w-full bg-[#0d1021] border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white font-mono placeholder-slate-500 focus:outline-hidden focus:border-blue-500 transition-colors"

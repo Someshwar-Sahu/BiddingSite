@@ -3,13 +3,15 @@ import React, { useState } from 'react';
 
 export const VendorLogin: React.FC = () => {
   const [email, setEmail] = useState('');
-  const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form=e.currentTarget;
+    const pinInput=form.elements.namedItem('pin') as HTMLInputElement;
+    const pin=pinInput.value;
     setError(null);
 
     if (!email.trim() || !pin.trim()) {
@@ -35,6 +37,7 @@ export const VendorLogin: React.FC = () => {
     } catch (err: any) {
       setError(err.message || 'Authentication failed. Please check your credentials.');
     } finally {
+      pinInput.value='';
       setIsLoading(false);
     }
   };
@@ -65,11 +68,12 @@ export const VendorLogin: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">
+              <label htmlFor="supplier-login-email" className="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">
                 Registered Supplier Email
               </label>
               <input
                 type="email"
+                id="supplier-login-email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="supplier@yourcompany.com"
@@ -80,7 +84,7 @@ export const VendorLogin: React.FC = () => {
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                <label htmlFor="supplier-login-pin" className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
                   Permanent PIN / Access Password
                 </label>
                 <button
@@ -93,8 +97,9 @@ export const VendorLogin: React.FC = () => {
               </div>
               <input
                 type={showPin ? 'text' : 'password'}
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
+                id="supplier-login-pin"
+                name="pin"
+                autoComplete="current-password"
                 placeholder="Enter 6-digit PIN or password"
                 required
                 className="w-full bg-[#0d1021] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500 font-mono transition-colors"

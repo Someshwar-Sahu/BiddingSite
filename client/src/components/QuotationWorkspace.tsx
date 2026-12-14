@@ -49,6 +49,7 @@ export function BillingNavigation({admin=false,quotations=true}:{admin?:boolean;
         className={item(pathname===root+'/quotations'&&tokens)} to={root+'/quotations?kind=token'}>Token purchase quotations</Link>
       <NavLink className={({isActive})=>item(isActive)} to={root+'/payments'}>Payments</NavLink>
       <NavLink className={({isActive})=>item(isActive)} to={root+'/pay-later'}>Pay-later</NavLink>
+      <NavLink className={({isActive})=>item(isActive)} to={root+'/refunds'}>Refunds</NavLink>
       <NavLink className={({isActive})=>item(isActive)} to={root+'/tokens'}>Tokens</NavLink></>}
     {admin&&<NavLink className={({isActive})=>item(isActive)} to={root+'/settings'}>Billing settings</NavLink>}
   </nav>;
@@ -302,6 +303,9 @@ function QuotationDetail({endpoint,admin}:{endpoint:string;admin:boolean}) {
         `/customer/billing/payments?quote=${encodeURIComponent(detail.row.id)}&revision=${activeAgreement.revision}`}>
       View payment record
     </Link>}
+    {detail.row.auction_id&&detail.row.status==='cancelled'&&<Link className={button} to={admin
+      ?'/admin/billing/refunds/company/'+encodeURIComponent(detail.row.organization_id)
+      :'/customer/auctions/'+encodeURIComponent(detail.row.auction_id)}>Review cancellation and refund options</Link>}
     {admin && detail.row.status!=='cancelled' && <fieldset className="space-y-2" disabled={busy}>
       {latest?.status==='draft' && <div className="flex flex-wrap items-end gap-3">
         <label>Validity days <ContextHelp term="quotation validity">Elapsed days from issuing the offer until acceptance closes.</ContextHelp>

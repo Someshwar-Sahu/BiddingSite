@@ -4,8 +4,6 @@ import React, { useEffect, useState } from 'react';
 export const AdminSetup: React.FC = () => {
   const [fullName, setFullName] = useState('Operations Lead');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,8 +21,13 @@ export const AdminSetup: React.FC = () => {
       .finally(() => setCheckingStatus(false));
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form=e.currentTarget;
+    const passwordInput=form.elements.namedItem('password') as HTMLInputElement;
+    const password=passwordInput.value;
+    const confirmPasswordInput=form.elements.namedItem('confirmPassword') as HTMLInputElement;
+    const confirmPassword=confirmPasswordInput.value;
     setError(null);
 
     if (password.length < 8) {
@@ -55,6 +58,8 @@ export const AdminSetup: React.FC = () => {
     } catch (err: any) {
       setError(err.message || 'Initial setup failed');
     } finally {
+      passwordInput.value='';
+      confirmPasswordInput.value='';
       setIsLoading(false);
     }
   };
@@ -126,8 +131,8 @@ export const AdminSetup: React.FC = () => {
               type={showPassword ? 'text' : 'password'}
               required
               minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              name="password"
+              autoComplete="new-password"
               placeholder="••••••••••••"
               className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
@@ -139,8 +144,8 @@ export const AdminSetup: React.FC = () => {
               type={showPassword ? 'text' : 'password'}
               required
               minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              name="confirmPassword"
+              autoComplete="new-password"
               placeholder="••••••••••••"
               className="w-full bg-slate-900/80 border border-slate-700 p-3 rounded-lg text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />

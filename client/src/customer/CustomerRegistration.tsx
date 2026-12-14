@@ -32,12 +32,16 @@ export function CustomerRegistration() {
   const [show,setShow]=useState(false);
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data=Object.fromEntries(new FormData(event.currentTarget));
+    const form=event.currentTarget;
+    const data=Object.fromEntries(new FormData(form));
     if (data.password!==data.confirm_password) {setError('Passwords must match.');return;}
     setError('');setBusy(true);
     try {setStatus((await post('registration-requests',data)).message);}
     catch(error) {setError(error instanceof Error?error.message:'Unable to submit your registration.');}
-    finally {setBusy(false);}
+    finally {
+      for (const input of form.querySelectorAll<HTMLInputElement>('input[name="password"],input[name="confirm_password"]')) input.value='';
+      setBusy(false);
+    }
   }
   return <BuyerCard wide title="Request a corporate buyer account" summary="Verify your work email and obtain NexTrade Operations approval to access procurement.">
     {error && <p className={alert} role="alert">{error}</p>}
@@ -109,7 +113,11 @@ export function CustomerRegistrationStatus({verification=false}: {verification?:
     {error && <p className={alert} role="alert">{error}</p>}
     {notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-emerald-900">{notice}</p>}
     {account===undefined?<p role="status" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">Loading registration status…</p>:account===null?
-      <form className="space-y-4 text-sm" onSubmit={event=>{event.preventDefault();void act('login',Object.fromEntries(new FormData(event.currentTarget)));}}>
+      <form className="space-y-4 text-sm" onSubmit={event=>{
+        event.preventDefault();
+        const form=event.currentTarget,payload=Object.fromEntries(new FormData(form));
+        void act('login',payload).finally(()=>{const password=form.querySelector<HTMLInputElement>('[name="password"]');if (password) password.value='';});
+      }}>
         <label className="block">Work email<input name="email" type="email" autoComplete="username" className={input} required /></label>
         <label className="block">Password<input name="password" type="password" autoComplete="current-password" className={input} required /></label>
         <button className={button} disabled={busy}>Sign in</button>

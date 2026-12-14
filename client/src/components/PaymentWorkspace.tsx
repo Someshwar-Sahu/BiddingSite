@@ -7,12 +7,13 @@ import {SearchableSelect} from './SearchableSelect';
 import {BillingAmountInput} from './BillingAmountInput';
 import {ContextHelp} from './ContextHelp';
 import {ConfirmModal} from './ConfirmModal';
+import {RefundRequestForm} from './RefundWorkspace';
 import {paymentButton as button,paymentField as field,paymentJson,paymentMoney as money,
   PaymentSubmission,paymentPrimary as primary,ReceivingBank} from './PaymentSubmission';
 
 type Balance={due:number;verifiedCash:number;cashApplied:number;tds:number;excess:number;outstanding:number;excessCash:number;unappliedTds:number};
 type Quote={id:string;organization_id:string;revision:number;reference:string;company:string;quantity:number|null;title:string|null;
-  procurement:string|null;original_bank:number;token_covered:number};
+  procurement:string|null;original_bank:number;token_covered:number;cancel_eligible:number|null;auction_id:string|null};
 export type DirectoryRow=Quote&{claim_id:string|null;claim_status:string;submitted_at:number|null;submitted_reference:string|null;reported_paise:number|null;balance:Balance};
 type Bank={version:number;values:Record<string,string>};
 type Claim={id:string;reference:string|null;reported_paise:number;transfer_date:string;method:string;
@@ -24,8 +25,8 @@ type Unallocated={id:string;reference:string;amount_paise:number;transfer_date:s
 type Detail={quote:Quote;balance:Balance;manage:boolean;open:boolean;restriction?:string|null;bank:Bank|null;bankVersions:Bank[];
   link?:{expires_at:number};pending:boolean;claims:Claim[];unallocated:Unallocated[];more:boolean};
 export type Token={id:string;organization_id:string;company:string;reference:string;obligation_id:string;quote_revision:number;
-  quantity:number;unit_paise:number;issued_at:number;reversal_claim:string|null;receipt_claim:string;receipt_number:string;canDownload:boolean;
-  allocated_count:number;consumed_count:number};
+  quantity:number;unit_paise:number;issued_at:number;reversal_claim:string|null;receipt_claim:string|null;receipt_number:string|null;canDownload:boolean;
+  allocated_count:number;consumed_count:number;refund_count:number;origin:string};
 export type PendingPurchase={id:string;reference:string;revision:number;quantity:number;unit_paise:number;outstanding:number;status:string};
 
 const panel='space-y-4 rounded-xl border border-slate-200 bg-white p-4';
@@ -129,13 +130,17 @@ export function PaymentDetail({path,endpoint,admin,company,claim}:{path:string;e
     <p role="status">Loading payment record…</p>;
   const {quote,balance,manage,bank,open,claims}=data;
   const realm=admin?'admin':'customer';
-  const heading=quote.token_covered?'Covered by an auction token':open?(data.pending?'Pending bank verification':'Outstanding'):
+  const heading=quote.cancel_eligible===1?(data.pending?'Cancelled · payment under reconciliation':'Cancelled · review financial outcome'):
+    quote.token_covered?'Covered by an auction token':open?(data.pending?'Pending bank verification':'Outstanding'):
     (balance.outstanding===0?'Settled':'Closed to new payments');
   return <div className="space-y-4">
     <section className={panel}>
       <h1 className="text-2xl font-bold">Payment record · {quote.reference} v{quote.revision}</h1>
       <p>{quote.company} · {subject(quote)}</p>
       <Link className={button} to={`/${realm}/billing/quotations?${quote.quantity?'kind=token&':''}quote=${encodeURIComponent(quote.id)}`}>View quotation</Link>
+      {quote.cancel_eligible!==null&&quote.auction_id&&<Link className={button} to={admin
+        ?'/admin/billing/refunds/company/'+encodeURIComponent(quote.organization_id)
+        :'/customer/auctions/'+encodeURIComponent(quote.auction_id)}>Review cancellation and refund options</Link>}
       <p className="font-semibold">{heading}</p>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
         <div><dt>Original payable</dt><dd className="font-semibold">{money(balance.due)}</dd></div>
@@ -341,15 +346,26 @@ export function IssuedTokenRows({rows,admin=false}:{rows:Token[];admin?:boolean}
   const realm=admin?'admin':'customer';
   return <div className="divide-y rounded-lg border">{rows.map(item=><article key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
     <div><strong>{item.reference}</strong><p>{item.quantity} tokens · {money(item.unit_paise)} per token · {stamp(item.issued_at)}</p>
-      <p>{item.reversal_claim?'Funding reversed':`${item.quantity-item.allocated_count} available · ${item.allocated_count-item.consumed_count} reserved · ${item.consumed_count} consumed`}</p></div>
+      <p>{item.reversal_claim?'Funding reversed':`${item.quantity-item.allocated_count-item.refund_count} available · ${item.allocated_count-item.consumed_count} reserved · ${item.consumed_count} consumed${item.refund_count?' · '+item.refund_count+' refund-locked or refunded':''}`}</p></div>
     <div className="flex flex-wrap gap-2">
-      <Link className={button} to={`/${realm}/billing/quotations?kind=token&quote=${encodeURIComponent(item.obligation_id)}`}>View purchase quotation</Link>
+      <Link className={button} to={`/${realm}/billing/quotations?${item.origin==='cancellation'?'':'kind=token&'}quote=${encodeURIComponent(item.obligation_id)}`}>{item.origin==='cancellation'?'View originating quotation':'View purchase quotation'}</Link>
+      {!admin&&<TokenOrdinal token={item.id} quantity={item.quantity}/>}
       <Link className={button} to={admin
         ?`/admin/billing/payments/company/${encodeURIComponent(item.organization_id)}/quote/${encodeURIComponent(item.obligation_id)}/${item.quote_revision}`
         :`/customer/billing/payments?quote=${encodeURIComponent(item.obligation_id)}&revision=${item.quote_revision}`}>View funding record</Link>
-      {item.canDownload&&<a className={button} href={`/api/${realm}/billing/payments/docs/${encodeURIComponent(item.receipt_claim)}/receipt`}>Settlement receipt</a>}
+      {item.canDownload&&item.receipt_claim&&<a className={button} href={`/api/${realm}/billing/payments/docs/${encodeURIComponent(item.receipt_claim)}/receipt`}>Settlement receipt</a>}
     </div>
   </article>)}</div>;
+}
+
+function TokenOrdinal({token,quantity}:{token:string;quantity:number}) {
+  const [ordinal,setOrdinal]=useState('1');
+  return <div className="flex flex-wrap items-end gap-2">
+    {quantity>1&&<label>Token number<input className={field} type="number" min={1} max={quantity} value={ordinal}
+      onChange={event=>setOrdinal(event.target.value)}/></label>}
+    {Number.isSafeInteger(Number(ordinal))&&Number(ordinal)>=1&&Number(ordinal)<=quantity&&
+      <Link className={button} to={'/customer/billing/tokens?token='+encodeURIComponent(token)+'&ordinal='+ordinal}>View token details</Link>}
+  </div>;
 }
 
 export function PendingTokenRows({rows,admin=false,company}:{rows:PendingPurchase[];admin?:boolean;company?:string}) {
@@ -396,7 +412,8 @@ export function TokenWorkspace() {
 export function TokenAllocation({token,ordinal,admin=false}:{token:string;ordinal:string;admin?:boolean}) {
   const root=admin?'/admin/billing':'/customer/billing';
   const {data,error,loading,reload}=usePaymentRead<{
-    reference:string;ordinal:number;unitPaise:number;available:boolean;
+    reference:string;ordinal:number;unitPaise:number;available:boolean;origin:string;canRequestRefund:boolean;
+    refund?:{id:string;status:string};history:{auction_id:string|null;reserved_at:number;started_at:number|null;restored_at:number|null}[];
     reservation?:{obligation_id:string;auction_id:string|null;started_at:number|null};
     funding:{receipt:string;cashPaise:number;tdsPaise:number}[];
   }>('/api'+root+'/tokens/'+encodeURIComponent(token)+'/'+encodeURIComponent(ordinal));
@@ -404,13 +421,20 @@ export function TokenAllocation({token,ordinal,admin=false}:{token:string;ordina
     <Link className={button} to={root+'/tokens'}>Back to tokens</Link>
     {error?<p role="alert">{error} <button className={button} onClick={reload}>Retry</button></p>:
       loading||!data?<p role="status">Loading token…</p>:<>
-        <h2 className="text-xl font-semibold">{data.reference} · Token {data.ordinal}</h2>
-        <p>{data.reservation?(data.reservation.started_at?'Consumed':'Reserved'):data.available?'Available':'Funding reversed'} · Original unit price {money(data.unitPaise)}</p>
+        <h2 className="text-xl font-semibold">{data.reference} · {data.origin==='cancellation'?'Auction Pass':'Token '+data.ordinal}</h2>
+        <p>{data.refund?(data.refund.status==='completed'?'Refunded':'Refund locked'):data.reservation?(data.reservation.started_at?'Consumed':'Reserved'):
+          data.available?'Available':'Funding reversed'} · Original unit price {money(data.unitPaise)}</p>
         {data.reservation&&<p><Link className="underline" to={root+'/quotations?quote='+encodeURIComponent(data.reservation.obligation_id)}>
           {data.reservation.auction_id??'Service quotation'}</Link>{data.reservation.started_at?' · Started '+stamp(data.reservation.started_at):''}</p>}
         <ul className="space-y-1">{data.funding.map(source=><li key={source.receipt}>
           {source.receipt} · {money(source.cashPaise)} verified cash · {money(source.tdsPaise)} verified TDS
         </li>)}</ul>
+        {data.history.length>0&&<ul aria-label="Token reservation history" className="space-y-1">{data.history.map(item=><li key={item.reserved_at+'-'+item.auction_id}>
+          {item.auction_id??'Auction'} · Reserved {stamp(item.reserved_at)}{item.started_at&&' · Consumed '+stamp(item.started_at)}
+          {item.restored_at&&' · Restored '+stamp(item.restored_at)}</li>)}</ul>}
+        {data.refund&&<Link className={button} to={root+'/refunds?refund='+encodeURIComponent(data.refund.id)}>View refund</Link>}
+        {!admin&&data.canRequestRefund&&<RefundRequestForm source={{issueId:token,ordinal:data.ordinal}}
+          cash={data.funding.reduce((sum,item)=>sum+item.cashPaise,0)} onSuccess={reload}/>}
       </>}
   </section>;
 }
