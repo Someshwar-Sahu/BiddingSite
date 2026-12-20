@@ -1,4 +1,5 @@
 import { BrandMark } from '../../components/BrandMark';
+import { LegalLinks } from '../../components/SupportPages';
 import React, { useEffect, useState } from 'react';
 
 interface SetupAccountInfo {
@@ -214,6 +215,7 @@ export const CustomerSetupPassword: React.FC = () => {
           </form>
         )}
 
+        <LegalLinks realm="customer" newTab/>
         <div className="text-center pt-1 border-t border-slate-100">
           <a href="/customer/login" className="text-xs text-slate-500 hover:text-slate-800 underline">
             Already activated? Sign In &rarr;

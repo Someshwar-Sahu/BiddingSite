@@ -1,4 +1,7 @@
 import { settingVersion } from '../billing/settings-history.js';
+import { helpArticles } from '../support-content.js';
+import { legalDocuments, currentLegalDocuments, findLegalDocument } from '../legal-content.js';
+import {renderLegalPdf} from '../legal-pdf.js';
 import { vendorReturnPath } from '../vendor-return-path.js';
 import { hasCompanyFee } from '../billing/company-fee-access.js';
 import { requireCompanyFee } from './fee-agreements.routes.js';
@@ -24,6 +27,32 @@ import {
 export function createPublicRouter(repo: AuctionRepository, db: Database.Database): Router {
   const router = Router();
 
+  router.get('/api/legal/terms', (_req,res)=>res.json(legalDocuments.terms));
+  router.get('/api/legal/customer-terms', (_req,res)=>res.json(currentLegalDocuments.customer));
+  router.get('/api/legal/vendor-terms', (_req,res)=>res.json(currentLegalDocuments.vendor));
+  router.get('/api/legal/privacy', (_req,res)=>res.json(currentLegalDocuments.privacy));
+  router.get('/api/legal/archive/:version', (req,res)=>{
+    const document=findLegalDocument(req.params.version);
+    if (!document) return res.status(404).json({error:'Document version not found.'});
+    return res.json(document);
+  });
+  router.get('/api/legal/document/:version/pdf', async(req,res,next)=>{
+    const document=findLegalDocument(req.params.version);
+    if (!document) return res.status(404).json({error:'Document version not found.'});
+    try {
+      const digest=settingVersion(db,'business')?.logo_digest;
+      const logo=digest?db.prepare('SELECT png FROM billing_logo_assets WHERE digest=?').pluck().get(digest):undefined;
+      const pdf=await renderLegalPdf(document,Buffer.isBuffer(logo)?logo:undefined);
+      return res.attachment('NexTrade-'+document.version+'.pdf').type('application/pdf').send(pdf);
+    } catch(error) {return next(error);}
+  });
+  router.get('/api/admin/help', requireAdminAuth(db), (_req,res)=>res.json(helpArticles.admin));
+  router.get('/api/customer/help', requireCustomerAuth(db), (req,res)=>{
+    const organization = (req as typeof req & {customerOrgId?:string}).customerOrgId;
+    res.json(hasCompanyFee(db,organization) ? helpArticles.customer : helpArticles.customer.slice(0,2));
+  });
+  router.get('/api/vendor/help', requireVendorAuth(db), (_req,res)=>res.json(helpArticles.vendor));
+
   router.get('/api/branding', (_req,res)=>{
     const digest=settingVersion(db,'business')?.logo_digest;
     res.setHeader('Cache-Control','public, no-cache');
@@ -41,7 +70,8 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
   // Health check
   router.get('/health', (_req, res) => {
-    res.json({ status: 'healthy', timestamp: new Date().toISOString() });
+    res.json({ status: 'healthy', timestamp: new Date().toISOString(),
+      ...(process.env.NEXTRADE_INSTANCE_ID?{instance:process.env.NEXTRADE_INSTANCE_ID}:{}) });
   });
 
   // ==========================================
@@ -101,6 +131,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/admin/clients/:id/employees', adminAuth, sendAdminBundle);
   router.get('/admin/registrations', adminAuth, sendAdminBundle);
   router.get('/admin/vendors', adminAuth, sendAdminBundle);
+  router.get('/admin/help', adminAuth, sendAdminBundle);
   router.get('/admin/billing/settings', adminAuth, sendAdminBundle);
   router.get(['/admin/settings','/admin/settings/:section','/admin/billing','/admin/billing/companies',
     '/admin/billing/companies/:companyId'],adminAuth,sendAdminBundle);
@@ -134,6 +165,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/customer', customerAuth, (_req, res) => res.redirect('/customer/dashboard'));
   const companyFee = requireCompanyFee(db,true);
   router.get('/customer/billing', customerAuth, sendCustomerBundle);
+  router.get('/customer/help', customerAuth, sendCustomerBundle);
   router.get('/customer/billing/overview', customerAuth, companyFee, sendCustomerBundle);
   router.get('/customer/billing/quotations', customerAuth, sendCustomerBundle);
   router.get(['/customer/billing/payments','/customer/billing/tokens'], customerAuth, companyFee, sendCustomerBundle);
@@ -246,6 +278,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   const vendorAuth = requireVendorAuth(db);
   router.get('/vendor', vendorAuth, (_req, res) => res.redirect('/vendor/dashboard'));
   router.get('/vendor/dashboard', vendorAuth, sendVendorBundle);
+  router.get('/vendor/help', vendorAuth, sendVendorBundle);
   router.get('/vendor/account',vendorAuth,(req,res)=>{
     res.set('X-Robots-Tag','noindex, nofollow');
     sendVendorBundle(req,res);
@@ -397,6 +430,11 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/auction/:id', handleVendorBiddingAccess);
 
   // Unified Home Gateway Landing Page
+  router.get(['/terms','/terms/customer','/terms/vendor','/terms/archive','/privacy','/privacy/archive'], sendLandingBundle);
+  router.get('/legal/archive/:version', (req,res)=>{
+    if (!findLegalDocument(req.params.version)) return res.status(404).send('Document version not found.');
+    return sendLandingBundle(req,res);
+  });
   router.get('/', (req, res) => {
     const cookies = parseCookies(req.headers.cookie);
     if (cookies['nta_admin_session'] && validateSession(db, cookies['nta_admin_session'], 'admin')) {

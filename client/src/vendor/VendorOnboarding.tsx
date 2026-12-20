@@ -1,4 +1,5 @@
 import { BrandMark } from '../components/BrandMark';
+import { LegalLinks } from '../components/SupportPages';
 import React, { useEffect, useState } from 'react';
 
 interface VendorData {
@@ -557,6 +558,7 @@ export const VendorOnboarding: React.FC = () => {
           )}
         </div>
 
+        <LegalLinks realm="vendor" newTab/>
         {/* Back Link */}
         <div className="text-center text-xs text-slate-600">
           Already registered and approved?{' '}

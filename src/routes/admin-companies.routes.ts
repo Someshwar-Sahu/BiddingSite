@@ -1,3 +1,4 @@
+import { publicBaseUrl } from '../runtime-config.js';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { generateMagicToken } from '../magic-link.js';
@@ -12,7 +13,7 @@ export function createAdminCompaniesRouter(db: Database.Database): Router {
     AND u.status IN ('pending_registration','deactivated')`).get(id);
 
   const buildCustomerSetupUrl = (token: string) => {
-    const baseUrl = (process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
+    const baseUrl = (publicBaseUrl()).replace(/\/+$/, '');
     return `${baseUrl}/customer/setup-password?token=${token}`;
   };
 

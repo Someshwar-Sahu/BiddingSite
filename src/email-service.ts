@@ -48,7 +48,7 @@ function sendViaNativeSmtp(
     const rawFrom = fromMatch ? fromMatch[1].trim() : config.from.trim();
     const rawTo = to.trim();
 
-    console.log(`📤 Dispatching email via Gmail SMTP (TLS ${config.port}) to [${rawTo}] from [${config.from}]...`);
+    const redact=confidential || process.env.NODE_ENV==='production';
 
     const socket = tls.connect(
       {
@@ -96,8 +96,8 @@ function sendViaNativeSmtp(
       buffer = ''; // Reset buffer for next stage
 
       if (code >= 400) {
-        console.error(confidential ? 'Confidential SMTP delivery failed.' : `❌ SMTP Error at stage ${stage}: ${lastLine}`);
-        return cleanupAndResolve({ success: false, error: `SMTP server error: ${lastLine}` });
+        console.error(`SMTP delivery failed at stage ${stage} with code ${code}.`);
+        return cleanupAndResolve({ success: false, error: redact?`SMTP server rejected delivery (${code}).`:`SMTP server error: ${lastLine}` });
       }
 
       if (stage === 0 && code === 220) {
@@ -181,14 +181,14 @@ function sendViaNativeSmtp(
       } else if (stage === 8 && code === 250) {
         stage = 9;
         sendCmd('QUIT');
-        console.log(`✉️ Live Email successfully dispatched via Gmail SMTP to ${rawTo}`);
+        console.log('SMTP accepted the message.');
         cleanupAndResolve({ success: true, messageId: `gmail_smtp_${Date.now()}` });
       }
     });
 
     socket.on('error', (err) => {
-      console.error('❌ SMTP Socket Error:', confidential ? 'Confidential delivery failed.' : err.message);
-      cleanupAndResolve({ success: false, error: err.message });
+      console.error('SMTP connection failed.');
+      cleanupAndResolve({ success: false, error: redact?'SMTP connection failed.':err.message });
     });
 
     socket.on('timeout', () => {
@@ -236,7 +236,7 @@ async function trySendWithNodemailer(
         text: plainText,
         html,
       });
-      console.log(`✉️ Live Email successfully dispatched via Nodemailer SMTP to ${to} (MessageId: ${info.messageId})`);
+      console.log('SMTP accepted the message.');
       return { success: true, messageId: info.messageId };
     }
   } catch (_) {
@@ -246,6 +246,7 @@ async function trySendWithNodemailer(
 }
 
 export async function sendEmail({ to, subject, html, confidential = false }: EmailOptions): Promise<EmailResult> {
+  confidential ||= process.env.NODE_ENV==='production';
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
   const rawFrom = process.env.EMAIL_FROM || (smtpUser ? `NexTrade Auctions <${smtpUser.trim()}>` : 'NexTrade Auctions <no-reply@localhost>');
@@ -271,7 +272,6 @@ export async function sendEmail({ to, subject, html, confidential = false }: Ema
   const resendApiKey = process.env.RESEND_API_KEY;
   if (resendApiKey) {
     try {
-      console.log(`📤 Dispatching email via Resend to [${to}] from [${fromEmail}]...`);
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         signal: AbortSignal.timeout(20_000),
@@ -291,18 +291,19 @@ export async function sendEmail({ to, subject, html, confidential = false }: Ema
       if (!res.ok) {
         const errorMsg = data.message || (data.name ? `${data.name}: ${data.message}` : JSON.stringify(data));
         console.error('❌ Resend API Error:', confidential ? 'Confidential delivery failed.' : errorMsg);
-        return { success: false, error: errorMsg };
+        return { success: false, error: confidential?'Email provider rejected delivery.':errorMsg };
       }
 
-      console.log(`✉️ Live Email successfully dispatched to ${to} (Resend ID: ${data.id})`);
+      console.log('Email provider accepted the message.');
       return { success: true, messageId: data.id };
     } catch (err: any) {
       console.error('❌ Failed to dispatch email via Resend:', confidential ? 'Confidential delivery failed.' : err.message || err);
-      return { success: false, error: err.message || 'Network fetch failure' };
+      return { success: false, error: confidential?'Email provider connection failed.':err.message || 'Network fetch failure' };
     }
   }
 
-  if (confidential) return {success:false,error:'Confidential email transport is not configured.'};
+  if (confidential || process.env.NODE_ENV==='production')
+    return {success:false,error:'Email transport is not configured.'};
 
   // 3. Offline / Local Development Fallback: Console Dispatch Logger
   console.log('\n============================================================');

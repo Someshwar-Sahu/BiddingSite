@@ -1,3 +1,4 @@
+import { publicBaseUrl } from './runtime-config.js';
 import { parseUtcTimestamp } from './auction-repository.js';
 import Database from 'better-sqlite3';
 import { generateMagicToken } from './magic-link.js';
@@ -113,7 +114,7 @@ export function resolveOnboardingType(vendor: any): 'full' | 'pin_only' {
 }
 
 export function buildVendorOnboardingUrl(onboardingType: 'full' | 'pin_only', token: string, baseUrl?: string): string {
-  const cleanBase = (baseUrl || process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(
+  const cleanBase = (baseUrl || publicBaseUrl()).replace(
     /\/+$/,
     ''
   );

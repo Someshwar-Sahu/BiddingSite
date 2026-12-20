@@ -1,3 +1,4 @@
+import { publicBaseUrl } from '../runtime-config.js';
 import {createHash,randomBytes} from 'node:crypto';
 import {Router,type Request,type Response} from 'express';
 import type Database from 'better-sqlite3';
@@ -31,7 +32,7 @@ function maySend(email:string) {
 
 function secureOrigin() {
   try {
-    const origin=new URL(process.env.APP_BASE_URL||`http://127.0.0.1:${process.env.PORT||3000}`);
+    const origin=new URL(publicBaseUrl());
     if (origin.protocol==='https:'||(origin.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(origin.hostname))) return origin.origin;
   } catch { /* The caller returns a generic configuration failure. */ }
   return null;

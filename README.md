@@ -1,87 +1,66 @@
-# NexTrade Auctions - B2B Reverse E-Auction Platform
+# NexTrade Auctions
 
-A specialized, high-performance, low-latency B2B reverse e-auction platform for industrial procurement. It enables corporate buyers to host scheduled reverse auctions for bulk commodities, industrial materials, and equipment, allowing vetted vendors to compete in real-time down to the lowest bid.
+NexTrade is a B2B reverse-auction platform for corporate procurement. It connects buyers, suppliers, approved observers and NexTrade Operations through separate secured portals. The platform facilitates procurement events and commercial platform services. The buyer and supplier remain responsible for their procurement contract.
 
----
+## Application features
 
-## Key Features
+- Corporate registration, approval, employee assignment, tender review and specification approval.
+- Scheduled multi-lot reverse auctions, vendor onboarding, real-time bidding, anti-sniping and isolated observer access.
+- Company fee negotiations, quotations, manual bank transfer verification, payment receipts, pay-later authorization and company-owned auction tokens.
+- Cancellation, refunds, token restoration, independent financial restrictions and settlement reports.
+- Company-scoped billing workspaces, accounting exports, versioned legal documents, Help Centers and audit history.
 
-- **Reverse Bidding Engine**: Automated calculation of maximum allowed bids based on current lowest bid ($L_1$) and decrement steps.
-- **Independent Multi-Lot Support**: Host multiple distinct items (e.g., Coal in MT, Pallets in Nos) simultaneously within the same auction room with isolated state.
-- **Magic Link Authentication**: One-time profile onboarding with GST/contact verification for first-time vendors, followed by 1-click frictionless entry for all future auctions.
-- **Customer Spectator Mode**: Read-only live dashboard for the corporate buyer (e.g., Epack) to monitor live price drops and calculated procurement savings in real-time without interfering with bidding.
-- **Dynamic Anti-Sniping with Absolute Hard Stop**: Auto-extends the clock by 2–3 minutes if a competitive bid is placed in the final minutes, capped by an absolute buffer (e.g., max 15–30 minutes) to prevent endless extension loops.
-- **Automated 6-Page PDF Audit Report**: Generates an executive summary, lot breakdown, full bid log, L1/L2 standby contingency, and total procurement savings.
-- **Lightweight & High Performance**: Built to deploy effortlessly on **Railway** with persistent WebSocket connections and zero sleep downtime.
+## Runtime and project structure
 
----
+Windows x64, Node.js **24.12.0** and npm **11.21.3** are the verified runtime. The backend uses TypeScript, Express, Socket.IO, SQLite (better-sqlite3), PDFKit and Sharp. React and Vite build the Admin, customer, vendor, observer, finance and public frontend assets. Configured SMTP handles email.
 
-## Documentation Index
+| Location | Purpose |
+|---|---|
+| src/ | Backend, authorization, database migrations, financial logic and documents |
+| client/ | React portals, shared components and styles |
+| dist/ | Latest verified compiled backend and frontend |
+| scripts/ | Build, integrity, Windows operations, backup, restore and packaging utilities |
+| tests/ | Local automated tests, fixtures and verification launchers |
+| docs/ | Engineering, legal and operational references |
+| data/, storage/ | Persistent document storage |
+| NexTrade-QA/ | Required historical migration fixtures, verification evidence, verified production artifacts and isolated manual QA |
 
-Comprehensive engineering and operational specifications are available in the [`docs/`](./docs) directory:
+## Development and maintenance
 
-1. [**System Architecture & Tech Stack**](./docs/ARCHITECTURE.md) - High-level system design, infrastructure choices, component diagrams, and Railway deployment topology.
-2. [**Database Schema Specification**](./docs/DATABASE_SCHEMA.md) - Complete data models, entity relationships, indexes, and field definitions.
-3. [**Auction Engine Rules & Mathematics**](./docs/AUCTION_RULES_AND_LOGIC.md) - Decrement logic, anti-sniping algorithms, hard-stop calculations, and procurement savings formulas.
-4. [**User Workflows & Role Specifications**](./docs/WORKFLOWS_AND_ROLES.md) - Detailed step-by-step journeys for Super Admin, Corporate Buyer (Customer), and Vendor (Bidder).
-5. [**API & WebSocket Event Specifications**](./docs/API_AND_WEBSOCKET_SPEC.md) - Complete REST endpoints and real-time WebSocket protocol contracts.
-6. [**Deployment & Configuration Guide**](./docs/DEPLOYMENT_GUIDE.md) - Environment variables, Railway setup, Gmail SMTP configuration, and security guidelines.
+In Windows CMD, from the checkout:
 
----
-
-## Quick Tech Stack Overview
-
-- **Backend**: Node.js (Express / Fastify) + TypeScript
-- **Real-Time Engine**: Socket.io (WebSockets with automatic fallback and room partitioning)
-- **Database**: SQLite (via `better-sqlite3`) for local development / PostgreSQL for cloud scale
-- **Email Service**: Nodemailer over Gmail App Password (₹0 setup for 20–30 vendors per event)
-- **Report Generation**: PDFKit / Puppeteer for pixel-perfect PDF settlement reports
-- **Cloud Hosting**: Railway (continuous 24/7 container execution with persistent WebSockets)
-
----
-
-## Project Structure
-
-```
-BiddingSite/
-├── docs/                             # Engineering and architecture specifications
-│   ├── ARCHITECTURE.md
-│   ├── DATABASE_SCHEMA.md
-│   ├── AUCTION_RULES_AND_LOGIC.md
-│   ├── WORKFLOWS_AND_ROLES.md
-│   ├── API_AND_WEBSOCKET_SPEC.md
-│   └── DEPLOYMENT_GUIDE.md
-├── src/                              # Application source code
-├── tests/                            # Unit and integration test suites
-│   ├── unit/                         # Core calculation & validation tests
-│   └── integration/                  # WebSocket & API lifecycle tests
-├── package.json
-├── tsconfig.json
-└── README.md
+```cmd
+cd /d "E:\Projects\BiddingSite"
+node -v
+npm.cmd -v
 ```
 
----
+For a new development installation, follow [Windows installation](docs/WINDOWS_INSTALL.md). For a deliberate source change, the build command is npm.cmd run build:all. The current checkout already contains the verified build.
 
-## Development & Collaboration Protocol
+For the persistent synthetic QA application on port 3017, stop the previous QA server and run:
 
-To ensure deep understanding and hands-on mastery of the codebase:
+```cmd
+cd /d "E:\Projects\BiddingSite" && call tests\manual-qa.cmd start "E:\Projects\BiddingSite\NexTrade-QA\phase10-release-uEeoae"
+```
 
-1. **Hands-On Coding**:
-   - The assistant provides terminal commands, structured explanations, and production-grade code snippets.
-   - The developer writes and inspects the code manually into their workspace to learn the mechanics of every component.
-2. **Strict Test-Driven Discipline (TDD)**:
-   - Every module (Bid Calculator, Anti-Sniping Timer, Magic Link Auth, Decrement Validator) **must** have dedicated test files before or alongside implementation.
-   - **Dual Testing Standard**:
-     - **Positive Tests**: Verifying the expected happy paths (e.g., valid decrement placed, timer extension triggered, L1 updated).
-     - **Negative Tests**: Verifying intentional rejections and boundaries (e.g., bid > max allowed, bid from unapproved vendor, bid after hard stop, invalid decrements, concurrent duplicate bids).
+The manual QA launcher uses its existing isolated database and backup protections. The verified build and recovery dependencies remain at their original locations.
 
+## Production deployment
 
+See [Production release handoff](PRODUCTION_RELEASE_HANDOFF.md) for the verified archive, private environment configuration, secure data transfer, startup, backups, restoration, Gmail and Ngrok checks, and host capacity verification.
 
+From an authorized, configured production installation:
 
-## Windows installation
+```cmd
+start-nextrade.cmd
+```
 
-The portable candidate includes compiled assets, source and a lockfile. On the verified Windows x64 configuration use Node 24.12.0 with npm 11.21.3. Install development and optional dependencies for QA, or production dependencies to run the packaged build. [Windows installation and verification](docs/WINDOWS_INSTALL.md)
+Use status-nextrade.cmd, backup-nextrade.cmd and stop-nextrade.cmd in a separate CMD as needed. The restore, verification and packaging CMD scripts provide the associated maintenance functions. The general release ZIP contains neither private environment configuration nor database records. Before commercial launch, complete the outstanding operational and legal publication prerequisites.
 
-## Optional tunnel
+## Engineering and legal references
 
-Set APP_BASE_URL to the origin you own before issuing invitations. The portable candidate supplies an environment template. The original Windows package's fixed-domain ngrok instructions remain in RUN_ON_WINDOWS_AND_NGROK.md. No public tunnel is used by the verification suite.
+- [Architecture](docs/ARCHITECTURE.md), [database schema](docs/DATABASE_SCHEMA.md), [auction rules](docs/AUCTION_RULES_AND_LOGIC.md), [role workflows](docs/WORKFLOWS_AND_ROLES.md) and [API and WebSocket specifications](docs/API_AND_WEBSOCKET_SPEC.md) describe the system design and existing interfaces. Some historical descriptions predate billing.
+- [Vendor access and seats](docs/VENDOR_ACCESS_AND_SEATS.md) records the verified supplier entry and session rules.
+- [Legal drafting record](docs/TERMS_DRAFT.md), [owner legal decisions](docs/LEGAL_OWNER_DECISIONS.md), [legal reference and compliance](docs/LEGAL_REFERENCE_AND_COMPLIANCE.md), [data inventory](docs/LEGAL_DATA_INVENTORY.md), [privacy operations](docs/PRIVACY_OPERATIONS.md) and [privacy notice draft](docs/PRIVACY_PROCESSING_NOTICE_DRAFT.md) retain legal and accounting prerequisites.
+
+Prior implementation decisions, acceptance matrices, reports, superseded documents and unused QA artifacts are recoverable through the protected archive recorded in the production handoff. The original legal text and version history remain in the application source.

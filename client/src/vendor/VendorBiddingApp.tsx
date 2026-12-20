@@ -787,7 +787,8 @@ export const VendorBiddingApp: React.FC = () => {
                   <span>Procurement Lots ({displayedLots.length})</span>
                 </h3>
                 <p className="text-[11px] text-slate-600">
-                  Strictly decreasing bids. Submissions are legally binding under tender contract terms.
+                  Follow the shown minimum decrement and tender contract terms.
+                  {' '}<a href="/vendor/help?topic=bid" className="font-semibold text-blue-800 underline underline-offset-2">Bidding help</a>
                 </p>
               </div>
 

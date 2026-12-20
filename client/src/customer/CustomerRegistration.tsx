@@ -1,4 +1,5 @@
 import { BrandMark } from '../components/BrandMark';
+import { LegalLinks } from '../components/SupportPages';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 const input='mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200';
@@ -14,6 +15,7 @@ function BuyerCard({title,summary,children,wide=false}: {title:string;summary:st
         <p className="text-sm text-slate-600">{summary}</p>
       </header>
       {children}
+      <LegalLinks realm="customer" newTab/>
     </section>
   </main>;
 }

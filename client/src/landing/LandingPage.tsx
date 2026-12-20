@@ -289,9 +289,9 @@ export const LandingPage: React.FC = () => {
             </div>
             <div className="space-y-2">
               <span className="text-2xl">📄</span>
-              <h4 className="font-bold text-ink text-sm">Audit-Certified PDFs</h4>
+              <h4 className="font-bold text-ink text-sm">Settlement Reports</h4>
               <p className="text-xs text-slate-600">
-                Permanent cryptographic settlement certificates auto-generated upon tender completion.
+                Authorized users can download settlement reports after an auction concludes.
               </p>
             </div>
           </div>
@@ -305,13 +305,10 @@ export const LandingPage: React.FC = () => {
             <span className="bg-blue-600 text-white font-black text-[10px] px-2 py-0.5 rounded">NTA</span>
             <span>&copy; {new Date().getFullYear()} NexTrade Auctions &middot; Digital Reverse E-Procurement Engine</span>
           </div>
-          <div className="flex items-center gap-4 text-[11px]">
-            <span>100% Tax Compliant</span>
-            <span>&middot;</span>
-            <span>Socket.IO Real-Time Core</span>
-            <span>&middot;</span>
-            <span>End-to-End Audit Logs</span>
-          </div>
+          <nav aria-label="Platform policies" className="flex flex-wrap gap-4 font-semibold">
+            <a className="underline underline-offset-2" href="/terms">Terms and Conditions</a>
+            <a className="underline underline-offset-2" href="/privacy">Privacy Policy</a>
+          </nav>
         </div>
       </footer>
     </div>

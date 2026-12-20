@@ -1,3 +1,4 @@
+import { publicBaseUrl } from '../runtime-config.js';
 import { allocateAuctionReference } from '../auction-reference.js';
 import { advanceProcurementQuotation, quotationCreationRequest, QuotationError } from '../billing/quotations.js';
 import { recordAssignment,requireEligibleAssignee,responsibleRecipient } from '../responsibility.js';
@@ -157,7 +158,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       ORDER BY i.created_at DESC
     `).all() as any[];
 
-    const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+    const baseUrl = publicBaseUrl();
     const enrichedInvites = invites.map((inv) => {
       const accessUrl = buildAccessUrl(baseUrl, inv.auction_id, inv.token, inv.role);
       const waUrl = inv.phone
@@ -405,7 +406,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         console.error('Error sending vendor onboarding emails on auction create:', err)
       );
     }
-    const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+    const baseUrl = publicBaseUrl();
     for (const inv of createdInvites) {
       if (!inv.email || isPlaceholderVendorEmail(inv.email)) continue;
       const accessUrl = buildAccessUrl(baseUrl, id, inv.token);
@@ -575,7 +576,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
           WHERE ai.auction_id = ? AND ai.role = 'vendor' AND ai.is_revoked = 0
         `).all(auctionId) as any[];
 
-        const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+        const baseUrl = publicBaseUrl();
         for (const inv of invites) {
           if (inv.email && !isPlaceholderVendorEmail(inv.email) && inv.status === 'approved' && inv.password_hash) {
             const accessUrl = buildAccessUrl(baseUrl, auctionId, inv.token);
@@ -619,7 +620,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       }
       const { token, created } = issueAuctionInvitation(db, auctionId, inviteRole, vendor_id || null);
 
-      const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+      const baseUrl = publicBaseUrl();
       const accessUrl = buildAccessUrl(baseUrl, auctionId, token, inviteRole);
 
       let waUrl = null;
@@ -655,7 +656,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
 
       db.prepare("UPDATE vendors SET status = 'approved', approval_revoked = 0 WHERE id = ?").run(req.params.id);
       if (vendor.email && !isPlaceholderVendorEmail(vendor.email)) {
-        const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+        const baseUrl = publicBaseUrl();
         if (vendor.password_hash) sendKycApprovalEmail(vendor.email, vendor.company_name, `${baseUrl}/vendor/login`).catch(() => {});
         else {
           const token = vendor.onboarding_token && parseUtcTimestamp(vendor.onboarding_token_expires_at).getTime() > Date.now() ? vendor.onboarding_token : 'vtok_' + generateMagicToken();
@@ -718,7 +719,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       }
       if (vendor?.password_hash || vendor?.status === 'pending_approval') {
         if (company_id) db.prepare('INSERT OR IGNORE INTO company_vendors (company_id, vendor_id) VALUES (?, ?)').run(company_id, vendor.id);
-        return res.json({success:true, vendor:{id:vendor.id,company_name:vendor.company_name,status:vendor.status}, inviteUrl:`${process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`}/vendor/login`, onboardingType:'registered', emailSent:false, message:'Supplier already registered. Use the supplier login; existing credentials were preserved.'});
+        return res.json({success:true, vendor:{id:vendor.id,company_name:vendor.company_name,status:vendor.status}, inviteUrl:`${publicBaseUrl()}/vendor/login`, onboardingType:'registered', emailSent:false, message:'Supplier already registered. Use the supplier login; existing credentials were preserved.'});
       }
       // Reuse existing valid token if still active, otherwise generate a fresh token
       let token = vendor?.onboarding_token;
@@ -804,7 +805,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         db.prepare('INSERT OR IGNORE INTO company_vendors (company_id, vendor_id) VALUES (?, ?)').run(company_id, vendor.id);
       }
 
-      const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+      const baseUrl = publicBaseUrl();
       const inviteUrl =
         onboardingType === 'pin_only'
           ? `${baseUrl}/vendor/setup-pin?token=${token}`
@@ -838,7 +839,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       if (!vendor) return res.status(404).json({ error: 'Vendor not found' });
 
       if (vendor.approval_revoked || vendor.status === 'blacklisted') return res.status(403).json({error:'Supplier approval is suspended.'});
-      if (vendor.password_hash || vendor.status === 'pending_approval') return res.json({success:true, onboardingType:'registered', inviteUrl:`${process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`}/vendor/login`});
+      if (vendor.password_hash || vendor.status === 'pending_approval') return res.json({success:true, onboardingType:'registered', inviteUrl:`${publicBaseUrl()}/vendor/login`});
       let token = vendor.onboarding_token;
       const tokenExpiry = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
       const expired = !vendor.onboarding_token_expires_at ||

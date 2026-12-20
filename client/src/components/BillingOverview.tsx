@@ -138,7 +138,7 @@ export function BillingOverview({admin=false}:{admin?:boolean}) {
       {label:'Refunded entitlements',value:count(metrics.refundedTokens)}]:[]),
   ];
   const entitlements=<BillingSection title="Auction entitlements" action={<Link className={billingButton} to={companyPage('tokens')}>View entitlements</Link>}>
-    <BillingFacts items={entitlementRows}/>
+    <BillingFacts items={entitlementRows} compact={Boolean(admin&&company)}/>
   </BillingSection>;
   const agreedFee=company&&<BillingSection title="Agreed auction fee">
     <BillingFacts items={[{label:'Fee per auction',value:fee===null?'Agreement required':money(fee)}]}/>
@@ -195,8 +195,8 @@ export function BillingOverview({admin=false}:{admin?:boolean}) {
         <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-600">Excess cash exceeds an obligation. Unallocated cash has no applied balance.</p>
       </BillingSection>
       {entitlements}
-      {!company&&creditSection}
       {agreedFee}
+      {creditSection}
     </div>:<>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {creditSection}
@@ -211,7 +211,6 @@ export function BillingOverview({admin=false}:{admin?:boolean}) {
       <div className="grid items-start gap-4 lg:grid-cols-2">{entitlements}{agreedFee}</div>
       <BillingSection title="Recent billing activity"><BillingActivity items={activity}/></BillingSection>
     </>}
-    {admin&&company&&creditSection}
   </div>;
 }
 

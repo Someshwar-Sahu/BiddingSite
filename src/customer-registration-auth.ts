@@ -1,3 +1,4 @@
+import { publicBaseUrl } from './runtime-config.js';
 import { createHash, randomBytes } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { parseCookies, verifyPassword } from './auth.js';
@@ -68,7 +69,7 @@ export async function sendRegistrationVerification(email: string, token: string)
   if (process.env.NODE_ENV==='production' && !(process.env.SMTP_USER && process.env.SMTP_PASS) && !process.env.RESEND_API_KEY) {
     return {success:false,error:'Verification email delivery is unavailable.'};
   }
-  const base = (process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
+  const base = (publicBaseUrl()).replace(/\/+$/, '');
   const url = `${base}/customer/verify-email#${token}`;
   return sendEmail({to:email,subject:'Verify your NexTrade Auctions email',html:`<p>Sign in with your registration password, then confirm your email address.</p><p><a href="${url}">Verify email address</a></p><p>This link expires in 24 hours. If you did not request a buyer account, ignore this message.</p>`});
 }

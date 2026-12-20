@@ -1,6 +1,7 @@
 import { BrandMark } from '../components/BrandMark';
 import React, { useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
+import { HelpCenter } from '../components/SupportPages';
 import { CustomerDashboard } from './pages/CustomerDashboard';
 import { TenderCreationWizard } from './pages/TenderCreationWizard';
 import { CustomerAuctionDetail } from './pages/CustomerAuctionDetail';
@@ -79,6 +80,7 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
               className={navClass(inBilling)}>Billing</Link>
           </nav>
           <div className="col-start-2 row-start-1 flex items-center gap-1 lg:col-start-3" role="group" aria-label="Notifications and account">
+            <Link to="/customer/help" className="rounded-lg px-2 py-2 text-sm font-semibold text-white hover:bg-slate-800">Help</Link>
             <NotificationBell realm="customer" onNavigate={(url) => navigate(url)} />
             <button
               type="button"
@@ -96,6 +98,7 @@ const CustomerLayout: React.FC<{ agreed:boolean; onAgreed:()=>void }> = ({agreed
       {/* MAIN BODY */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
         <Routes>
+          <Route path="/customer/help" element={<HelpCenter realm="customer"/>} />
           <Route path="/customer/billing/*" element={<BillingLayout agreed={agreed}><Routes>
             <Route index element={<FeeWorkspace onAgreed={onAgreed}/>} />
             {agreed&&<Route path="overview" element={<BillingOverview/>} />}

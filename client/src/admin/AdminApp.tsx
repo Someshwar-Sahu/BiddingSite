@@ -1,6 +1,7 @@
 import { BrandMark } from '../components/BrandMark';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
+import { HelpCenter } from '../components/SupportPages';
 import { AuctionsManager } from './pages/AuctionsManager';
 import { ClientsManager } from './pages/ClientsManager';
 import { RegistrationManager } from './pages/RegistrationManager';
@@ -109,6 +110,7 @@ const AdminLayout: React.FC = () => {
           </nav>
 
           <div role="group" aria-label="Admin notifications and account" className="col-start-2 row-start-1 flex items-center gap-2 whitespace-nowrap text-xs lg:col-start-3">
+            <Link to="/admin/help" className="rounded-lg px-2 py-2 font-semibold text-white hover:bg-slate-800">Help</Link>
             <NotificationBell realm="admin" onNavigate={(url) => navigate(url)} />
             <button
               type="button"
@@ -125,6 +127,7 @@ const AdminLayout: React.FC = () => {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
         <Routes>
           <Route path="/admin/auctions" element={<AuctionsManager />} />
+          <Route path="/admin/help" element={<HelpCenter realm="admin"/>} />
           <Route path="/admin/auction-editor" element={<AuctionBuilder />} />
           <Route path="/admin/auctions/:auctionId/edit" element={<AuctionBuilder />} />
           <Route path="/admin/clients" element={<ClientsManager />} />

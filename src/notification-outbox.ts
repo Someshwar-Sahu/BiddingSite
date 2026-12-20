@@ -1,3 +1,4 @@
+import { publicBaseUrl } from './runtime-config.js';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { sendEmail } from './email-service.js';
@@ -39,7 +40,7 @@ export async function deliverNextNotificationEmail(db:Database.Database, send:ty
 
   let link='';
   if (job.target_url?.startsWith('/customer/') && process.env.APP_BASE_URL) {
-    link=`<p><a href="${escapeHtml(process.env.APP_BASE_URL.replace(/\/+$/,'')+job.target_url)}">Open NexTrade</a></p>`;
+    link=`<p><a href="${escapeHtml(publicBaseUrl()+job.target_url)}">Open NexTrade</a></p>`;
   }
   const sent=await send({to:address,subject:job.title.replace(/[\r\n]+/g,' '),html:`<p>${escapeHtml(job.message)}</p>${link}`})
     .then(result=>result.success,()=>false);

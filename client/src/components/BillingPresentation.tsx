@@ -45,9 +45,10 @@ export function PrimaryMetrics({items}:{items:{label:string;value:string;highlig
   </dl>;
 }
 
-export function BillingFacts({items}:{items:{label:string;value:ReactNode}[]}) {
-  return <dl className="divide-y divide-slate-100">
-    {items.map(item=><div className="flex min-w-0 items-baseline justify-between gap-3 py-2 text-sm first:pt-0 last:pb-0" key={item.label}>
+export function BillingFacts({items,compact=false}:{items:{label:string;value:ReactNode}[];compact?:boolean}) {
+  return <dl className={compact?'grid gap-x-5 xl:grid-cols-2':'divide-y divide-slate-100'}>
+    {items.map(item=><div className={'flex min-w-0 items-baseline justify-between gap-3 py-2 text-sm '+
+      (compact?'border-b border-slate-100':'first:pt-0 last:pb-0')} key={item.label}>
       <dt className="text-slate-600">{item.label}</dt><dd className="min-w-0 break-words text-right font-semibold tabular-nums text-slate-950">{item.value}</dd>
     </div>)}
   </dl>;

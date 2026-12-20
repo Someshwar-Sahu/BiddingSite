@@ -209,6 +209,8 @@ export function changeFee(db: Database.Database, org: string, actor: Actor, inpu
       const revision = (state.agreement?.revision??0)+1;
       const time = new Date(now).toISOString();
       db.prepare('INSERT INTO billing_fee_agreements VALUES (?,?,?,?,?,?,?)').run(org,revision,pending.fee_paise,contact,time,time,feeTermsVersion);
+      db.prepare(`INSERT INTO billing_fee_confirmation_snapshots (organization_id,agreement_revision,company_name,issuer_revision)
+        SELECT id,?,name,? FROM organizations WHERE id=?`).run(revision,settingVersion(db,'business')?.revision??null,org);
       db.prepare("INSERT INTO billing_fee_cycles VALUES (?,?,?,'acceptance')").run(org,now,revision);
       db.prepare("UPDATE billing_fee_offers SET status='accepted' WHERE id=?").run(pending.id);
       const id = event(db,org,action,now,{...context,offer:pending.id,revision});

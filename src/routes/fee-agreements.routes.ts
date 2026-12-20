@@ -6,6 +6,8 @@ import { evaluateCompanyFees, FeeError, changeFee, feeCycleMs, feeProtectionMs, 
 import { hasCompanyFee } from '../billing/company-fee-access.js';
 import { publishNotification } from '../notifications.js';
 import { effectiveBillingContacts } from '../billing/billing-contacts.js';
+import { confirmationDate, renderConfirmation } from '../billing/confirmation-pdf.js';
+import { formatPaise } from '../billing/money.js';
 
 export function requireCompanyFee(db: Database.Database, page = false) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -17,9 +19,9 @@ export function requireCompanyFee(db: Database.Database, page = false) {
 
 export function createFeeRouter(db: Database.Database, io: Server) {
   const router = Router();
-  const handle = (fn: (req: Request, res: Response)=>unknown) => (req:Request,res:Response,next:NextFunction) => {
+  const handle = (fn: (req: Request, res: Response)=>unknown) => async (req:Request,res:Response,next:NextFunction) => {
     res.set('Cache-Control','no-store');
-    try { fn(req,res); }
+    try { await fn(req,res); }
     catch (error) {
       if (error instanceof FeeError) res.status(error.status).json({error:error.message});
       else next(error);
@@ -75,6 +77,43 @@ export function createFeeRouter(db: Database.Database, io: Server) {
       org: party==='admin' ? String(req.params.org) : (req as any).customerOrgId as string,
       actor: {party,userId:(party==='admin'?(req as any).adminUser:(req as any).customerUser).userId as string},
     });
+    router.get(path+'/agreements/:revision/terms',auth,handle((req,res)=>{
+      const {org}=scope(req);
+      const revision=String(req.params.revision);
+      if (!/^[1-9]\d{0,8}$/.test(revision)) return res.sendStatus(404);
+      const terms=db.prepare(`SELECT t.content FROM billing_fee_agreements a
+        JOIN billing_fee_terms t ON t.version=a.terms_version
+        WHERE a.organization_id=? AND a.revision=?`).pluck().get(org,Number(revision));
+      if (typeof terms!=='string') return res.sendStatus(404);
+      return res.attachment('company-fee-agreement-'+revision+'-terms.txt').type('text/plain').send(terms);
+    }));
+    router.get(path+'/agreements/:revision/confirmation.pdf',auth,handle(async(req,res)=>{
+      const {org}=scope(req);
+      const revision=String(req.params.revision);
+      if (!/^[1-9]\d{0,8}$/.test(revision)) return res.sendStatus(404);
+      const record=db.prepare(`SELECT a.fee_paise,a.accepted_by,a.accepted_at,a.effective_at,a.terms_version,t.content,
+          s.company_name,p.document AS issuer,l.png AS logo
+        FROM billing_fee_agreements a JOIN billing_fee_terms t ON t.version=a.terms_version
+        LEFT JOIN billing_fee_confirmation_snapshots s ON s.organization_id=a.organization_id AND s.agreement_revision=a.revision
+        LEFT JOIN billing_setting_versions p ON p.revision=s.issuer_revision AND p.kind='business'
+        LEFT JOIN billing_logo_assets l ON l.digest=p.logo_digest
+        WHERE a.organization_id=? AND a.revision=?`).get(org,Number(revision)) as
+        {fee_paise:number;accepted_by:string;accepted_at:string;effective_at:string;terms_version:string;content:string;
+          company_name:string|null;issuer:string|null;logo:Buffer|null}|undefined;
+      if (!record) return res.sendStatus(404);
+      const identity=org.replace(/[^a-zA-Z0-9_-]/g,'_');
+      const reference='NTA-FA-'+identity+'-'+revision;
+      const issuer=record.issuer?JSON.parse(record.issuer).legalName as string:undefined;
+      const pdf=await renderConfirmation({title:'Company Fee Agreement History',reference,issuer,logo:record.logo??undefined,
+        fields:[['Company',record.company_name?record.company_name+' ('+org+')':org],['Agreement version',revision],
+          ['Agreed service fee per auction','INR '+formatPaise(record.fee_paise).slice(1)],['Accepted by account',record.accepted_by],
+          ['Accepted',confirmationDate(record.accepted_at)],['Effective',confirmationDate(record.effective_at)],
+          ['Terms version',record.terms_version]],
+        notes:[...(!record.issuer?['The original issuer profile was not recorded with this agreement.']:[]),
+          'This historical agreement establishes the company rate. It is not a payment request or a tax invoice.',
+          ...record.content.split(/\n\s*\n/)]});
+      return res.type('application/pdf').attachment(reference+'.pdf').send(pdf);
+    }));
     router.get(path,auth,handle((req,res)=>{
       const {org,actor} = scope(req);
       const search = typeof req.query.historySearch==='string' ? req.query.historySearch.trim().slice(0,120) : '';

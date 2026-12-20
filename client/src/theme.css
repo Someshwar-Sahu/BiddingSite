@@ -15,6 +15,26 @@
   --nta-navy: 30 34 53;
 }
 
+.legal-body p { max-width: 76ch; overflow-wrap: anywhere; }
+.legal-contents a { overflow-wrap: anywhere; }
+
+@media print {
+  @page nextrade-legal { size: A4; margin: 18mm 16mm; }
+  body:has(.legal-document) { background: white !important; }
+  .legal-document { page: nextrade-legal; min-height: 0 !important; }
+  .legal-document, .legal-document main, .legal-document article, .legal-heading, .legal-brand {
+    background: white !important; color: #172033 !important; border: 0 !important;
+    padding: 0 !important; margin: 0 !important; max-width: none !important;
+  }
+  .legal-navigation, .legal-contents, .legal-brand a { display: none !important; }
+  .legal-layout { display: block !important; }
+  .legal-brand { margin-bottom: 8mm !important; }
+  .legal-heading { margin-bottom: 7mm !important; }
+  .legal-body { font-size: 11pt; line-height: 1.45; }
+  .legal-body h2, .legal-body h3 { break-after: avoid; }
+  .legal-body p { max-width: none; orphans: 3; widows: 3; }
+}
+
 @layer base {
   body {
     background-color: rgb(var(--nta-app));

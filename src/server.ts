@@ -33,6 +33,7 @@ import {createRefundRouter} from './routes/refunds.routes.js';
 import {createBillingOverviewRouter} from './routes/billing-overview.routes.js';
 import {createVendorSecurityRouter,startVendorSecurityNotices} from './routes/vendor-security.routes.js';
 import type {sendEmail} from './email-service.js';
+import { publicBaseUrl } from './runtime-config.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -43,11 +44,21 @@ export interface ServerInstance {
 
 export function createAuctionServer(db: Database.Database, vendorSecurityMail?: typeof sendEmail): ServerInstance {
   const app = express();
-  const allowedOrigins = new Set(['http://localhost:3000', 'http://127.0.0.1:3000',
-    'http://localhost:5173', 'http://127.0.0.1:5173']);
-  if (process.env.APP_BASE_URL) {
-    try { allowedOrigins.add(new URL(process.env.APP_BASE_URL).origin); } catch { /* config validated elsewhere */ }
+  const allowedOrigins = new Set([publicBaseUrl()]);
+  if (process.env.NODE_ENV==='production' && process.env.BIND_HOST==='127.0.0.1' && process.env.NEXTRADE_MANAGED_PROXY==='ngrok') {
+    // Ngrok appends the client address. Take only the adjacent address from the
+    // loopback-bound agent, so client-supplied entries farther left are ignored.
+    app.set('trust proxy',(address:string,hop:number)=>hop===0 && ['127.0.0.1','::ffff:127.0.0.1'].includes(address));
   }
+  if (process.env.NODE_ENV!=='production') {
+    const port=process.env.PORT||3000;
+    for (const host of ['localhost','127.0.0.1']) {
+      allowedOrigins.add(`http://${host}:${port}`);
+      allowedOrigins.add(`http://${host}:5173`);
+    }
+  }
+  if (process.env.NODE_ENV==='production' && process.env.NEXTRADE_TUNNEL==='off' && process.env.BIND_HOST==='127.0.0.1')
+    allowedOrigins.add(`http://127.0.0.1:${process.env.PORT}`);
   const allowedOrigin = (origin: string | undefined): boolean => !origin || allowedOrigins.has(origin);
   app.use(cors({ origin(origin, cb) { cb(null, allowedOrigin(origin)); }, credentials: true }));
   // Cross-origin form submissions must not use a browser's session cookies to write data.

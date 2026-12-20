@@ -1,4 +1,5 @@
 import { BrandMark } from '../components/BrandMark';
+import { LegalLinks } from '../components/SupportPages';
 import React, { useState } from 'react';
 
 export const VendorLogin: React.FC = () => {
@@ -134,6 +135,7 @@ export const VendorLogin: React.FC = () => {
           </div>
         </div>
 
+        <LegalLinks realm="vendor" newTab/>
         {/* Back Link */}
         <div className="text-center text-xs text-slate-600">
           Corporate Buyer or Admin?{' '}

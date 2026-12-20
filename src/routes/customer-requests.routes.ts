@@ -1,3 +1,4 @@
+import { publicBaseUrl } from '../runtime-config.js';
 import { allocateAuctionReference } from '../auction-reference.js';
 import { advanceProcurementQuotation, linkQuotationObligation, quotationCreationRequest, QuotationError } from '../billing/quotations.js';
 import { canManageProcurement, recordAssignment, requireEligibleAssignee, responsibleRecipient } from '../responsibility.js';
@@ -269,7 +270,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         activationExpiresAt
       );
 
-      const baseUrl = (process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
+      const baseUrl = (publicBaseUrl()).replace(/\/+$/, '');
       const setupUrl = `${baseUrl}/customer/setup-password?token=${activationToken}`;
       const emailResult = await sendCustomerActivationEmail(
         cleanEmail,
@@ -340,7 +341,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         return res.status(404).json({ error: 'No corporate organization found.' });
       }
 
-      const baseUrl = process.env.APP_BASE_URL || 'http://localhost:3000';
+      const baseUrl = publicBaseUrl();
 
       // 1. Fetch All Auctions for this Org
       const auctions = db.prepare(`
@@ -540,7 +541,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       });
       const savingsPercent = totalReserve > 0 ? ((totalSavings / totalReserve) * 100).toFixed(1) : '0.0';
 
-      const baseUrl = process.env.APP_BASE_URL || 'http://localhost:3000';
+      const baseUrl = publicBaseUrl();
       // Logged-in customer does not need a bearer token; session is authoritative.
       const observerUrl = `${baseUrl}/observer/${encodeURIComponent(auction.id)}`;
 
@@ -1113,7 +1114,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
   // Conversion reads and validates the current tender while holding the write lock.
   router.post('/admin/tender-requests/:id/convert', (req,res)=>{
     try {
-      const baseUrl=(process.env.APP_BASE_URL||'http://localhost:3000').replace(/\/+$/,'');
+      const baseUrl=(publicBaseUrl()).replace(/\/+$/,'');
       const convertTx=db.transaction(()=>{
         const request=byTenderId.get(req.params.id,req.params.id) as any;
         requirePendingTender(request);

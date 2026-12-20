@@ -1,4 +1,5 @@
 import { BrandMark } from '../components/BrandMark';
+import { LegalLinks } from '../components/SupportPages';
 import React, { useState } from 'react';
 
 export const CustomerLogin: React.FC = () => {
@@ -94,6 +95,7 @@ export const CustomerLogin: React.FC = () => {
           🔒 <strong>Enterprise Multi-Tenant Security:</strong> All plant facilities, specifications, and vendor allocations remain strictly confidential to your corporate organization.
         </div>
 
+        <LegalLinks realm="customer" newTab/>
         {/* RETURN TO PORTAL */}
         <div className="text-center pt-1">
           <a href="/customer/register" className="block text-sm font-semibold text-blue-700 underline mb-2">

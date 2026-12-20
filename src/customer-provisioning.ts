@@ -1,3 +1,4 @@
+import { publicBaseUrl } from './runtime-config.js';
 import {randomUUID} from 'node:crypto';
 import type Database from 'better-sqlite3';
 import {generateMagicToken} from './magic-link.js';
@@ -26,7 +27,7 @@ export function emailField(value: unknown): string {
 }
 
 export function activationUrl(token: string): string {
-  const base = (process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
+  const base = (publicBaseUrl()).replace(/\/+$/, '');
   return `${base}/customer/setup-password?token=${encodeURIComponent(token)}`;
 }
 

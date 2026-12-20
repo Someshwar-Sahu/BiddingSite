@@ -7,6 +7,7 @@ import {FormMessage,settingsUrl,useSettings,type PinStatus,type Version} from '.
 import {ProfileForm,PolicyForm,type Policy,type TextFields} from './BillingProfileForms';
 import {BankForm,BillingContactsForm,SecurityForm} from './BillingProtectedForms';
 import {SettingsHistory} from './BillingAudit';
+import {LegalContactSettings} from './LegalContactSettings';
 import type {ResponsibleEmployee} from './ResponsibilityControls';
 
 type Workspace={
@@ -18,7 +19,7 @@ type CompanySettings={
 };
 const sections={
   business:'Business Profile',bank:'Bank Details',policies:'Billing Policies',security:'Security',
-  companies:'Customer Billing Profiles',audit:'Audit History',
+  companies:'Customer Billing Profiles',legal:'Legal and Privacy',audit:'Audit History',
 } as const;
 type Section=keyof typeof sections;
 
@@ -66,6 +67,7 @@ function LoadedSettings({data,company,section}:{data:Workspace;company?:string;s
     {section==='policies'&&<PolicyForm initial={data.policy} endpoint={settingsUrl+'/policy'}/>}
     {section==='security'&&<SecurityForm status={status} setStatus={setStatus}/>}
     {section==='companies'&&<CompanyWorkspace active defaults={data.policy.values??undefined} onSecurity={security} initialCompany={company}/>}
+    {section==='legal'&&<LegalContactSettings/>}
     {section==='audit'&&<div className={panel}><h2 className="text-lg font-bold">Audit History</h2><SettingsHistory/></div>}
   </>;
 }

@@ -468,6 +468,9 @@ export function TokenAllocation({token,ordinal,admin=false}:{token:string;ordina
     {error?<p role="alert">{error} <button className={button} onClick={reload}>Retry</button></p>:
       loading||!data?<p role="status">Loading token…</p>:<>
         <h2 className="text-xl font-semibold">{data.reference} · {data.origin==='cancellation'?'Auction Pass':'Token '+data.ordinal}</h2>
+        {data.origin==='cancellation'&&<a className={button} href={'/api'+root+'/tokens/'+encodeURIComponent(token)+'/confirmation.pdf'}>
+          Download Auction Pass confirmation
+        </a>}
         <p>{data.refund?(data.refund.status==='completed'?'Refunded':'Refund locked'):data.reservation?(data.reservation.started_at?'Consumed':'Reserved'):
           data.available?'Available':'Funding reversed'} · Original unit price {money(data.unitPaise)}</p>
         {data.reservation&&<p><Link className="underline" to={root+'/quotations?quote='+encodeURIComponent(data.reservation.obligation_id)}>

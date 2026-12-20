@@ -232,7 +232,8 @@ function TermsReader({version,content,onClose}:{version:string;content:string;on
   </dialog>;
 }
 
-function FeeHistory({account,page,searching,onPage,onSearch}:{account:Account;page:number;searching:boolean;onPage:(page:number)=>void;onSearch:(value:string)=>void}) {
+function FeeHistory({account,page,searching,onPage,onSearch,termsPath}:{account:Account;page:number;searching:boolean;
+  onPage:(page:number)=>void;onSearch:(value:string)=>void;termsPath:string}) {
   const [view,setView]=useState<'agreements'|'offers'|'events'>('offers');
   const [query,setQuery]=useState('');
   const names={agreements:'Agreement versions',offers:'Offers',events:'Activity'};
@@ -254,7 +255,13 @@ function FeeHistory({account,page,searching,onPage,onSearch}:{account:Account;pa
         </tr></thead><tbody className="divide-y [&_td]:p-2 [&_td]:align-top">
           {view==='agreements' && account.agreements?.slice(0,20).map(row=><tr key={row.revision}>
             <td><strong>Version {row.revision}</strong><div>{row.previous_fee_paise!=null&&money(row.previous_fee_paise)+' → '}{money(row.fee_paise)}</div></td>
-            <td>{date(row.effective_at)}</td><td>{row.accepting_contact || 'Billing contact'}</td><td>{row.terms_version}</td>
+            <td>{date(row.effective_at)}</td><td>{row.accepting_contact || 'Billing contact'}</td>
+            <td className="space-y-1">
+              <a className="block font-semibold text-blue-800 underline underline-offset-2"
+                href={termsPath+'/agreements/'+row.revision+'/terms'}>{row.terms_version}</a>
+              <a className="block text-blue-800 underline underline-offset-2"
+                href={termsPath+'/agreements/'+row.revision+'/confirmation.pdf'}>Download agreement PDF</a>
+            </td>
           </tr>)}
           {view==='offers' && account.offers?.slice(0,20).map(row=><tr key={row.id}>
             <td><strong>{row.party==='admin'?'NexTrade proposal':'Company counteroffer'}</strong>
@@ -454,7 +461,7 @@ export function FeeWorkspace({endpoint='/api/customer/billing',admin=false,onAgr
           <button type="button" className={button} onClick={()=>setReading(true)}>Read Terms &amp; Conditions</button>
         </section>}
     </div>
-    {account.offers && <FeeHistory account={account} page={page} searching={historyReady!==historyRequest} onPage={setPage} onSearch={searchHistory}/>}
+    {account.offers && <FeeHistory account={account} page={page} searching={historyReady!==historyRequest} onPage={setPage} onSearch={searchHistory} termsPath={admin?'/api/admin/billing/fees/'+encodeURIComponent(account.company.id):'/api/customer/billing'}/>}
     {reading && <TermsReader version={account.termsVersion} content={account.terms} onClose={()=>setReading(false)}/>}
     <ConfirmModal isOpen={!!confirm} title={confirm ? actions[confirm.command.action] : ''} confirmText={confirm ? actions[confirm.command.action] : ''}
       message={confirm?.message ?? ''}

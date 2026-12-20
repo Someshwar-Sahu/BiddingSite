@@ -7,7 +7,9 @@ import {companyPaymentHistory,companyPaymentSummary,companyTokenSummary,decidePa
   listPendingPurchases,paymentClaimDirectory,paymentCompanies,PaymentError,paymentDocument,readPayment,recordUnallocatedCredit,reportPaymentClaim,reversePayment,submitPayment,tokenCompanies,
   type PaymentActor} from '../billing/payments.js';
 import {renderPaymentDocument} from '../billing/payment-pdf.js';
-import {readQuotationDocument} from '../billing/quotations.js';
+import {QuotationError,readQuotationDocument} from '../billing/quotations.js';
+import {confirmationDate,renderConfirmation} from '../billing/confirmation-pdf.js';
+import {formatPaise} from '../billing/money.js';
 import {BillingSettingsError} from '../billing/settings-history.js';
 import {publishNotification} from '../notifications.js';
 
@@ -28,7 +30,7 @@ export function createPaymentRouter(db:Database.Database,io:Server) {
     res.set('Cache-Control','no-store');
     try {await work(req,res);}
     catch(error) {
-      if (error instanceof PaymentError||error instanceof BillingSettingsError) res.status(error.status).json({error:error.message});
+      if (error instanceof PaymentError||error instanceof BillingSettingsError||error instanceof QuotationError) res.status(error.status).json({error:error.message});
       else next(error);
     }
   };
@@ -97,6 +99,24 @@ export function createPaymentRouter(db:Database.Database,io:Server) {
     }
     router.get(tokenRoot+'/:id/units',auth,handle((req,res)=>res.json(listEntitlementUnits(db,actor(req),id(req),
       integer(req.query.page??'0',0,Math.floor((Number.MAX_SAFE_INTEGER-1)/20)),typeof req.query.company==='string'?req.query.company:null))));
+    router.get(tokenRoot+'/:id/confirmation.pdf',auth,handle(async(req,res)=>{
+      const viewer=actor(req);
+      const organization=viewer.party==='customer'?viewer.org:null;
+      const record=db.prepare(`SELECT id,auction_id,obligation_id,quote_revision,unit_paise,issued_at
+        FROM billing_auction_passes WHERE id=? AND (? IS NULL OR organization_id=?)`).get(id(req),organization,organization) as
+        {id:string;auction_id:string;obligation_id:string;quote_revision:number;unit_paise:number;issued_at:number}|undefined;
+      if (!record) throw new PaymentError('Auction Pass confirmation unavailable.',404);
+      const quote=readQuotationDocument(db,viewer,record.obligation_id,record.quote_revision);
+      const reference='NTA-PASS-'+record.id;
+      const pdf=await renderConfirmation({title:'Auction Pass Confirmation',reference,issuer:quote.snapshot.issuer.legalName,logo:quote.logo,
+        fields:[['Company',quote.snapshot.customer.legalName],['Source auction',record.auction_id],
+          ['Source quotation',quote.row.reference+' / version '+record.quote_revision],
+          ['Quotation terms version',quote.snapshot.termsVersion],['Issued',confirmationDate(record.issued_at)],
+          ['Recorded original service value','INR '+formatPaise(record.unit_paise).slice(1)]],
+        notes:['This confirms issuance of one Auction Pass from eligible cancellation relief. It records the original service value, not refundable cash.',
+          'Check the current entitlement record to determine whether the pass is available, reserved, consumed or locked for a refund.']});
+      res.type('application/pdf').attachment(reference+'.pdf').send(pdf);
+    }));
     router.get(tokenRoot+'/:id/:ordinal',auth,handle((req,res)=>res.json(
       entitlementFunding(db,actor(req),id(req),integer(req.params.ordinal,1,Number.MAX_SAFE_INTEGER)))));
     router.post(root+'/claims/:id/report',auth,handle((req,res)=>{
@@ -118,7 +138,7 @@ export function createPaymentRouter(db:Database.Database,io:Server) {
     }));
   }
   const remote=(req:Request)=>{
-    const source=req.socket.remoteAddress??'unknown';
+    const source=req.ip??req.socket.remoteAddress??'unknown';
     if (!req.secure&&!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(source))
       throw new PaymentError('Finance access requires a secure connection.',403);
     return source;

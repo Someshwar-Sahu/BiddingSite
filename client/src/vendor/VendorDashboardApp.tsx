@@ -166,36 +166,37 @@ export const VendorDashboardApp: React.FC = () => {
     <div className="min-h-screen bg-app text-slate-700 flex flex-col font-sans">
       {/* 1. TOP NAVIGATION HEADER */}
       <header className="bg-navy border-b border-slate-800 sticky top-0 z-40 shadow-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="mx-auto grid max-w-7xl gap-2 px-4 py-2 sm:flex sm:min-h-16 sm:items-center sm:justify-between sm:gap-4 sm:px-6 lg:px-8">
           {/* Logo & Identity */}
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <BrandMark fallback="🏭"/>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm tracking-tight text-white">NexTrade</span>
                 <span className="text-[10px] bg-blue-900/60 text-blue-300 font-bold px-2 py-0.5 rounded border border-blue-700/60 font-mono">
                   SUPPLIER HUB
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">
+              <p className="break-words text-[11px] font-medium text-slate-400">
                 {profile?.companyName || 'Verified Supplier'}
               </p>
             </div>
           </div>
 
           {/* Quick Actions & Logout */}
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex flex-col text-right text-xs">
-              <span className="text-slate-300 font-semibold">{profile?.contactPerson || 'Representative'}</span>
-              <span className="text-slate-500 text-[10px]">{profile?.email}</span>
+          <div role="group" aria-label="Supplier actions" className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+            <div className="hidden min-w-0 flex-col text-right text-xs sm:flex">
+              <span className="break-words font-semibold text-slate-300">{profile?.contactPerson || 'Representative'}</span>
+              <span className="break-all text-[10px] text-slate-500">{profile?.email}</span>
             </div>
+            <a href="/vendor/help" className="rounded-lg px-1.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-blue-300">Help</a>
             <a href="/vendor/account" className="rounded-lg border border-slate-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-blue-300">Account &amp; security</a>
             <button
               type="button"
               onClick={handleLogout}
               className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <span>🚪</span>
+              <span aria-hidden="true">🚪</span>
               <span>Sign Out</span>
             </button>
           </div>

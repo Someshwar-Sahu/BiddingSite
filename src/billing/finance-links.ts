@@ -1,3 +1,4 @@
+import { publicBaseUrl } from '../runtime-config.js';
 import {createHash,randomBytes} from 'node:crypto';
 import type Database from 'better-sqlite3';
 import {auditPaymentAction,bankInstructions,canManagePayment,eligiblePayment,PaymentError,paymentBalance,paymentNotices,
@@ -9,7 +10,7 @@ const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
 
 function financeOrigin() {
   try {
-    const origin=new URL(process.env.APP_BASE_URL||'http://127.0.0.1:3000');
+    const origin=new URL(publicBaseUrl());
     if (origin.protocol==='https:'||(origin.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(origin.hostname))) return origin.origin;
   } catch { /* Return the controlled configuration error below. */ }
   throw new PaymentError('Secure finance access is unavailable. Configure the public HTTPS address.',503);

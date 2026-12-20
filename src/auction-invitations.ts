@@ -1,3 +1,4 @@
+import { publicBaseUrl } from './runtime-config.js';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { generateMagicToken } from './magic-link.js';
@@ -89,7 +90,7 @@ export async function deliverOperationalInvitation(db:Database.Database) {
     }
   }).immediate();
   if (!job) return;
-  const base=process.env.APP_BASE_URL||`http://localhost:${process.env.PORT||3000}`;
+  const base=publicBaseUrl();
   const pending=job.event==='postponed'?sendEmail({to:job.email,
     subject:'NexTrade auction postponed',html:'<p>The scheduled auction was postponed. NexTrade will send updated arrangements when a new start is confirmed.</p>'}):
     sendAuctionInvitationEmail(job.email,job.company_name,job.auction_id,job.title,job.schedule,

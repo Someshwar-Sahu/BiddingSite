@@ -56,7 +56,10 @@ function Capacity({summary}:{summary:Summary}) {
   return <div className="text-sm">
     {summary.policy.capacity>0?<p>{summary.used} of {summary.policy.capacity} slots used · {summary.available} available</p>:
       <p>Pay-later is not enabled for this company.</p>}
-    <p>{summary.policy.days?summary.policy.days+' days from quotation acceptance':'Pay-later days are unconfigured'} · {summary.policy.grace_minutes} minute verification grace</p>
+    <div className="flex flex-wrap items-center gap-x-2">
+      <p>{summary.policy.days?summary.policy.days+' days from quotation acceptance':'Pay-later days are unconfigured'} · {summary.policy.grace_minutes} minute verification grace</p>
+      <ContextHelp term="verification grace">A qualifying transfer submitted on time can remain under review for the configured grace period. It still uses a slot. Repeated submissions do not restart grace.</ContextHelp>
+    </div>
     {summary.grace&&<p className="text-amber-800">A payment is under verification after its deadline. New credit is paused.</p>}
     {summary.overdue.length>0&&<p className="text-red-800">{summary.overdue.length} overdue {summary.overdue.length===1?'obligation':'obligations'}. Settle overdue balances to restore eligible transactions.</p>}
   </div>;

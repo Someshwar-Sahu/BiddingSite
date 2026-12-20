@@ -11,6 +11,7 @@ import {BillingSettingsError,settingVersion,settingView,writeSetting} from '../b
 import {auditFilters,listSettingsAudit,maskBank,settingsAuditDetails} from '../billing/settings-audit.js';
 import {bankValues,businessValues,companyProfileValues,policyValues,safeVersion,settingsObject,settingText} from '../billing/settings-values.js';
 import {notifyBankChange} from '../billing/finance-links.js';
+import {legalContactDraft,saveLegalContactDraft} from '../legal-contact-drafts.js';
 
 const companyPolicyQuery=`SELECT unpaid_auction_limit AS unpaidAuctionLimit,pay_later_days AS payLaterDays,
   cancellation_cutoff_minutes AS cancellationCutoffMinutes,verification_grace_minutes AS verificationGraceMinutes FROM billing_company_policies WHERE organization_id=?`;
@@ -100,6 +101,8 @@ export function createAdminBillingSettingsRouter(db:Database.Database,io:Server)
   }));
 
   router.get('/pin',handle((req,res)=>{res.json(pinStatus(db,actor(req)));}));
+  router.get('/legal-contact',handle((_req,res)=>{res.json(legalContactDraft(db));}));
+  router.put('/legal-contact',handle((req,res)=>{res.json(saveLegalContactDraft(db,actor(req),req.body));}));
   router.put('/pin',handle((req,res)=>{res.json(managePin(db,actor(req),settingsObject(req.body)));}));
 
   router.put('/bank',handle((req,res)=>{
