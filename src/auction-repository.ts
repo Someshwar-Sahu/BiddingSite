@@ -1,5 +1,8 @@
 import Database from 'better-sqlite3';
 import { validateBid } from './bid-calculator.js';
+import type { Server } from 'socket.io';
+import { persistNotification, publishNotification } from './notifications.js';
+import { responsibleRecipient } from './responsibility.js';
 
 export interface LotRow {
   id: string;
@@ -30,15 +33,45 @@ export function parseUtcTimestamp(ts?: string | null): Date {
 /**
  * Atomically transitions an expired/ended auction to 'ended' and closes all of its lots.
  */
-export function closeExpiredAuction(db: Database.Database, auctionId: string): boolean {
+export function closeExpiredAuction(db: Database.Database, auctionId: string, io?: Server): boolean {
   const closeTx = db.transaction(() => {
     const res = db
       .prepare("UPDATE auctions SET status = 'ended' WHERE id = ? AND status IN ('scheduled','live','extended')")
       .run(auctionId);
     db.prepare("UPDATE lots SET status = 'closed' WHERE auction_id = ? AND status != 'closed' AND EXISTS (SELECT 1 FROM auctions WHERE id = ? AND status IN ('ended','cancelled'))").run(auctionId, auctionId);
-    return res.changes > 0;
+    return {changed:res.changes > 0, notice:res.changes ? auctionNotice(db,auctionId,'ended') : null};
   });
-  return closeTx();
+  const {changed,notice}=closeTx();
+  if (io && notice) {
+    // Admin control can invoke expiry inside its own transaction. Only broadcast committed rows.
+    if (db.inTransaction) queueMicrotask(()=>{
+      if (db.open && db.prepare('SELECT 1 FROM notifications WHERE id=?').get(notice.record.id))
+        publishNotification(io,notice);
+    });
+    else publishNotification(io,notice);
+  }
+  return changed;
+}
+
+function auctionNotice(db:Database.Database,id:string,state:'live'|'ended') {
+  const org=db.prepare('SELECT customer_org_id FROM auctions WHERE id=? AND responsible_user_id IS NOT NULL').pluck().get(id);
+  if (typeof org!=='string') return null;
+  const target=responsibleRecipient(db,org,'auction',id);
+  if (!target.recipient_user_ids.length) return null;
+  return persistNotification(db,{recipient_role:'customer',...target,
+    type:state==='live'?'auction_live':'auction_concluded',reference_id:id,
+    title:'Auction '+(state==='live'?'started':'ended')+': '+id,
+    message:state==='live'?'Bidding is now open.':'Bidding has closed. Open the auction for details.',
+    target_url:'/customer/auctions/'+encodeURIComponent(id),dedupeKey:JSON.stringify(['automatic',id,state])});
+}
+
+export function markAuctionLive(db:Database.Database,id:string,io:Server) {
+  const result=db.transaction(()=>{
+    const updated=db.prepare("UPDATE auctions SET status='live' WHERE id=? AND status='scheduled'").run(id);
+    return {changed:updated.changes>0,notice:updated.changes ? auctionNotice(db,id,'live') : null};
+  }).immediate();
+  publishNotification(io,result.notice);
+  return result.changed;
 }
 
 /**

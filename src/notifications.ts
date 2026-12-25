@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { Server as SocketIOServer } from 'socket.io';
@@ -6,6 +7,9 @@ import { parseCookies, validateSession } from './auth.js';
 export interface NotificationPayload {
   recipient_role: 'admin' | 'customer' | 'all';
   recipient_org_id?: string | null;
+  recipient_user_ids?: readonly string[];
+  emailRecipients?: boolean;
+  dedupeKey?: string;
   title: string;
   message: string;
   type:
@@ -21,65 +25,65 @@ export interface NotificationPayload {
   target_url?: string | null;
 }
 
-export function createNotification(
-  db: Database.Database,
-  io: SocketIOServer | null,
-  payload: NotificationPayload
-) {
-  const id = `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+export function customerNotificationRoom(companyId:string,userId:string) {
+  return 'notification:customer:'+JSON.stringify([companyId,userId]);
+}
+
+export function persistNotification(db:Database.Database,payload:NotificationPayload) {
+  if (!db.inTransaction) throw new Error('Notification recipients and delivery jobs require a write transaction.');
+  const targeted = payload.recipient_user_ids !== undefined;
+  const company = payload.recipient_org_id || null;
+  if (targeted && (payload.recipient_role!=='customer' || !company)) throw new Error('Private recipient lists require a customer company.');
+  const id = 'notif_'+randomUUID();
   const now = new Date().toISOString();
+  const record = {id,recipient_role:payload.recipient_role,recipient_org_id:company,title:payload.title,message:payload.message,
+    type:payload.type,reference_id:payload.reference_id??null,target_url:payload.target_url??null,is_read:0,created_at:now};
+  const inserted = db.prepare(`INSERT INTO notifications (id,recipient_role,recipient_org_id,title,message,type,
+      reference_id,target_url,is_read,created_at,targeted,dedupe_key)
+    VALUES (?,?,?,?,?,?,?,?,0,?,?,?) ON CONFLICT(dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`)
+    .run(id,record.recipient_role,company,record.title,record.message,record.type,record.reference_id,record.target_url,
+      now,Number(targeted),payload.dedupeKey??null);
+  if (!inserted.changes) return null;
 
-  try {
-    db.prepare(`
-      INSERT INTO notifications (
-        id, recipient_role, recipient_org_id, title, message, type, 
-        reference_id, target_url, is_read, created_at
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-    `).run(
-      id,
-      payload.recipient_role,
-      payload.recipient_org_id || null,
-      payload.title,
-      payload.message,
-      payload.type,
-      payload.reference_id || null,
-      payload.target_url || null,
-      now
-    );
-
-    const record = {
-      id,
-      ...payload,
-      is_read: 0,
-      created_at: now,
-    };
-
-    // A cached Socket.IO room is not permanent authorization: re-check every
-    // recipient's current login before sending any private notification.
-    if (io) {
-      for (const peer of io.sockets.sockets.values()) {
-        if (typeof peer.data.revalidateRealtimeAccess === 'function') peer.data.revalidateRealtimeAccess();
-      }
-      if (payload.recipient_role === 'admin' || payload.recipient_role === 'all') {
-        io.to('role:admin').emit('new_notification', record);
-      }
-      if (payload.recipient_role === 'customer' || payload.recipient_role === 'all') {
-        if (payload.recipient_org_id) {
-          io.to(`org:${payload.recipient_org_id}`).emit('new_notification', record);
-        } else {
-          io.to('role:customer').emit('new_notification', record);
-        }
-      }
+  const recipients:string[] = [];
+  if (company && payload.recipient_role==='customer' && (targeted || payload.emailRecipients)) {
+    const selected = new Set(payload.recipient_user_ids);
+    for (const userId of db.prepare(`SELECT id FROM platform_users WHERE organization_id=? AND role='customer'
+      AND status='active' AND password_hash<>''`).pluck().all(company) as string[]) {
+      if (targeted && !selected.has(userId)) continue;
+      recipients.push(userId);
+      if (targeted) db.prepare('INSERT INTO notification_recipients VALUES (?,?,?)').run(id,company,userId);
+      if (payload.emailRecipients) db.prepare('INSERT INTO notification_email_outbox (notification_id,organization_id,user_id) VALUES (?,?,?)')
+        .run(id,company,userId);
     }
+  }
+  return {record,targeted,recipients};
+}
 
-    return record;
-  } catch (err) {
-    console.warn('Failed to persist notification:', err);
-    return null;
+export function publishNotification(io:SocketIOServer|null,pending:ReturnType<typeof persistNotification>) {
+  if (!io || !pending) return;
+  const {record,targeted,recipients} = pending;
+  for (const peer of io.sockets.sockets.values()) peer.data.revalidateRealtimeAccess?.();
+  if (targeted && record.recipient_org_id) {
+    for (const userId of recipients) io.to(customerNotificationRoom(record.recipient_org_id,userId)).emit('new_notification',record);
+    return;
+  }
+  if (record.recipient_role==='admin' || record.recipient_role==='all') io.to('role:admin').emit('new_notification',record);
+  if (record.recipient_role==='customer' || record.recipient_role==='all') {
+    io.to(record.recipient_org_id?'org:'+record.recipient_org_id:'role:customer').emit('new_notification',record);
   }
 }
 
+export function createNotification(db:Database.Database,io:SocketIOServer|null,payload:NotificationPayload) {
+  try {
+    const pending=db.transaction(()=>persistNotification(db,payload)).immediate();
+    publishNotification(io,pending);
+    return pending?.record??null;
+  } catch (error) {
+    console.warn('Failed to persist notification:',error);
+    return null;
+  }
+}
 export function createNotificationsRouter(db: Database.Database, io?: SocketIOServer): Router {
   const router = Router();
 
@@ -131,15 +135,17 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
     return null;
   }
 
-  function canAccessNotification(caller: Exclude<NotifCaller, null>, notif: any): boolean {
-    if (caller.realm === 'admin') {
-      return notif.recipient_role === 'admin' || notif.recipient_role === 'all';
-    }
-    const roleMatches = notif.recipient_role === 'customer' || notif.recipient_role === 'all';
-    const orgMatches = !notif.recipient_org_id || notif.recipient_org_id === caller.organizationId;
-    return roleMatches && orgMatches;
+  function scope(caller:Exclude<NotifCaller,null>) {
+    if (caller.realm==='admin') return {filter:"n.targeted=0 AND n.recipient_role IN ('admin','all')",args:[]};
+    return {filter:`n.recipient_role IN ('customer','all') AND (n.recipient_org_id=? OR n.recipient_org_id IS NULL)
+      AND (n.targeted=0 OR EXISTS (SELECT 1 FROM notification_recipients r WHERE r.notification_id=n.id
+        AND r.organization_id=? AND r.user_id=?))`,args:[caller.organizationId,caller.organizationId,caller.userId]};
   }
 
+  function canAccessNotification(caller:Exclude<NotifCaller,null>, id:unknown) {
+    const {filter,args}=scope(caller);
+    return Boolean(db.prepare(`SELECT 1 FROM notifications n WHERE n.id=? AND ${filter}`).get(id,...args));
+  }
   // 1. Get notifications strictly scoped to the authenticated realm
   router.get('/notifications', (req, res) => {
     try {
@@ -148,18 +154,15 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
         return res.status(401).json({ error: 'Authentication required for notifications realm.' });
       }
 
-      const filter = caller.realm === 'admin'
-        ? "n.recipient_role IN ('admin', 'all')"
-        : "n.recipient_role IN ('customer', 'all') AND (n.recipient_org_id = ? OR n.recipient_org_id IS NULL)";
-      const params = caller.realm === 'admin' ? [caller.userId] : [caller.userId, caller.organizationId];
-      const notifications = db.prepare(`
-        SELECT n.*, COALESCE(s.is_read, 0) AS is_read
-        FROM notifications n
-        LEFT JOIN notification_user_states s ON s.notification_id = n.id AND s.user_id = ?
-        WHERE ${filter} AND COALESCE(s.is_dismissed, 0) = 0
-        ORDER BY n.created_at DESC LIMIT 40
-      `).all(...params) as any[];
-      return res.json({ notifications, unreadCount: notifications.filter(n => !n.is_read).length });
+      const {filter,args}=scope(caller);
+      const visible=`FROM notifications n LEFT JOIN notification_user_states s ON s.notification_id=n.id AND s.user_id=?
+        WHERE ${filter} AND COALESCE(s.is_dismissed,0)=0`;
+      const params=[caller.userId,...args];
+      const notifications=db.prepare(`SELECT n.id,n.recipient_role,n.recipient_org_id,n.title,n.message,n.type,
+        n.reference_id,n.target_url,n.created_at,COALESCE(s.is_read,0) AS is_read ${visible}
+        ORDER BY n.created_at DESC,n.rowid DESC LIMIT 40`).all(...params);
+      const unreadCount=db.prepare(`SELECT COUNT(*) ${visible} AND COALESCE(s.is_read,0)=0`).pluck().get(...params);
+      return res.json({notifications,unreadCount});
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -176,7 +179,7 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
       const notif = db.prepare('SELECT * FROM notifications WHERE id = ?').get(req.params.id) as any;
       if (!notif) return res.status(404).json({ error: 'Notification not found' });
 
-      if (!canAccessNotification(caller, notif)) {
+      if (!canAccessNotification(caller, req.params.id)) {
         return res.status(403).json({ error: 'Unauthorized to modify this notification.' });
       }
 
@@ -197,13 +200,10 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
         return res.status(401).json({ error: 'Authentication required for notifications realm' });
       }
 
-      const filter = caller.realm === 'admin'
-        ? "recipient_role IN ('admin', 'all')"
-        : "recipient_role IN ('customer', 'all') AND (recipient_org_id = ? OR recipient_org_id IS NULL)";
-      const params = caller.realm === 'admin' ? [caller.userId] : [caller.userId, caller.organizationId];
-      db.prepare(`INSERT INTO notification_user_states (notification_id, user_id, is_read)
-        SELECT id, ?, 1 FROM notifications WHERE ${filter}
-        ON CONFLICT(notification_id, user_id) DO UPDATE SET is_read = 1`).run(...params);
+      const {filter,args}=scope(caller);
+      db.prepare(`INSERT INTO notification_user_states (notification_id,user_id,is_read)
+        SELECT n.id,?,1 FROM notifications n WHERE ${filter}
+        ON CONFLICT(notification_id,user_id) DO UPDATE SET is_read=1`).run(caller.userId,...args);
       return res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -221,7 +221,7 @@ export function createNotificationsRouter(db: Database.Database, io?: SocketIOSe
       const notif = db.prepare('SELECT * FROM notifications WHERE id = ?').get(req.params.id) as any;
       if (!notif) return res.status(404).json({ error: 'Notification not found' });
 
-      if (!canAccessNotification(caller, notif)) {
+      if (!canAccessNotification(caller, req.params.id)) {
         return res.status(403).json({ error: 'Unauthorized to delete this notification.' });
       }
 

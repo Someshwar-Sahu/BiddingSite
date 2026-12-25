@@ -15,6 +15,7 @@ export interface Lot {
 
 export interface TenderRequest {
   can_modify?: boolean;
+  responsible_name?: string | null;
   id: string;
   request_number: string;
   title: string;
@@ -55,6 +56,7 @@ export interface TenderRequest {
 
 export interface Auction {
   can_amend?: boolean;
+  responsible_name?: string | null;
   id: string;
   title: string;
   customer_org_id: string;

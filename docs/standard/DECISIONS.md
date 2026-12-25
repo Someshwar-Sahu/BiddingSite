@@ -15,3 +15,4 @@ Recorded 25 December 2026 from the owner discussion. Dates below identify the pl
 | D08 | Deferred | Manual company restriction is a possible later option. Keep new auctions unrestricted by payments. R18. |
 | D09 | Proposed operational default | Use disposable isolated data first. Existing Advanced data stays available there. Any future transfer of real companies, accounts or history needs a separate mapping and owner decision. R20. |
 | D10 | Agreed process | Owner runs commands, tests and visual acceptance. Agent reads files, prepares approved changes and maintains evidence. Each phase requires explicit approval. No automatic commit, push, merge or deployment. |
+| D12 | 25 December 2026 · Owner authorized deferral | Close Phase 1 and address the stale Admin page after logout first in Phase 2. Verify Customer and Vendor behavior as well. Preserve server-side revocation and distinguish connectivity loss from sign-out. R02, R08. |

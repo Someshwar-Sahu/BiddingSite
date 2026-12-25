@@ -1,5 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { SearchableSelect } from '../../components/SearchableSelect';
 
 export type Company = {id:string;name:string;gstin?:string|null};
 export type Directory = {companies:Company[];suggestions:Company[]};
@@ -22,106 +22,20 @@ export function CompanyIdentity({company}:{company:Company}) {
   return <><span className="block break-words font-semibold text-slate-900">{company.name}</span><span className="block break-all text-xs text-slate-600">{company.id}{company.gstin && ` · GSTIN ${company.gstin}`}</span></>;
 }
 
-export function CompanyPicker({directory,value,onChange,label='Search all companies',disabled=false,allowClear=true}: {
-  directory:Directory;value:string;onChange:(id:string)=>void;label?:string;disabled?:boolean;allowClear?:boolean;
+export function CompanyPicker({directory,value,onChange,label='Search all companies',disabled=false,allowClear=true,required=false}: {
+  directory:Directory;value:string;onChange:(id:string)=>void;label?:string;disabled?:boolean;allowClear?:boolean;required?:boolean;
 }) {
-  const id=useId();
-  const anchor=useRef<HTMLInputElement>(null);
-  const popup=useRef<HTMLDivElement>(null);
-  const list=useRef<HTMLUListElement>(null);
-  const [query,setQuery]=useState('');
-  const [open,setOpen]=useState(false);
-  const [highlight,setHighlight]=useState(-1);
-  const [position,setPosition]=useState<CSSProperties>();
-  const selected=directory.companies.find(company=>company.id===value);
-  const term=query.trim().toLowerCase();
-  const matches=directory.companies.filter(company=>[company.name,company.id,company.gstin??''].some(x=>x.toLowerCase().includes(term)));
-  function select(company:Company) {
-    anchor.current?.focus();
-    onChange(company.id);setQuery('');setHighlight(-1);setOpen(false);
-  }
-  useLayoutEffect(()=>{
-    if (!open || disabled) return;
-    const viewport=window.visualViewport;
-    function place() {
-      const input=anchor.current?.getBoundingClientRect();
-      if (!input) return;
-      const top=viewport?.offsetTop??0;
-      const bottom=top+(viewport?.height??window.innerHeight);
-      const below=bottom-input.bottom-8;
-      const above=input.top-top-8;
-      if (input.bottom<top || input.top>bottom) {setOpen(false);return;}
-      const opensAbove=below<224 && above>below;
-      const viewportLeft=viewport?.offsetLeft??0;
-      const viewportWidth=viewport?.width??window.innerWidth;
-      const width=Math.min(input.width,viewportWidth);
-      const left=Math.max(viewportLeft,Math.min(input.left,viewportLeft+viewportWidth-width));
-      setPosition({left,width,
-        maxHeight:Math.max(0,Math.min(264,opensAbove?above:below)),
-        ...(opensAbove?{bottom:window.innerHeight-input.top+4}:{top:input.bottom+4})});
-    }
-    function outside(event:PointerEvent) {
-      if (event.target instanceof Node && !anchor.current?.contains(event.target) && !popup.current?.contains(event.target)) {
-        setOpen(false);setHighlight(-1);
-      }
-    }
-    place();
-    const observer=new ResizeObserver(place);
-    if (anchor.current) observer.observe(anchor.current);
-    window.addEventListener('resize',place);
-    window.addEventListener('scroll',place,true);
-    viewport?.addEventListener('resize',place);
-    viewport?.addEventListener('scroll',place);
-    document.addEventListener('pointerdown',outside);
-    return ()=>{
-      observer.disconnect();
-      window.removeEventListener('resize',place);
-      window.removeEventListener('scroll',place,true);
-      viewport?.removeEventListener('resize',place);
-      viewport?.removeEventListener('scroll',place);
-      document.removeEventListener('pointerdown',outside);
-    };
-  },[open,disabled]);
-  useEffect(()=>{
-    const results=list.current;
-    const option=results?.children[highlight] as HTMLElement|undefined;
-    if (!results || !option) return;
-    const offset=option.offsetTop;
-    if (offset<results.scrollTop) results.scrollTop=offset;
-    else if (offset+option.offsetHeight>results.scrollTop+results.clientHeight)
-      results.scrollTop=offset+option.offsetHeight-results.clientHeight;
-  },[open,highlight]);
   return <div className="space-y-3">
     {directory.suggestions.length>0 && <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
       <p className="mb-2 text-sm font-bold text-slate-900">Suggested companies</p>
-      <div className="grid gap-2 sm:grid-cols-2">{directory.suggestions.map(company=><button key={company.id} type="button" className="rounded-lg border border-blue-100 bg-white p-2 text-left hover:border-blue-400" onClick={()=>select(company)}><CompanyIdentity company={company}/></button>)}</div>
+      <div className="grid gap-2 sm:grid-cols-2">{directory.suggestions.map(company=><button key={company.id} type="button" disabled={disabled}
+        className="rounded-lg border border-blue-100 bg-white p-2 text-left hover:border-blue-400" onClick={()=>onChange(company.id)}><CompanyIdentity company={company}/></button>)}</div>
     </div>}
-    <div className="max-w-xl">
-      <label htmlFor={id} className="text-sm font-semibold text-slate-800">{label}</label>
-      <input ref={anchor} id={id} role="combobox" type="search" disabled={disabled} autoComplete="off" value={query} placeholder="Company name, organization ID or GSTIN" className={field}
-        aria-expanded={open && !disabled} aria-autocomplete="list" aria-controls={open && !disabled?`${id}-matches`:undefined} aria-activedescendant={open && !disabled && matches[highlight]?`${id}-${highlight}`:undefined}
-        onFocus={()=>setOpen(true)} onClick={()=>setOpen(true)} onChange={event=>{setQuery(event.target.value);setOpen(true);setHighlight(-1);}}
-        onKeyDown={event=>{
-          if (event.key==='Tab') {setOpen(false);setHighlight(-1);return;}
-          if (event.key==='Escape' && open) {event.preventDefault();event.stopPropagation();setOpen(false);setHighlight(-1);return;}
-          if (event.key==='ArrowDown'||event.key==='ArrowUp') {
-            event.preventDefault();setOpen(true);
-            if (matches.length) setHighlight(i=>event.key==='ArrowDown'?(i+1)%matches.length:(i<=0?matches.length-1:i-1));
-          } else if (event.key==='Enter' && open) {
-            event.preventDefault();if (matches[highlight]) select(matches[highlight]);
-          }
-        }} />
-      {open && !disabled && position && createPortal(<div ref={popup} style={position} className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-        <ul ref={list} id={`${id}-matches`} role="listbox" aria-label="Matching companies" className="relative overflow-y-auto overscroll-contain p-1">
-          {matches.map((company,index)=><li key={company.id} id={`${id}-${index}`} role="option" aria-selected={value===company.id} onMouseDown={event=>event.preventDefault()} onClick={()=>select(company)} className={`cursor-pointer rounded-lg px-3 py-2 ${highlight===index?'bg-blue-100':'hover:bg-slate-50'}`}><CompanyIdentity company={company}/></li>)}
-        </ul>
-        {matches.length===0 && <p role="status" className="p-3 text-sm text-slate-600">No companies match this search.</p>}
-      </div>,document.body)}
-    </div>
-    {selected && <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3" role="status">
-      <div><span className="text-xs font-semibold text-emerald-900">Selected company</span><CompanyIdentity company={selected}/></div>
-      {allowClear && !disabled && <button className={secondary} type="button" onClick={()=>onChange('')}>Clear selection</button>}
-    </div>}
+    <SearchableSelect options={directory.companies.map(company=>({
+      id:company.id,primary:company.name,secondary:company.id+(company.gstin?' · GSTIN '+company.gstin:''),
+      searchFields:[company.name,company.id,company.gstin??''],
+    }))} value={value} onChange={onChange} label={label} disabled={disabled} required={required} allowClear={allowClear}
+      placeholder="Company name, organization ID or GSTIN" emptyMessage="No companies match this search." resultsLabel="Matching companies"/>
   </div>;
 }
 

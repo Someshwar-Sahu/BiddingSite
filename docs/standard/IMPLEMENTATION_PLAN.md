@@ -12,6 +12,8 @@ Draft · 25 December 2026 · Read PROGRESS.md and DECISIONS.md before each phase
 
 ## Delivery sequence
 
+Phase 2 first correction (D12) · Clear protected views and redirect tabs sharing a signed-out session to their own portal login. Handle confirmed session expiry and browser history restoration. Keep unrelated sessions independent. Verify across Admin, Customer and Vendor before scheduling work. Network interruption alone must preserve reconnect behavior.
+
 | Phase | Requirements | Deliverable and acceptance |
 |---|---|---|
 | 1 | R01–03 | Onboarding through procurement, employee responsibility, secure targeted notifications. Demonstrate two companies and multiple employees. |

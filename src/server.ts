@@ -23,6 +23,7 @@ import {
 } from './auth.js';
 import { registerAuctionSockets, isVendorPresentInAuction } from './sockets/auction-socket.js';
 import { startAuctionTicker } from './sockets/clock-ticker.js';
+import { startNotificationEmails } from './notification-outbox.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -129,12 +130,12 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   app.use('/api', createAuthRouter(db, io));
   app.use('/api', createPublicRegistrationRouter(db));
   app.use('/api', createNotificationsRouter(db, io));
-  app.use('/', createPublicRouter(repo, db));
+  app.use('/', createPublicRouter(repo, db, io));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createAdminRegistrationRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createEmployeeAccessRouter(db, io));
   app.use('/api/admin', requireAdminAuth(db), createAdminAuctionsRouter(db, repo, io));
-  app.use('/api/vendor', createVendorPortalRouter(db, isVendorPresentInAuction));
+  app.use('/api/vendor', createVendorPortalRouter(db, isVendorPresentInAuction, io));
   app.use('/api', createCustomerRequestsRouter(db, io));
 
   // Explicit error responses keep malformed input from leaking stack traces or
@@ -154,6 +155,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   // Start 1-second countdown clock ticker
   const ticker = startAuctionTicker(io, db);
   httpServer.on('close', () => clearInterval(ticker));
+  httpServer.on('close', startNotificationEmails(db));
 
   return { app, httpServer, io };
 }

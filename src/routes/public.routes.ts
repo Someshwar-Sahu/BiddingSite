@@ -25,7 +25,7 @@ function escapeHtml(val: any): string {
     .replace(/'/g, '&#39;');
 }
 
-export function createPublicRouter(repo: AuctionRepository, db: Database.Database): Router {
+export function createPublicRouter(repo: AuctionRepository, db: Database.Database, io?: import('socket.io').Server): Router {
   const router = Router();
 
   // Health check
@@ -468,11 +468,12 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       const now = new Date();
       const endTime = parseUtcTimestamp(auction.current_end);
       if (now >= endTime) {
-        closeExpiredAuction(db, auction.id);
+        closeExpiredAuction(db, auction.id, io);
         auction.status = 'ended';
       }
     }
 
+    const {responsible_user_id,responsibility_version,created_by_user_id,...roomAuction}=auction;
     const rawLots = repo.getLotsForAuction(req.params.id);
 
     if (viewerRole === 'vendor') {
@@ -488,7 +489,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
         `)
         .all(req.params.id, viewerVendorId);
 
-      return res.json({ auction, lots, bids: selfBids });
+      return res.json({ auction:roomAuction, lots, bids: selfBids });
     }
 
     const bids = db
@@ -503,7 +504,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       `)
       .all(req.params.id);
 
-    res.json({ auction, lots: rawLots, bids });
+    res.json({ auction:roomAuction, lots: rawLots, bids });
   });
 
   // Authorized Settlement Audit PDF Download for Admin & Observer Rooms
@@ -536,7 +537,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
         const now = new Date();
         const endTime = parseUtcTimestamp(auction.current_end);
         if (now >= endTime) {
-          closeExpiredAuction(db, auction.id);
+          closeExpiredAuction(db, auction.id, io);
           auction.status = 'ended';
         }
       }

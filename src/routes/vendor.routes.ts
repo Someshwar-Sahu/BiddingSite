@@ -27,7 +27,7 @@ function emailInUse(db: Database.Database, email: string, vendorId: string): boo
   return Boolean(anotherVendor || platformUser);
 }
 
-export function createVendorPortalRouter(db: Database.Database, getPresenceCheck?: (auctionId: string, vendorId: string) => boolean): Router {
+export function createVendorPortalRouter(db: Database.Database, getPresenceCheck?: (auctionId: string, vendorId: string) => boolean, io?: import('socket.io').Server): Router {
   const router = Router();
 
   // Helper to extract authenticated vendorId from session
@@ -433,7 +433,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
 
       const currentEnd = parseUtcTimestamp(auction.current_end);
       if ((auction.status === 'live' || auction.status === 'extended') && currentEnd && currentEnd <= new Date()) {
-        closeExpiredAuction(db, auction.id);
+        closeExpiredAuction(db, auction.id, io);
         auction.status = 'ended';
       }
 

@@ -1,4 +1,6 @@
 import Database from 'better-sqlite3';
+import { migrateAuctionReferenceHistory } from './auction-reference.js';
+import { migrateResponsibilities } from './responsibility-migration.js';
 
 export function initializeDatabase(dbPath: string = ':memory:'): Database.Database {
   const db = new Database(dbPath);
@@ -6,6 +8,8 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
   // Enable WAL mode for high concurrency and enforce foreign keys
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  // Enforce append-only assignment history even for SQLite REPLACE.
+  db.pragma('recursive_triggers = ON');
 
   try {
     db.exec('BEGIN IMMEDIATE');
@@ -450,6 +454,8 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     if (!orgCols.has('setup_token_expires_at')) {
       db.exec('ALTER TABLE organizations ADD COLUMN setup_token_expires_at DATETIME;');
     }
+    migrateResponsibilities(db);
+    migrateAuctionReferenceHistory(db);
     db.exec('COMMIT');
   } catch (migErr) {
     if (db.inTransaction) db.exec('ROLLBACK');

@@ -1,7 +1,7 @@
 import { Server as SocketIOServer } from 'socket.io';
 import Database from 'better-sqlite3';
 import { getAuctionTimerState, type AuctionTimerConfig } from '../auction-timer.js';
-import { parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
+import { parseUtcTimestamp, closeExpiredAuction, markAuctionLive } from '../auction-repository.js';
 import {emitScopedAuctionStatus} from './auction-events.js';
 
 export function startAuctionTicker(io: SocketIOServer, db: Database.Database): NodeJS.Timeout {
@@ -37,14 +37,14 @@ export function startAuctionTicker(io: SocketIOServer, db: Database.Database): N
       // 1. Transition SCHEDULED -> LIVE before announcing a live room to clients.
       // Otherwise the UI can enable Submit Bid one tick before the DB permits it.
       if (state.status === 'live' && auction.status === 'scheduled') {
-        db.prepare("UPDATE auctions SET status = 'live' WHERE id = ?").run(auction.id);
+        if (!markAuctionLive(db,auction.id,io)) continue;
         io.to(`auction:${auction.id}`).emit('auction_started', { auctionId: auction.id });
         emitScopedAuctionStatus(io, db, auction.id, auction.customer_org_id, 'live');
       }
 
       // 2. Transition LIVE -> ENDED when timer expires (Atomically closes lots)
       if (state.status === 'ended' && auction.status !== 'ended') {
-        closeExpiredAuction(db, auction.id);
+        if (!closeExpiredAuction(db, auction.id,io)) continue;
         io.to(`auction:${auction.id}`).emit('auction_ended', { auctionId: auction.id });
         emitScopedAuctionStatus(io, db, auction.id, auction.customer_org_id, 'ended');
       }

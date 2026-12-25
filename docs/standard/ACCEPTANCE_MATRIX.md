@@ -1,5 +1,27 @@
 # Standard acceptance matrix
 
+Phase 1 · All eight suites below passed on changes following 655abd8. Evidence in NexTrade-QA/standard-phase1-pVNYPx/results.txt and owner console marker STANDARD_PHASE1_PASSED. Both fingerprints passed per owner console.
+
+- R01 · standard-registration and standard-employee-ui cover activation into procurement, applicant review, duplicate names and employee access.
+- R02 · standard-responsibility covers migration from Phase 0, direct and tender assignment, server references, rejection of invalid transfers and deactivation rollback. Include report-access-regression and rejoin-security-regression.
+- R03 · standard-responsibility and standard-notice-lifecycle cover private recipients, socket delivery, read state, retry, automatic start and close, rollback and restart with captured mail. Include auction-event-scope-regression and auction-expiry-regression. Real SMTP delivery and later report-ready messages remain unverified.
+- Owner accepted Phase 1 on 25 December 2026 with D12 carried into Phase 2. Admin Registrations remained visible with a load error until refresh after logout. No authorization bypass established.
+- D12 pending · In each portal sign out in one of two tabs. Verify both clear protected data without refresh, Back cannot restore it, revoked requests fail and unrelated sessions remain active. Test expiry, offline recovery and server sign-out failure separately.
+
+Phase 1 staged test and worker SHA-256 values
+
+```text
+auction-event-scope-regression.mjs 1AEC067BFBCC48B7ADCFCF3C5DD2EAE923816500DB692E997559126DAA1FA517
+auction-expiry-regression.mjs AAE651A2213188C4A748F023C9B15B290D758BBD0E6ED15C6FA31F43282D54FD
+auction-reference-worker.mjs 688D77C5701E3ED0E51F27B1FF365D371997AD5F1715AB603F51A4874A424764
+rejoin-security-regression.mjs 36DFAF259D8CF3CF02A42986EB8C32A5DC0F0A51099788621158626C48206C0C
+report-access-regression.mjs 4602A349CD5711DAB8F873D58C093ED628EB708E682D210D667E695626E83CCD
+standard-employee-ui.mjs E425C6873D57CD84C4D9B153D21C64977795E933946A619E911D8F69D047EF11
+standard-notice-lifecycle.mjs 4A978179A39611CDC5A59D93CD62A6FD3835E4D3C3AA11E2C7E96EB38A1799F9
+standard-registration.mjs 06D32160CC27F3DA296FAF762FD1D8EB0974B2FBE1FD5A06036AF19F0B6192A8
+standard-responsibility.mjs 26C572476D7DE0268B829EA295D75D1B3FE3FE0CACA4CAA3EF6DFFFFE6C396F5
+```
+
 A00 automated baseline passed 25 December 2026. standard-extra-02Nb6N browser-acceptance.log confirms all 20 Chromium checkpoints and clean shutdown. Together with earlier results this completes 18/18 legacy suites and 121/121 distinct Vitest cases across runs. The five additional checks are phase0a4-schedule, phase0a4-commercial (adapted), phase0a3-tender, phase0a3-ui and phase0a3-amendments. The dated entries below preserve prior attempts. New R01–20 behavior still requires phase-specific verification.
 
 R10 release blocker test: compare authenticated company and Admin with a signed-out valid external invite over initial HTTP state, live bid, refresh and reconnect. Require anonymous data for the external viewer and deny internal settlement PDF access. Retest wrong company, expired and revoked links. Existing observer checkpoint 11 does not prove these distinctions.

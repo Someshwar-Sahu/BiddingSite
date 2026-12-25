@@ -1,5 +1,19 @@
 # Standard progress
 
+25 December 2026 · Phase 1 closed with owner UI acceptance and one explicit R02 carryover under D12. Owner Git checkpoint pending on feature/manual-billing. After commit and approval, begin Phase 2 with cross-tab logout before scheduling changes.
+
+Phase 1 automated verification passed on the owner run in NexTrade-QA/standard-phase1-pVNYPx. Preflight, both type checks, both builds, both fingerprints and all eight suites passed. Owner reported STANDARD_PHASE1_PASSED. Owner reviewed using node NexTrade-QA\manual-phase1.mjs and reported the Admin Registrations screen remained visible after logout until refresh.
+
+## Earlier checkpoints
+
+25 December 2026 · Phase 0 committed by owner at 655abd8 on feature/manual-billing. Phase 1 R01–03 implementation pending owner verification and UI acceptance. Preserved direct activation and reviewed registration. Added responsibility history, company-scoped employee selection, reassignment, deactivation handling, targeted notifications and retryable email delivery. Unassigned records remain visible to permitted colleagues and require Admin assignment before buyer changes. References are allocated on the server for new auctions. No billing gate.
+
+Owner CMD from E:\Projects\BiddingSite-Manual
+
+    node NexTrade-QA\run-standard-phase1.mjs
+
+Local ignored runner and test sources remain separate from generated standard-phase1-* evidence. Keep standard-core-81PQew for its Phase 0 schema module and retain baseline-sources. No Phase 1 tests run yet. After a green run review onboarding, reassignment and notification isolation with synthetic users. No persistent migration, public use or Phase 2 work. Report delivery checks follow the report workflow in Phase 4.
+
 25 December 2026 · Owner approved normal starts and missed-start recovery, confirmed power and internet outages matter, and agreed to proceed to Phase 1. D06 recorded. D11 is a proposal for Phase 2. Only documentation changed. Next owner checkpoint for the five Standard documents, then Phase 1 R01–03. The passing restart test covers an open bidder rejoining, not host internet loss or a missed start.
 
 25 December 2026 · Phase 0 automated baseline complete. Await owner approval of the plan before Phase 1. Standard branch feature/manual-billing at 95cad291ab0d3608cdda7df8c89c92b768cfbfa7, source push disabled, only docs/standard untracked in normal status. No application edits. Keep isolated QA local. No public use while observer privacy and vulnerable Vite tooling remain unresolved.
