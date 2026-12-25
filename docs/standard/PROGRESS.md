@@ -1,0 +1,62 @@
+# Standard progress
+
+25 December 2026 · Owner approved normal starts and missed-start recovery, confirmed power and internet outages matter, and agreed to proceed to Phase 1. D06 recorded. D11 is a proposal for Phase 2. Only documentation changed. Next owner checkpoint for the five Standard documents, then Phase 1 R01–03. The passing restart test covers an open bidder rejoining, not host internet loss or a missed start.
+
+25 December 2026 · Phase 0 automated baseline complete. Await owner approval of the plan before Phase 1. Standard branch feature/manual-billing at 95cad291ab0d3608cdda7df8c89c92b768cfbfa7, source push disabled, only docs/standard untracked in normal status. No application edits. Keep isolated QA local. No public use while observer privacy and vulnerable Vite tooling remain unresolved.
+
+Owner CMD from E:\Projects\BiddingSite-Manual
+
+    node NexTrade-QA\run-standard-extra.mjs workflows browser-acceptance
+
+NexTrade-QA/standard-extra-02Nb6N · both fingerprints and browser-acceptance exit 0. STANDARD_SELECTED_WORKFLOWS_PASSED. Chromium 153.0.8010.12 checkpoints 1–20 passed, including restart, local TLS mail, two bids, cancellation, report downloads and runtime checks across five SPAs. Server stopped. Combined baseline across runs is 121 distinct Vitest cases and 18 original regression suites including browser acceptance, plus five commercial, scheduling and 0A.3 suites. Adaptations below are local test changes. Owner visual acceptance and final production verification are separate.
+
+Lockfile Git object f6d04d640961ce5c4f4d33191d217b4b1e2ab669. Core backend fingerprint 3b444e38cedec17453d1b2f663b951e5c343d70c0eccd293acae138ed5cbe95d. Core test client assets efe1548c481b3fd16d2cabf2051d606603ba10418d4032c01c6f4921b4faf1fb. Final staged browser script SHA-256 C8AD0B5FC5232CEF47C027DA486BEA5CB1399F9C6D4E32EB04D54B4A5FE65A1C. Current run-standard-baseline.mjs SHA-256 B95B3921AB79FC8D2612F1F907ABBC127EF338DE6EDDA336E57353D361351518 and run-standard-extra.mjs SHA-256 242AE096D9C7DCC0C363A13E225EDD712D46BAAFF50CC53263C858C89584EC2C.
+
+25 December 2026 · standard-extra-v7jv1e passed both fingerprints, security-business (77 checks), extended-hardening (9 groups) and HTTP workflow (16 tests). Browser checkpoint 1 passed. Checkpoint 2 timed out at line 114 waiting for the company field. browser-evidence/failure-1.png and ClientsManager.tsx confirm the directory starts with its creation form closed. Updated only the Standard browser test copy to open Create New Company and use the named section. Browser retry pending.
+
+25 December 2026 · STANDARD_REGRESSIONS_11_PASSED, standard-extra-yFTLac. Owner verified both fingerprints and all eleven regression suites. Together with three prior original regressions, 14/18 legacy suites have passed. Next run-standard-extra.mjs workflows uses separate copies for fresh submission approval, material revision, versioned review, legacy amendment validation and browser navigation. Four suites pending. Original files and application unchanged.
+
+25 December 2026 · STANDARD_VITEST_RETRY_PASSED in standard-extra-lPPAam. Both fingerprints passed. All 26 cases in the three adapted files passed. With 95 cases from the other 16 files in standard-extra-g4EQhn, 121 distinct tests covered across runs. No application changes. The test-mode client uses jsx-dev-runtime shared by all five entry pages. This is a test baseline only. Next run-standard-extra.mjs regressions uses the same build and adjusts only the staged build-integrity selector to check that shared asset. Security-business, extended-hardening, HTTP workflow and browser acceptance need workflow compatibility review separately.
+
+25 December 2026 · standard-extra-g4EQhn passed backend and frontend fingerprints and commercial browser/CSV/clock/PDF coverage. Vitest 5.0.5 passed 115/121 tests, 16/19 files. Six HTTP 409 mismatches in customer-requests, realm-auth and tier3-requests-notifications-isolation. Recovered tests predate mandatory tender version, operational review, future schedules, amendment review proof and conflict responses. Separate local fixture copies exercise current contracts and retain rollback and state checks. Owner retry of three files pending. No application edits.
+
+25 December 2026 · STANDARD_BASELINE_CORE_PASSED. Owner ran NexTrade-QA/run-standard-baseline.mjs at 95cad29. Evidence in NexTrade-QA/standard-core-81PQew. Preflight, both type checks, both fresh builds, both fingerprints and seven suites passed. Frontend fingerprint confirmed in owner console. Next run-standard-extra.mjs reuses checked outputs for the adapted commercial picker and recovered Vitest tests. Other historical regressions and Phase 0 reconciliation remain pending.
+
+25 December 2026 · Owner completed pinned npm 11.21.3 ci using the cached CLI. 235 packages added, 236 audited. One critical development server advisory for Vite 8.3.5 (GHSA-p4f5-76q4-ffq7). Keep the development server off. Preserve the baseline lockfile for comparison and review a targeted update separately. Both migration fixtures recovered. Isolated core checks pending. Earlier commercial date controls need compatibility review and historical suites are still pending.
+
+25 December 2026 · Phase 0 in progress. Owner confirmed independent checkout at E:\Projects\BiddingSite-Manual on feature/manual-billing, 95cad29, and five copied documents. Only docs/standard/ was untracked. No Standard baseline tests run yet.
+
+Archive inventory under E:\Projects\NexTrade\Archive\NexTrade-QA: billing-phase0-baseline/tests contains earlier unit, integration, helpers and regressions. phase0a4-6zmWMx/tests contains seven commercial-stage suites. phase0a4-schedule-Cd9NZk/tests contains five final schedule-stage files including three overlapping 0A.3 suites. Keep copies separate for comparison. Historical records cite 15 and 10 passed checks respectively. Current Advanced runner includes later fee fixtures. Next: owner recovers isolated copies and reports Node/npm versions. Inspect imports, compare versions and prepare isolated Standard baseline commands before execution.
+
+Advanced observed on feature/billing-system at 63ff666df36ebb0fe9cc70f82ae755c620a3a708. Local scripts/windows-operations.mjs modified, .vscode/ and customer-onboarding-flowchart.html untracked. Preserve these in place. Standard candidate 95cad291ab0d3608cdda7df8c89c92b768cfbfa7 precedes billing foundation 2bc1294. Its manifest references tests excluded from Git. Current local 0A test files exist but provenance and compatibility are pending.
+
+The initial five drafts are staged as local files under BiddingSite/tests/standard-plan (ignored by Git). After copying, maintain only the Standard docs/standard set. Commit those documents selectively in the new repository at the approved Phase 0 checkpoint.
+
+### Owner evidence — test source recovery
+
+The owner copied 38 original, 7 commercial and 5 final scheduling files into NexTrade-QA/baseline-sources. Node v24.12.0 matches the reference host. npm 11.6.2 differs from packageManager npm@11.21.3. Use a one-command pinned npm invocation. The three schedule-stage 0A.3 suites differ from their commercial predecessors and import schedule-input-helpers.mjs. Keep both sets. Use final variants for the scheduling check. Three shared original/commercial regression files have matching hash prefixes.
+
+Next gate: copy only archived schema modules phase0a2-manual-corrections-MTbJhC/dist/db.js and phase0a3-ui-cyLnXB/dist/db.js as fixtures and install isolated dependencies. Wire NEXTRADE_PREVIOUS_DB_MODULE and NEXTRADE_PRIOR_AMENDMENT_DB_MODULE respectively. Check commercial date selectors against final IST inputs before running. Avoid duplicate Vitest discovery under the recovered tree by staging the selected tests in a separate working directory. Baseline execution pending.
+
+### Fixture recovery and install attempt
+
+Both fixture scripts copied and present. Owner npx.cmd --yes npm@11.21.3 ci --include=dev --include=optional failed with ECOMPROMISED in npm 11.6.2 libnpmexec/with-lock.js (touchLock), log 2026-12-24T19_46_30_896Z-debug-0.log. No Standard node_modules directory observed. Cached npm package reports 11.21.3 and contains bin/npm-cli.js. Next: owner invokes that CLI directly to install from the Standard lockfile. Installation and baseline execution pending.
+
+## Completed checkout — historical commands only
+
+Use Windows Command Prompt. Clone the local committed history independently without hard links. Disable push to the source and add GitHub as origin. Stop on the first error. If a partial destination exists, inspect its status before resuming. Never delete it as a retry step.
+
+```cmd
+cd /d "E:\Projects\BiddingSite" && if exist "E:\Projects\BiddingSite-Manual" (echo STOP - destination already exists) else (
+git clone --no-local --no-checkout --origin source "E:\Projects\BiddingSite" "E:\Projects\BiddingSite-Manual" && ^
+cd /d "E:\Projects\BiddingSite-Manual" && ^
+git remote set-url --push source DISABLED && ^
+git remote add origin "https://github.com/Someshwar-Sahu/BiddingSite.git" && ^
+git switch --no-track -c feature/manual-billing 95cad291ab0d3608cdda7df8c89c92b768cfbfa7 && ^
+mkdir "docs\standard" && ^
+copy /-Y "E:\Projects\BiddingSite\tests\standard-plan\*.md" "docs\standard\" && ^
+git log -1 --oneline && git status --short --branch
+)
+```
+
+Expected: five copied files, 95cad29, feature/manual-billing and untracked docs/standard/. Open the new folder as the next IDE workspace. Next: read the five files, verify source/roles/launch paths and recover compatible tests for isolated baseline review. Owner approval required before Phase 1.
