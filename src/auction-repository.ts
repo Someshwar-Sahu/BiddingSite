@@ -1,3 +1,4 @@
+import {finishVisits} from './participation.js';
 import Database from 'better-sqlite3';
 import { validateBid } from './bid-calculator.js';
 import type { Server } from 'socket.io';
@@ -39,6 +40,7 @@ export function closeExpiredAuction(db: Database.Database, auctionId: string, io
       .prepare("UPDATE auctions SET status = 'ended' WHERE id = ? AND status IN ('live','extended')")
       .run(auctionId);
     db.prepare("UPDATE lots SET status = 'closed' WHERE auction_id = ? AND status != 'closed' AND EXISTS (SELECT 1 FROM auctions WHERE id = ? AND status IN ('ended','cancelled'))").run(auctionId, auctionId);
+    if(res.changes) finishVisits(db,auctionId,Math.min(Date.now(),parseUtcTimestamp(db.prepare('SELECT current_end FROM auctions WHERE id=?').pluck().get(auctionId) as string).getTime()));
     return {changed:res.changes > 0, notice:res.changes ? auctionNotice(db,auctionId,'ended') : null};
   });
   const {changed,notice}=closeTx();
@@ -72,6 +74,7 @@ export function markAuctionLive(db:Database.Database,id:string,io:Server) {
     if(!row || !(parseUtcTimestamp(row.scheduled_start).getTime()<=now && parseUtcTimestamp(row.current_end).getTime()>now))
       return {changed:false,notice:null};
     const updated=db.prepare("UPDATE auctions SET status='live' WHERE id=? AND status='scheduled'").run(id);
+    if(updated.changes) db.prepare('UPDATE room_visits SET live_since=?,last_seen=? WHERE auction=? AND departed IS NULL').run(now,now,id);
     return {changed:updated.changes>0,notice:updated.changes ? auctionNotice(db,id,'live') : null};
   }).immediate();
   publishNotification(io,result.notice);
@@ -103,12 +106,12 @@ export class AuctionRepository {
       // 1. Fetch current lot state along with parent auction status and current end time
       const lot = this.db
         .prepare(`
-          SELECT l.*, a.status as auction_status, a.current_end, a.scheduled_start
+          SELECT l.*, a.status as auction_status, a.current_end, a.scheduled_start, a.bid_visibility
           FROM lots l
           JOIN auctions a ON l.auction_id = a.id
           WHERE l.id = ?
         `)
-        .get(lotId) as (LotRow & { auction_status: string; current_end: string; scheduled_start: string }) | undefined;
+        .get(lotId) as (LotRow & { bid_visibility:string; auction_status: string; current_end: string; scheduled_start: string }) | undefined;
 
       if (!lot) throw new Error('Procurement lot not found.');
 
@@ -135,9 +138,11 @@ export class AuctionRepository {
       if (lot.status === 'closed') throw new Error('Lot is closed for bidding.');
 
       // 2. Validate bid using our Bid Calculator logic
+      const blind=lot.bid_visibility==='rank_only';
+      const own=blind ? this.db.prepare('SELECT min(amount) FROM bids WHERE lot_id=? AND vendor_id=?').pluck().get(lotId,vendorId) as number|null : null;
       const validation = validateBid(amount, {
         startPrice: lot.start_price,
-        currentLowestBid: lot.current_lowest_bid,
+        currentLowestBid: blind ? own : lot.current_lowest_bid,
         bidDecrement: lot.bid_decrement,
       });
 
@@ -151,12 +156,14 @@ export class AuctionRepository {
         .run(lotId, vendorId, amount);
 
       // 4. Update the lot's active L1 price and vendor
-      this.db
+      const leading=lot.current_lowest_bid===null || amount<lot.current_lowest_bid;
+      if(leading) this.db
         .prepare('UPDATE lots SET current_lowest_bid = ?, current_l1_vendor_id = ? WHERE id = ?')
         .run(amount, vendorId, lotId);
 
       return {
         success: true,
+        leading,blind,
         lotId,
         amount,
         vendorId,
@@ -164,7 +171,7 @@ export class AuctionRepository {
       };
     });
 
-    return transaction();
+    return transaction.immediate();
   }
 
   getLotsForAuction(auctionId: string): LotRow[] {

@@ -1,5 +1,9 @@
 # Standard acceptance matrix
 
+Phase 3 UI · standard-phase3-vendor-2PYh1j passed focused verification. Desktop and mobile screenshots show the light vendor workspace in mirror mode. attendance.png shows Admin metrics, supplier history controls and rankings. Owner accepted the revised UI and authorized proceeding to Phase 4.
+
+R08–11 · Automated pass in NexTrade-QA/standard-phase3-vendor-z7uXPp/results.txt and retry-5mV3sI/onboarding-regression.log (33 checks). Participation passed both bidding modes, ties, role separation, anonymous links, attendance export, PIN recovery and persisted visits. Scheduling, event scope, expiry, rejoin, revocation and load regressions passed. Manual visual acceptance remains pending.
+
 D12 automated pass · standard-phase2-session-cRUytN/standard-session.log confirms Admin, Customer and Vendor logout, second tab, revoked cookie denial, Back and independent session checks. Expiry, failed logout and interrupted verification recovery passed. Owner confirmed manual acceptance.
 
 26 December 2026 · R04–07 automated gate passed in NexTrade-QA/standard-phase2-auction-2mQxLt/results.txt. Five focused suites covered tender approval, responsibility, amendments, notice lifecycle and scheduling. Four regressions passed 10 scoping, 8 expiry, 10 rejoin and 12 revocation checks. standard-scheduling.log confirms missed starts, persisted bids and deadline, zero-bid locks, supplier refresh and withdrawal, retries and final-second changes. Owner accepted Phase 2 after manual review. Actual public reachability remains unverified beyond simulated failures and loopback recovery.

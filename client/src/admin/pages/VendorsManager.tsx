@@ -1,5 +1,44 @@
 import React, { useEffect, useState } from 'react';
 import { SearchBar } from '../../components/SearchBar';
+import { AmendmentDialog } from '../../components/AmendmentDetails';
+const actionClass='inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100';
+const primaryClass='inline-flex items-center justify-center rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-800';
+function VendorRecoveryDialog({vendor,onClose}:{vendor:Vendor;onClose:()=>void}) {
+  const [reason,setReason]=useState('');
+  const [message,setMessage]=useState('');
+  const [error,setError]=useState(false);
+  const [busy,setBusy]=useState(false);
+  async function send() {
+    if (!reason||busy) return;
+    setBusy(true);setMessage('');setError(false);
+    try {
+      const response=await fetch('/api/admin/vendors/'+encodeURIComponent(vendor.id)+'/pin-recovery',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason}),
+      });
+      const data=await response.json();
+      setError(!response.ok);
+      setMessage((data.message||data.error||'Recovery request could not be completed.')+(data.auditReference?' Audit reference '+data.auditReference+'.':''));
+    } catch {setError(true);setMessage('Could not send the recovery request.');}
+    finally {setBusy(false);}
+  }
+  return <AmendmentDialog title="Assist supplier PIN recovery" onClose={onClose} canClose={!busy}>
+    <p className="font-semibold">{vendor.company_name}</p><p className="break-words text-sm">{vendor.email} · {vendor.id}</p>
+    <p className="mt-2 text-sm">Send a one-time reset link to the supplier’s verified email. Existing sessions remain valid until the supplier completes the reset.</p>
+    <label className="mt-3 block text-sm font-medium">Recovery reason
+      <select value={reason} disabled={busy} onChange={event=>setReason(event.target.value)} className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-2">
+        <option value="">Select a reason</option><option value="forgotten_pin">Forgotten PIN</option>
+        <option value="suspected_compromise">Suspected compromise</option><option value="supplier_support">Supplier support request</option>
+      </select>
+    </label>
+    {message&&<p className="my-2 text-sm" role={error?'alert':'status'}>{message}</p>}
+    <div className="mt-4 flex gap-2">
+      <button type="button" disabled={busy} onClick={onClose} className={actionClass}>Close</button>
+      <button type="button" disabled={!reason||busy||Boolean(message&&!error)} onClick={()=>void send()} className={primaryClass+' disabled:opacity-60'}>
+        {busy?'Sending…':'Send recovery link'}
+      </button>
+    </div>
+  </AmendmentDialog>;
+}
 
 interface Vendor {
   id: string;
@@ -24,6 +63,7 @@ interface Company {
 }
 
 export const VendorsManager: React.FC = () => {
+  const [recoveryVendor,setRecoveryVendor]=useState<Vendor|null>(null);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -585,7 +625,8 @@ export const VendorsManager: React.FC = () => {
                           </button>
                         )}
 
-                        {/* Revoke button if accidentally approved without KYC */}
+                        {v.status==='approved'&&!v.approval_revoked&&<button type="button" className={actionClass}
+                          onClick={()=>setRecoveryVendor(v)}>Assist PIN recovery</button>}
                         {v.status === 'approved' && (
                           <button
                             type="button"
@@ -1043,6 +1084,7 @@ export const VendorsManager: React.FC = () => {
           </div>
         </div>
       )}
+      {recoveryVendor&&<VendorRecoveryDialog vendor={recoveryVendor} onClose={()=>setRecoveryVendor(null)}/>}
     </div>
   );
 };

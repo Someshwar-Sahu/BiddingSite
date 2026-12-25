@@ -1,8 +1,9 @@
+import {privateLots,standings,enterVisit,leaveVisit} from '../participation.js';
 import { customerNotificationRoom } from '../notifications.js';
 import { refreshActiveInvitations } from '../auction-invitations.js';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import Database from 'better-sqlite3';
-import { AuctionRepository, sanitizeLotsForVendor, parseUtcTimestamp } from '../auction-repository.js';
+import { AuctionRepository, parseUtcTimestamp } from '../auction-repository.js';
 import { verifyInviteToken, type InviteRecord } from '../magic-link.js';
 import { evaluateAntiSniping, type AuctionTimerConfig } from '../auction-timer.js';
 import { parseCookies, validateSession } from '../auth.js';
@@ -10,6 +11,7 @@ import { registrationCookie } from '../customer-registration-auth.js';
 
 interface ActiveSeat {
   socketId: string;
+  auctionId:string;
   vendorId: string;
   claimedAt: Date;
   ownerSessionId: string;
@@ -19,6 +21,15 @@ interface ActiveSeat {
 // In-memory state tracking:
 // 1. Primary Bidding Seat: (auctionId:vendorId) -> ActiveSeat
 const activeBiddingSeats = new Map<string, ActiveSeat>();
+
+export function releaseDisconnectedVendorSeats(io:SocketIOServer|undefined,sessionId:string) {
+  for(const [key,seat] of activeBiddingSeats){
+    if(seat.ownerSessionId!==sessionId || !seat.disconnectTimeout) continue;
+    clearTimeout(seat.disconnectTimeout);
+    activeBiddingSeats.delete(key);
+    io?.to('auction:'+seat.auctionId+':vendor:'+seat.vendorId).emit('bidding_seat_available',{auctionId:seat.auctionId,vendorId:seat.vendorId});
+  }
+}
 
 // 2. Presence tracking: auctionId -> (vendorId -> Set<socketId>)
 const auctionVendorPresence = new Map<string, Map<string, Set<string>>>();
@@ -121,6 +132,7 @@ export function registerAuctionSockets(
       const auctionId = session.auctionId as string;
       socket.leave(`auction:${auctionId}`);
       socket.leave(`auction:${auctionId}:observer`);
+      socket.leave('auction:'+auctionId+':external');
       if (session.vendorId) {
         const vendorId = session.vendorId as string;
         socket.leave(`auction:${auctionId}:vendor:${vendorId}`);
@@ -134,7 +146,10 @@ export function registerAuctionSockets(
         const vMap = auctionVendorPresence.get(auctionId);
         const presentSockets = vMap?.get(vendorId);
         presentSockets?.delete(socket.id);
-        if (presentSockets?.size === 0) vMap?.delete(vendorId);
+        if(presentSockets?.size===0){
+          vMap?.delete(vendorId);
+          if(notifySeatAvailable) leaveVisit(db,auctionId,vendorId);
+        }
         if (vMap?.size === 0) auctionVendorPresence.delete(auctionId);
 
         const seatKey = `${auctionId}:${vendorId}`;
@@ -374,18 +389,7 @@ export function registerAuctionSockets(
         }
 
         let companyName = auth.companyName;
-        if (invite.role === 'customer_observer') {
-          const org = db
-            .prepare(`
-              SELECT o.name FROM auctions a 
-              JOIN organizations o ON a.customer_org_id = o.id 
-              WHERE a.id = ?
-            `)
-            .get(data.auctionId) as { name: string } | undefined;
-          if (org?.name) {
-            companyName = `${org.name} (Observer)`;
-          }
-        }
+        if(invite.role==='customer_observer') companyName='External observer';
 
         // This socket may previously have joined this same auction under a
         // different role or invitation. A successful rejoin replaces *all*
@@ -417,6 +421,7 @@ export function registerAuctionSockets(
             vMap.set(invite.vendor_id, new Set());
           }
           vMap.get(invite.vendor_id)!.add(socket.id);
+          enterVisit(db,data.auctionId,invite.vendor_id);
 
           // Evaluate Primary Bidder Seat
           const currentSeat = activeBiddingSeats.get(seatKey);
@@ -424,6 +429,7 @@ export function registerAuctionSockets(
             // First member to join claims the seat
             activeBiddingSeats.set(seatKey, {
               socketId: socket.id,
+              auctionId:data.auctionId,
               vendorId: invite.vendor_id,
               claimedAt: new Date(),
               ownerSessionId: vendorSession!.sessionId,
@@ -461,7 +467,7 @@ export function registerAuctionSockets(
         if (auth.role === 'vendor' && invite.vendor_id) {
           socket.join(`auction:${data.auctionId}:vendor:${invite.vendor_id}`);
         } else if (auth.role === 'customer_observer') {
-          socket.join(`auction:${data.auctionId}:observer`);
+          socket.join(`auction:${data.auctionId}:external`);
         }
 
         const auction = db
@@ -469,8 +475,7 @@ export function registerAuctionSockets(
           .get(data.auctionId) as { status: string; current_end: string } | undefined;
 
         const rawLots = repo.getLotsForAuction(data.auctionId);
-        const lots =
-          auth.role === 'vendor' ? sanitizeLotsForVendor(rawLots, invite.vendor_id) : rawLots;
+        const lots=privateLots(db,data.auctionId,rawLots,auth.role==='vendor'?invite.vendor_id:undefined);
 
         socket.emit('room_joined', {
           auctionId: data.auctionId,
@@ -531,6 +536,7 @@ export function registerAuctionSockets(
       if (!seat) {
         activeBiddingSeats.set(seatKey, {
           socketId: socket.id,
+          auctionId:session.auctionId,
           vendorId: session.vendorId,
           ownerSessionId: vendorSession.sessionId,
           claimedAt: new Date(),
@@ -658,21 +664,26 @@ export function registerAuctionSockets(
         };
         const ownVendorRoom = `${roomName}:vendor:${session.vendorId}`;
         const observerRoom = `${roomName}:observer`;
-        io.to(roomName).except(ownVendorRoom).except(observerRoom).emit('bid_placed', publicBid);
+        if(!bidResult.blind) io.to(roomName).except(ownVendorRoom).except(observerRoom).emit('bid_placed',publicBid);
         const identifiedBid = { ...publicBid, vendorId: session.vendorId,
-          vendorCompanyName: session.companyName };
+          vendorCompanyName: session.companyName,leading:bidResult.leading };
         // Preserve L1 self-identification and sound/toast feedback for the winning supplier's team.
-        io.to(ownVendorRoom).emit('bid_placed', identifiedBid);
+        if(!bidResult.blind) io.to(ownVendorRoom).emit('bid_placed', identifiedBid);
+        for(const entry of standings(db,session.auctionId,data.lotId)){
+          io.to(roomName+':vendor:'+entry.vendor_id).emit('my_rank',{
+            lotId:data.lotId,rank:entry.rank,own:entry.amount,accepted:entry.vendor_id===session.vendorId,blind:bidResult.blind
+          });
+        }
         // Preserve full buyer/admin audit detail, without exposing identity to competitors.
         io.to(observerRoom).emit('bid_placed', identifiedBid);
 
         // Outbid alert routing
-        if (previousL1VendorId && previousL1VendorId !== session.vendorId) {
+        if (bidResult.leading && previousL1VendorId && previousL1VendorId !== session.vendorId) {
           // Standard in-room alert
           io.to(`${roomName}:vendor:${previousL1VendorId}`).emit('outbid_alert', {
             lotId: data.lotId,
             outbidVendorId: previousL1VendorId,
-            newLowestBid: bidResult.amount,
+            ...(!bidResult.blind && {newLowestBid:bidResult.amount}),
           });
 
           // Smart Presence Routing: Check if previous L1 vendor has anyone in this room
@@ -688,7 +699,7 @@ export function registerAuctionSockets(
               auctionTitle: auctionRow?.title || session.auctionId,
               lotId: data.lotId,
               productName: lotRow?.product_name || `Lot #${data.lotId}`,
-              newLowestBid: bidResult.amount,
+              ...(!bidResult.blind && {newLowestBid:bidResult.amount}),
               message: `⚠️ Unattended Tender Alert: You were OUTBID on ${lotRow?.product_name || 'your lot'} in "${auctionRow?.title || session.auctionId}"! No active bidder from your company is in that room.`,
             });
           }

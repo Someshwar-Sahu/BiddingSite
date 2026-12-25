@@ -1,3 +1,6 @@
+import {resumeVisits} from './participation.js';
+import {createVendorSecurityRouter,startVendorSecurityNotices} from './routes/vendor-security.routes.js';
+import type {sendEmail} from './email-service.js';
 import http from 'http';
 import express from 'express';
 import cors from 'cors';
@@ -34,7 +37,7 @@ export interface ServerInstance {
   io: SocketIOServer;
 }
 
-export function createAuctionServer(db: Database.Database): ServerInstance {
+export function createAuctionServer(db: Database.Database, vendorSecurityMail?:typeof sendEmail): ServerInstance {
   const app = express();
   const allowedOrigins = new Set(['http://localhost:3000', 'http://127.0.0.1:3000',
     'http://localhost:5173', 'http://127.0.0.1:5173']);
@@ -102,7 +105,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
 
   // Realm 3 Firewall: Intercept and guard all /vendor paths before static assets
   app.use('/vendor', (req, res, next) => {
-    const publicVendorPaths = ['/login', '/register', '/onboard', '/setup-pin'];
+    const publicVendorPaths = ['/login', '/register', '/onboard', '/setup-pin','/forgot-pin','/reset-pin','/verify-recovery-email'];
     if (publicVendorPaths.includes(req.path)) {
       // If visiting /login without any setup action and session exists, redirect to dashboard
       if (req.path === '/login' && !req.query.token && !req.query.key && !req.query.next) {
@@ -142,6 +145,7 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   app.use('/api/admin', requireAdminAuth(db), createAdminRegistrationRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createEmployeeAccessRouter(db, io));
   app.use('/api/admin', requireAdminAuth(db), createAdminAuctionsRouter(db, repo, io));
+  app.use('/api',createVendorSecurityRouter(db,io,vendorSecurityMail));
   app.use('/api/vendor', createVendorPortalRouter(db, isVendorPresentInAuction, io));
   app.use('/api', createCustomerRequestsRouter(db, io));
 
@@ -157,6 +161,8 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   });
 
   // Mount real-time WebSockets
+  resumeVisits(db);
+  httpServer.on('close',startVendorSecurityNotices(db,vendorSecurityMail));
   registerAuctionSockets(io, db, repo);
 
   recoverSchedules(db);

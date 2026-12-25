@@ -1,3 +1,4 @@
+import {VendorHistory} from './VendorHistory';
 import { tenderTimeLabel } from '../types/tender-schedule';
 import { usePortalLogout } from '../components/PortalSession';
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -49,7 +50,7 @@ export const VendorDashboardApp: React.FC = () => {
   const [liveTenders, setLiveTenders] = useState<TenderItem[]>([]);
   const [upcomingTenders, setUpcomingTenders] = useState<TenderItem[]>([]);
   const [updates,setUpdates]=useState<Array<{id:number;auction_id:string;message:string;created_at:string}>>([]);
-  const [concludedTenders, setConcludedTenders] = useState<TenderItem[]>([]);
+  const [historyTotal,setHistoryTotal]=useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export const VendorDashboardApp: React.FC = () => {
       }
 
       // Fetch Tenders
-      const tendersRes = await fetch('/api/vendor/tenders');
+      const tendersRes = await fetch('/api/vendor/tenders?history=separate');
       if (!tendersRes.ok) {
         throw new Error('Failed to load supplier tender portfolio');
       }
@@ -85,7 +86,7 @@ export const VendorDashboardApp: React.FC = () => {
       setLiveTenders(tendersData.live || []);
       setUpcomingTenders(tendersData.upcoming || []);
       setUpdates(tendersData.updates || []);
-      setConcludedTenders(tendersData.concluded || []);
+      setHistoryTotal(tendersData.historyTotal || 0);
     } catch (err: any) {
       setError(err.message || 'Error loading dashboard');
     } finally {
@@ -150,16 +151,16 @@ export const VendorDashboardApp: React.FC = () => {
 
   const filteredLive = useMemo(() => liveTenders.filter(matchesSearch), [liveTenders, searchQuery]);
   const filteredUpcoming = useMemo(() => upcomingTenders.filter(matchesSearch), [upcomingTenders, searchQuery]);
-  const filteredConcluded = useMemo(() => concludedTenders.filter(matchesSearch), [concludedTenders, searchQuery]);
+
 
   const totalLeadingLots = useMemo(() => {
     return liveTenders.reduce((sum, t) => sum + (t.myL1Wins || 0), 0);
   }, [liveTenders]);
 
   return (
-    <div className="min-h-screen bg-[#0c0e1a] text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col font-sans">
       {/* 1. TOP NAVIGATION HEADER */}
-      <header className="bg-[#121526] border-b border-slate-800 sticky top-0 z-40 shadow-xl">
+      <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-40 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Logo & Identity */}
           <div className="flex items-center gap-3">
@@ -185,6 +186,7 @@ export const VendorDashboardApp: React.FC = () => {
               <span className="text-slate-300 font-semibold">{profile?.contactPerson || 'Representative'}</span>
               <span className="text-slate-500 text-[10px]">{profile?.email}</span>
             </div>
+            <a className="text-sm font-semibold text-blue-200 underline" href="/vendor/account">Account and security</a>
             <button
               type="button"
               onClick={handleLogout} disabled={logoutPending}
@@ -232,41 +234,41 @@ export const VendorDashboardApp: React.FC = () => {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1 w-full">
         {/* STATS OVERVIEW CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-[#171a2b] border border-slate-800 p-4 rounded-2xl flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg">
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 flex items-center justify-center text-lg">
               👑
             </div>
             <div>
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Leading L1 Lots</div>
-              <div className="text-xl font-black text-white">{totalLeadingLots} Active Leads</div>
+              <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Leading L1 Lots</div>
+              <div className="text-xl font-black text-slate-900">{totalLeadingLots} Active Leads</div>
             </div>
           </div>
 
-          <div className="bg-[#171a2b] border border-slate-800 p-4 rounded-2xl flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center text-lg">
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/20 text-red-800 flex items-center justify-center text-lg">
               🔴
             </div>
             <div>
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Live E-Auctions</div>
-              <div className="text-xl font-black text-white">{liveTenders.length} In Progress</div>
+              <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Live E-Auctions</div>
+              <div className="text-xl font-black text-slate-900">{liveTenders.length} In Progress</div>
             </div>
           </div>
 
-          <div className="bg-[#171a2b] border border-slate-800 p-4 rounded-2xl flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center text-lg">
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-800 flex items-center justify-center text-lg">
               📋
             </div>
             <div>
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Tenders Invited</div>
-              <div className="text-xl font-black text-white">
-                {liveTenders.length + upcomingTenders.length + concludedTenders.length} Assigned
+              <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Total Tenders Invited</div>
+              <div className="text-xl font-black text-slate-900">
+                {liveTenders.length + upcomingTenders.length + historyTotal} Assigned
               </div>
             </div>
           </div>
         </div>
 
         {/* SEARCH & FILTER BAR */}
-        <div className="bg-[#121526] border border-slate-800/80 p-4 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="w-full md:w-96">
             <SearchBar
               value={searchQuery}
@@ -282,10 +284,10 @@ export const VendorDashboardApp: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'all'
                   ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                  : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
               }`}
             >
-              All Tenders ({liveTenders.length + upcomingTenders.length + concludedTenders.length})
+              All Tenders ({liveTenders.length + upcomingTenders.length + historyTotal})
             </button>
             <button
               type="button"
@@ -293,10 +295,10 @@ export const VendorDashboardApp: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'live'
                   ? 'bg-red-600 text-white shadow-md shadow-red-600/30'
-                  : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse"></span>
+              <span className="w-2 h-2 rounded-full bg-red-400 "></span>
               Live ({liveTenders.length})
             </button>
             <button
@@ -304,8 +306,8 @@ export const VendorDashboardApp: React.FC = () => {
               onClick={() => setActiveTab('upcoming')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'upcoming'
-                  ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                  : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300'
+                  ? 'bg-amber-700 text-white shadow-md shadow-amber-600/30'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
               }`}
             >
               Upcoming ({upcomingTenders.length})
@@ -316,16 +318,16 @@ export const VendorDashboardApp: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'concluded'
                   ? 'bg-slate-700 text-white'
-                  : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
               }`}
             >
-              Concluded ({concludedTenders.length})
+              History ({historyTotal})
             </button>
           </div>
         </div>
 
-        {updates.length>0 && <section className="mb-4 rounded-xl border border-blue-700 bg-slate-900 p-4 text-sm text-blue-100" aria-live="polite">
-          <h2 className="font-bold text-white">Auction updates</h2>
+        {updates.length>0 && <section className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900" aria-live="polite">
+          <h2 className="font-bold text-slate-900">Auction updates</h2>
           <p className="mt-2">{updates[0].auction_id} · {updates[0].message} · {tenderTimeLabel(updates[0].created_at)}</p>
           {updates.length>1 && <details><summary className="mt-2 cursor-pointer underline">Earlier updates</summary>
             {updates.slice(1).map(row=><p key={row.id} className="mt-2">{row.auction_id} · {row.message} · {tenderTimeLabel(row.created_at)}</p>)}
@@ -335,12 +337,12 @@ export const VendorDashboardApp: React.FC = () => {
         {isLoading && (
           <div className="text-center py-12 space-y-2">
             <span className="inline-block animate-spin text-2xl">🔄</span>
-            <p className="text-xs text-slate-400">Loading your invited e-auctions...</p>
+            <p className="text-xs text-slate-600">Loading your invited e-auctions...</p>
           </div>
         )}
 
         {error && (
-          <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-xs flex items-center gap-2">
+          <div className="bg-red-500/10 border border-red-500/30 text-red-800 p-4 rounded-2xl text-xs flex items-center gap-2">
             <span>⚠️</span>
             <span>{error}</span>
           </div>
@@ -352,14 +354,14 @@ export const VendorDashboardApp: React.FC = () => {
             {(activeTab === 'all' || activeTab === 'live') && (
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-red-400 flex items-center gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-red-800 flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
                     <span>Live Reverse Bidding Auctions ({filteredLive.length})</span>
                   </h2>
                 </div>
 
                 {filteredLive.length === 0 ? (
-                  <div className="bg-[#171a2b] border border-slate-800/80 rounded-2xl p-6 text-center text-xs text-slate-500">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
                     No active live auctions right now.
                   </div>
                 ) : (
@@ -367,39 +369,39 @@ export const VendorDashboardApp: React.FC = () => {
                     {filteredLive.map((tender) => (
                       <div
                         key={tender.auctionId}
-                        className="bg-[#171a2b] border border-red-500/30 hover:border-red-500/60 rounded-2xl p-4 sm:p-5 transition-all shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                        className="bg-white border border-red-500/30 hover:border-red-500/60 rounded-2xl p-4 sm:p-5 transition-all shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
                       >
                         <div className="space-y-1.5 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="bg-red-600/90 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
+                            <span className="bg-red-600/90 text-white text-xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ">
                               ● LIVE BIDDING
                             </span>
-                            <span className="font-mono text-xs font-bold text-slate-400">{tender.auctionId}</span>
-                            <span className="text-[11px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-medium">
+                            <span className="font-mono text-xs font-bold text-slate-600">{tender.auctionId}</span>
+                            <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">
                               {tender.category}
                             </span>
                             {/* Manned vs Unmanned Badge */}
                             {tender.isManned ? (
-                              <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                              <span className="text-xs bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
                                 <span>🟢</span> Teammate in Room
                               </span>
                             ) : (
-                              <span className="text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                              <span className="text-xs bg-amber-500/10 text-amber-800 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
                                 <span>⚠️</span> Unmanned Room
                               </span>
                             )}
                           </div>
-                          <h3 className="text-sm font-bold text-white hover:text-blue-400 transition-colors">
+                          <h3 className="text-sm font-bold text-slate-900 hover:text-blue-800 transition-colors">
                             {tender.title}
                           </h3>
-                          <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
-                            <span>Buyer: <strong className="text-slate-200">{tender.customerName}</strong></span>
+                          <div className="text-xs text-slate-600 flex flex-wrap items-center gap-3">
+                            <span>Buyer: <strong className="text-slate-900">{tender.customerName}</strong></span>
                             <span>•</span>
                             <span>Plant: {tender.deliveryLocation}</span>
                             <span>•</span>
-                            <span>Total Lots: <strong className="text-slate-200">{tender.totalLots}</strong></span>
+                            <span>Total Lots: <strong className="text-slate-900">{tender.totalLots}</strong></span>
                             <span>•</span>
-                            <span className="text-emerald-400 font-bold">👑 L1 on {tender.myL1Wins} lots</span>
+                            <span className="text-emerald-800 font-bold">👑 L1 on {tender.myL1Wins} lots</span>
                           </div>
                         </div>
 
@@ -423,14 +425,14 @@ export const VendorDashboardApp: React.FC = () => {
             {(activeTab === 'all' || activeTab === 'upcoming') && (
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-amber-800 flex items-center gap-2">
                     <span>⏳</span>
                     <span>Upcoming Scheduled Tenders ({filteredUpcoming.length})</span>
                   </h2>
                 </div>
 
                 {filteredUpcoming.length === 0 ? (
-                  <div className="bg-[#171a2b] border border-slate-800/80 rounded-2xl p-6 text-center text-xs text-slate-500">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
                     No upcoming scheduled auctions enrolled.
                   </div>
                 ) : (
@@ -438,23 +440,23 @@ export const VendorDashboardApp: React.FC = () => {
                     {filteredUpcoming.map((tender) => (
                       <div
                         key={tender.auctionId}
-                        className="bg-[#171a2b] border border-slate-800 hover:border-slate-700 rounded-2xl p-4 sm:p-5 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                        className="bg-white border border-slate-200 hover:border-slate-300 rounded-2xl p-4 sm:p-5 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
                       >
                         <div className="space-y-1.5 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="bg-amber-500/20 text-amber-400 border border-amber-500/40 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                            <span className="bg-amber-500/20 text-amber-800 border border-amber-500/40 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                               ⏳ UPCOMING
                             </span>
-                            <span className="font-mono text-xs font-bold text-slate-400">{tender.auctionId}</span>
-                            <span className="text-[11px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-medium">
+                            <span className="font-mono text-xs font-bold text-slate-600">{tender.auctionId}</span>
+                            <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">
                               {tender.category}
                             </span>
                           </div>
-                          <h3 className="text-sm font-bold text-white">{tender.title}</h3>
-                          <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
-                            <span>Buyer: <strong className="text-slate-200">{tender.customerName}</strong></span>
+                          <h3 className="text-sm font-bold text-slate-900">{tender.title}</h3>
+                          <div className="text-xs text-slate-600 flex flex-wrap items-center gap-3">
+                            <span>Buyer: <strong className="text-slate-900">{tender.customerName}</strong></span>
                             <span>•</span>
-                            <span><strong className="text-amber-300 font-mono">{tender.postponed?'Awaiting a new start time':'Starts: '+tenderTimeLabel(tender.scheduledStart)}</strong></span>
+                            <span><strong className="text-amber-800 font-mono">{tender.postponed?'Awaiting a new start time':'Starts: '+tenderTimeLabel(tender.scheduledStart)}</strong></span>
                             <span>•</span>
                             <span>Duration: {tender.durationMinutes} mins</span>
                             <span>•</span>
@@ -465,7 +467,7 @@ export const VendorDashboardApp: React.FC = () => {
                         <div className="flex items-center gap-2 w-full md:w-auto">
                           <a
                             href={`/live-auction/${tender.auctionId}?key=${encodeURIComponent(tender.token)}`}
-                            className="w-full md:w-auto bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold px-4 py-2 rounded-xl text-xs text-center transition-colors flex items-center justify-center gap-1.5"
+                            className="w-full md:w-auto bg-blue-50 hover:bg-blue-100 text-slate-900 border border-slate-300 font-bold px-4 py-2 rounded-xl text-xs text-center transition-colors flex items-center justify-center gap-1.5"
                           >
                             <span>⏳</span>
                             <span>Enter Waiting Room</span>
@@ -479,68 +481,7 @@ export const VendorDashboardApp: React.FC = () => {
             )}
 
             {/* SECTION C: CONCLUDED TENDERS & CONTRACT CERTIFICATES */}
-            {(activeTab === 'all' || activeTab === 'concluded') && (
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    <span>🏆</span>
-                    <span>Closed Tenders & Supplier Reports ({filteredConcluded.length})</span>
-                  </h2>
-                </div>
-
-                {filteredConcluded.length === 0 ? (
-                  <div className="bg-[#171a2b] border border-slate-800/80 rounded-2xl p-6 text-center text-xs text-slate-500">
-                    No concluded tender history yet.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-3">
-                    {filteredConcluded.map((tender) => (
-                      <div
-                        key={tender.auctionId}
-                        className="bg-[#171a2b] border border-slate-800/70 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
-                      >
-                        <div className="space-y-1.5 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="bg-slate-800 text-slate-400 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                              {tender.status === 'cancelled' ? '● CANCELLED' : '● CONCLUDED'}
-                            </span>
-                            <span className="font-mono text-xs text-slate-400">{tender.auctionId}</span>
-                            {tender.myL1Wins > 0 ? (
-                              <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
-                                L1 on {tender.myL1Wins} Lots (subject to buyer approval)
-                              </span>
-                            ) : (
-                              <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full">
-                                Participated
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="text-sm font-bold text-slate-200">{tender.title}</h3>
-                          <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
-                            <span>Buyer: {tender.customerName}</span>
-                            <span>•</span>
-                            <span>{tender.status === 'cancelled' ? 'Cancelled' : 'Concluded'}: {tenderTimeLabel(tender.currentEnd)}</span>
-                            <span>•</span>
-                            <span>Lots Evaluated: {tender.totalLots}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 w-full md:w-auto">
-                          <a
-                            href={`/api/vendor/reports/${encodeURIComponent(tender.auctionId)}`}
-                            download
-                            className="w-full md:w-auto bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 font-bold px-3.5 py-2 rounded-xl text-xs text-center transition-colors flex items-center justify-center gap-1.5"
-                          >
-                            <span>📄</span>
-                            <span>{tender.status === 'cancelled' ? 'Download Cancellation Notice (PDF)' : 'Download Supplier Certificate (PDF)'}</span>
-                          </a>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
+          {(activeTab==='all'||activeTab==='concluded')&&<VendorHistory search={searchQuery} total={historyTotal}/>}
           </div>
         )}
       </main>

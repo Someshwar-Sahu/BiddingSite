@@ -23,6 +23,8 @@ interface LotItem {
   current_l1_vendor_name?: string | null;
   status: string;
   myLastBid?: number | null;
+  myRank?:number|null;
+  rankOnly?:boolean;
 }
 
 interface AuctionData {
@@ -118,6 +120,7 @@ export const VendorBiddingApp: React.FC = () => {
 
   // Helper to compute next maximum allowed bid
   const getNextMaxBid = useCallback((lot: LotItem): number => {
+    if(lot.rankOnly) return lot.myLastBid==null?lot.start_price:lot.myLastBid-lot.bid_decrement;
     if (lot.current_lowest_bid && lot.current_lowest_bid > 0) {
       return lot.current_lowest_bid - (lot.bid_decrement || 10);
     }
@@ -157,7 +160,7 @@ export const VendorBiddingApp: React.FC = () => {
             : [];
           return {
             ...l,
-            myLastBid: myBidsForLot.length > 0 ? myBidsForLot[0].amount : null,
+            myLastBid: l.myLastBid ?? (myBidsForLot.length > 0 ? myBidsForLot[0].amount : null),
           };
         });
         setLots(initialLots);
@@ -245,7 +248,7 @@ export const VendorBiddingApp: React.FC = () => {
             const existing = prevLots.find((p) => p.id === serverLot.id);
             return {
               ...serverLot,
-              myLastBid: existing?.myLastBid || null,
+              myLastBid: serverLot.myLastBid ?? existing?.myLastBid ?? null,
             };
           });
         });
@@ -273,6 +276,16 @@ export const VendorBiddingApp: React.FC = () => {
       }
     });
 
+    socket.on('my_rank',(result:{lotId:string;rank:number;own:number;accepted:boolean;blind:boolean})=>{
+      setLots(items=>items.map(l=>l.id===result.lotId?{...l,myRank:result.rank,myLastBid:result.own,
+        current_l1_vendor_id:result.rank===1?myVendorIdRef.current:null}:l));
+      if(result.blind && result.accepted){
+        setSelfOutbidConfirmLotId(null);
+        setBidInputs(prev=>({...prev,[result.lotId]:''}));
+        playBidSuccess();
+        addToast('Bid accepted. Your rank is L'+result.rank+'.','success');
+      }
+    });
     socket.on('bid_placed', (data: {
       lotId: string;
       amount: number;
@@ -321,14 +334,14 @@ export const VendorBiddingApp: React.FC = () => {
       });
     });
 
-    socket.on('outbid_alert', (data: { lotId: string; outbidVendorId: string; newLowestBid: number }) => {
+    socket.on('outbid_alert', (data: { lotId: string; outbidVendorId: string; newLowestBid?: number }) => {
       if (myVendorIdRef.current && data.outbidVendorId && data.outbidVendorId !== myVendorIdRef.current) {
         return;
       }
 
       playOutbidWarning();
       addToast(
-        `⚠️ Warning: You have been OUTBID on Lot #${data.lotId}! New leading price is ₹${data.newLowestBid.toLocaleString('en-IN')}`,
+        data.newLowestBid==null?'Another supplier now leads this lot. Check your rank.':`⚠️ Warning: You have been OUTBID on Lot #${data.lotId}! New leading price is ₹${data.newLowestBid.toLocaleString('en-IN')}`,
         'warning'
       );
     });
@@ -444,7 +457,7 @@ export const VendorBiddingApp: React.FC = () => {
     // Check if self-outbid strictly by vendorId
     if (myVendorId && lot.current_l1_vendor_id === myVendorId && selfOutbidConfirmLotId !== lot.id) {
       setSelfOutbidConfirmLotId(lot.id);
-      addToast(`You are already the leading L1 bidder at ₹${lot.current_lowest_bid?.toLocaleString('en-IN')}. Click "Confirm Bid" to lower your price.`, 'warning');
+      addToast(`You are already the leading L1 bidder at ₹${lot.myLastBid?.toLocaleString('en-IN')}. Click "Confirm Bid" to lower your price.`, 'warning');
       return;
     }
 
@@ -501,11 +514,11 @@ export const VendorBiddingApp: React.FC = () => {
 
   if (authError) {
     return (
-      <div className="min-h-screen bg-[#0c0e1a] text-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-[#121526] p-8 rounded-2xl border border-slate-800 text-center space-y-4 shadow-2xl">
-          <div className="text-red-400 text-4xl">🔒</div>
-          <h1 className="text-xl font-bold text-white">Access Denied</h1>
-          <p className="text-xs text-slate-400 leading-relaxed">{authError}</p>
+      <div className="min-h-screen bg-slate-100 text-slate-900 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-4 shadow-sm">
+          <div className="text-red-800 text-4xl">🔒</div>
+          <h1 className="text-xl font-bold text-slate-900">Access Denied</h1>
+          <p className="text-xs text-slate-600 leading-relaxed">{authError}</p>
           <div className="pt-2">
             <a
               href="/vendor/login"
@@ -520,9 +533,9 @@ export const VendorBiddingApp: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#0c0e1a] text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col font-sans">
       {/* 1. TOP HEADER & TELEMETRY BAR */}
-      <header className="bg-[#121526] border-b border-slate-800 sticky top-0 z-40 shadow-xl">
+      <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-40 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="bg-gradient-to-tr from-blue-600 to-indigo-600 w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white shadow-md shadow-blue-500/20 text-base">
@@ -547,9 +560,9 @@ export const VendorBiddingApp: React.FC = () => {
             <span
               className={`text-xs font-bold px-3 py-1.5 rounded-xl border uppercase font-mono tracking-wider ${
                 currentStatus === 'live'
-                  ? 'bg-red-600 text-white border-red-500 animate-pulse'
+                  ? 'bg-red-600 text-white border-red-500'
                   : currentStatus === 'extended'
-                  ? 'bg-amber-500 text-amber-950 border-amber-400 animate-pulse'
+                  ? 'bg-amber-500 text-amber-950 border-amber-400'
                   : currentStatus === 'ended'
                   ? 'bg-slate-800 text-slate-300 border-slate-700'
                   : 'bg-blue-950 text-blue-300 border-blue-700'
@@ -583,18 +596,18 @@ export const VendorBiddingApp: React.FC = () => {
         </div>
 
         {/* SUBHEADER: VENDOR PROFILE INFO & CONCURRENCY SEAT CONTROLS */}
-        <div className="bg-[#171a2b] border-t border-slate-800/80 px-4 sm:px-6 lg:px-8 py-2 text-xs text-slate-300 flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-2 text-xs text-slate-700 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-slate-400">Company:</span>
-            <strong className="text-white font-bold">{myCompanyName || 'Approved Supplier'}</strong>
+            <span className="text-slate-600">Company:</span>
+            <strong className="text-slate-900 font-bold">{myCompanyName || 'Approved Supplier'}</strong>
 
             {/* Concurrency Seat Status Indicator */}
             {isPrimaryBidder ? (
-              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded border border-emerald-500/40 flex items-center gap-1">
+              <span className="text-xs bg-emerald-500/20 text-emerald-800 font-bold px-2 py-0.5 rounded border border-emerald-500/40 flex items-center gap-1">
                 <span>👑</span> Active Bidder Seat
               </span>
             ) : (
-              <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded border border-amber-500/40 flex items-center gap-1">
+              <span className="text-xs bg-amber-500/20 text-amber-800 font-bold px-2 py-0.5 rounded border border-amber-500/40 flex items-center gap-1">
                 <span>👀</span> Read-Only Mirror
               </span>
             )}
@@ -605,7 +618,7 @@ export const VendorBiddingApp: React.FC = () => {
                 type="button"
                 onClick={handleRelinquishSeat}
                 title="Allow a waiting colleague to take over active bidding"
-                className="text-[10px] text-slate-400 hover:text-white underline cursor-pointer ml-1"
+                className="text-xs text-slate-600 hover:text-blue-800 underline cursor-pointer ml-1"
               >
                 Relinquish Seat
               </button>
@@ -613,15 +626,15 @@ export const VendorBiddingApp: React.FC = () => {
               <button
                 type="button"
                 onClick={handleClaimSeat}
-                className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white font-bold px-2 py-0.5 rounded transition-colors cursor-pointer shadow-xs ml-1"
+                className="text-xs bg-blue-600 hover:bg-blue-500 text-white font-bold px-2 py-0.5 rounded transition-colors cursor-pointer shadow-xs ml-1"
               >
                 Claim Bidding Seat
               </button>
             ) : null}
           </div>
 
-          <div className="text-[11px] text-slate-400">
-            Buyer: <strong className="text-slate-200">{auction?.customer_name || 'Direct Enterprise Client'}</strong>
+          <div className="text-xs text-slate-600">
+            Buyer: <strong className="text-slate-900">{auction?.customer_name || 'Direct Enterprise Client'}</strong>
             {auction?.delivery_location && <span> • Plant: {auction.delivery_location}</span>}
           </div>
         </div>
@@ -654,7 +667,7 @@ export const VendorBiddingApp: React.FC = () => {
 
       {/* READ-ONLY MIRROR WARNING BANNER (WHEN COLLEAGUE HOLDS SEAT) */}
       {!isPrimaryBidder && (
-        <aside aria-label="Mirror Mode Notification" className="bg-amber-950/80 border-b border-amber-700/60 text-amber-200 px-4 py-2.5 text-center text-xs flex items-center justify-center gap-2">
+        <aside aria-label="Mirror Mode Notification" className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-center text-xs flex items-center justify-center gap-2">
           <span>👀</span>
           <span>
             <strong>Read-Only Mirror Mode:</strong> A colleague holds the active bidding seat for your company. Controls are locked to prevent conflicting submissions.
@@ -681,6 +694,7 @@ export const VendorBiddingApp: React.FC = () => {
 
       {/* 2. BODY CONTENT: WAITING ROOM VS LIVE BIDDING VS CONCLUDED */}
       <main className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6 flex-1 w-full">
+        <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-900">{lots[0]?.rankOnly?'Rank Only · Start at or below the ceiling. Improve your own bid by at least the decrement. Earlier bids win ties.':'Price and Rank · Beat the lowest price by at least the decrement.'}</p>
         {/* A. PRE-AUCTION WAITING ROOM SCREEN */}
         {isScheduled && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -696,7 +710,7 @@ export const VendorBiddingApp: React.FC = () => {
           </div>
         )}
 
-        {currentStatus === 'cancelled' && <section className="rounded-xl border border-amber-400 bg-amber-950 p-6 text-amber-100">
+        {currentStatus === 'cancelled' && <section className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950">
           <h2 className="font-bold">Auction cancelled by operations</h2>
           <p className="text-xs mt-2">No further bids are accepted. No winner or purchase order is implied. Contact the buyer for more information.</p>
           <a href={`/api/vendor/reports/${encodeURIComponent(auctionId)}`} download className="inline-block mt-3 underline">Download Cancellation Notice (PDF)</a>
@@ -725,24 +739,24 @@ export const VendorBiddingApp: React.FC = () => {
           </div>
         )}
 
-        {auction && <section className="bg-[#171a2b] rounded-2xl border border-slate-700 p-5 space-y-3 text-slate-200" aria-label="Tender contract terms">
-          <h3 className="font-bold text-white text-sm">📋 Procurement Specifications & Commercial Conditions</h3>
-          <p className="text-[11px] text-slate-400">Read these terms before submitting a binding bid. Contact the buyer if clarification is required.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        {auction && <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-900" aria-label="Tender contract terms">
+          <h3 className="font-bold text-slate-900 text-base">Procurement Specifications & Commercial Conditions</h3>
+          <p className="text-xs text-slate-600">Read these terms before submitting a binding bid. Contact the buyer if clarification is required.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             {([['Delivery / Facility',auction.delivery_location],['Payment Terms',auction.payment_terms],
               ['Delivery Conditions',auction.delivery_timeline],['Required Compliance',auction.compliance_requirements],
               ['Special Instructions',auction.special_instructions]] as [string,string|undefined][]).map(([label,value]) =>
-              <div key={label} className="bg-[#202439] p-3 rounded-xl">
-                <strong className="block text-blue-300 mb-1">{label}</strong>
+              <div key={label} className="min-w-0 bg-slate-50 px-4 py-3 rounded-xl sm:last:col-span-2">
+                <strong className="block text-slate-600 text-xs mb-1">{label}</strong>
                 <p className="whitespace-pre-wrap break-words">{value || 'Not specified by the buyer'}</p>
               </div>)}
           </div>
         </section>}
 
-        {lots.some(l => l.specifications) && <section className="bg-[#171a2b] rounded-2xl border border-slate-700 p-5 space-y-3 text-xs text-slate-200">
-          <h3 className="text-white font-bold text-sm">Detailed Product Specifications</h3>
-          {lots.filter(l => l.specifications).map(l => <div key={l.id} className="border-b border-slate-700 pb-2">
-            <strong className="block text-blue-300">Lot {l.lot_number}: {l.product_name}</strong>
+        {lots.some(l => l.specifications) && <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs text-slate-900">
+          <h3 className="text-slate-900 font-bold text-sm">Detailed Product Specifications</h3>
+          {lots.filter(l => l.specifications).map(l => <div key={l.id} className="border-b border-slate-200 pb-2">
+            <strong className="block text-blue-800">Lot {l.lot_number}: {l.product_name}</strong>
             <p className="whitespace-pre-wrap break-words">{l.specifications}</p>
           </div>)}
         </section>}
@@ -751,17 +765,16 @@ export const VendorBiddingApp: React.FC = () => {
         {isLoading ? (
           <div className="text-center py-12 space-y-2">
             <span className="inline-block animate-spin text-2xl">🔄</span>
-            <p className="text-xs text-slate-400">Loading tender lots...</p>
+            <p className="text-xs text-slate-600">Loading tender lots...</p>
           </div>
         ) : (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <span>📦</span>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <span>Procurement Lots ({displayedLots.length})</span>
                 </h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-600">
                   Strictly decreasing bids. Submissions are legally binding under tender contract terms.
                 </p>
               </div>
@@ -778,7 +791,7 @@ export const VendorBiddingApp: React.FC = () => {
 
             <div className="grid grid-cols-1 gap-4">
               {displayedLots.length === 0 ? (
-                <div className="bg-[#171a2b] border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-500">
+                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs text-slate-500">
                   No procurement lots match your search query.
                 </div>
               ) : (
@@ -818,7 +831,7 @@ export const VendorBiddingApp: React.FC = () => {
 
                         {/* Leading L1 Status Badge */}
                         <div className="flex items-center gap-2">
-                          {isMyL1 ? (
+                    {lot.rankOnly ? <strong className="text-blue-800">{lot.myRank?'Your rank · L'+lot.myRank:'No bid submitted'}</strong> : isMyL1 ? (
                             <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl shadow-2xs font-mono">
                               <span>👑</span> YOU ARE L1 LEADER ({`₹${lot.current_lowest_bid?.toLocaleString('en-IN')}`})
                             </span>
@@ -839,10 +852,10 @@ export const VendorBiddingApp: React.FC = () => {
                       </div>
 
                       {/* Economics & Stepper Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-center bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-center bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs">
                         {/* Column 1: Opening Ceiling & Decrement (Reserve Ceiling strictly confidential) */}
                         <div>
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">
+                          <span className="text-xs uppercase font-bold text-slate-600 block font-mono">
                             Opening Price & Step
                           </span>
                           <strong className="text-slate-800 text-xs block">
@@ -855,23 +868,24 @@ export const VendorBiddingApp: React.FC = () => {
 
                         {/* Column 2: Current Lowest L1 Price */}
                         <div>
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">
-                            Current Lowest (L1)
+                          <span className="text-xs uppercase font-bold text-slate-600 block font-mono">
+                      {lot.rankOnly?'Your best bid':'Current Lowest (L1)'}
                           </span>
                           <span
                             className={`font-mono font-bold text-sm px-3 py-1 rounded-xl inline-block transition-all ${
-                              lot.current_lowest_bid
+                        (lot.rankOnly?lot.myLastBid:lot.current_lowest_bid)
                                 ? `bg-[#1e2238] text-white shadow-2xs ${isFlashing ? 'flash-bid ring-4 ring-emerald-400' : ''}`
-                                : 'text-slate-400 bg-slate-200/60'
+                                : 'text-slate-600 bg-slate-200/60'
                             }`}
                           >
-                            {lot.current_lowest_bid ? `₹${lot.current_lowest_bid.toLocaleString('en-IN')}` : 'No Bids Yet'}
+                      {lot.rankOnly?(lot.myLastBid?'₹'+lot.myLastBid.toLocaleString('en-IN'):'—'):lot.current_lowest_bid?'₹'+lot.current_lowest_bid.toLocaleString('en-IN'):'No Bids Yet'}
                           </span>
                           {lot.current_lowest_bid && (
-                            <span className="text-[10px] text-slate-500 block mt-1 truncate">
+                            <span className="text-xs text-slate-500 block mt-1 truncate">
                               Leader: {isMyL1 ? `${myCompanyName} (You)` : 'Confidential L1 Bidder'}
                             </span>
                           )}
+                    <p className="mt-1 font-bold text-blue-800">Your rank · {lot.myRank?'L'+lot.myRank:'—'}</p>
                         </div>
 
                         {/* Column 3: Interactive Stepper (Active only when Live & Primary Bidder) */}
@@ -879,17 +893,17 @@ export const VendorBiddingApp: React.FC = () => {
                           {isLive ? (
                             <div className="space-y-2">
                               <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-bold text-blue-700 font-mono">
+                                <span className="text-xs font-bold text-blue-700 font-mono">
                                   ↓ Max Allowed: ₹{maxBid.toLocaleString('en-IN')}
                                 </span>
                                 {lot.myLastBid && (
-                                  <span className="text-[10px] font-mono text-slate-400">
+                                  <span className="text-xs font-mono text-slate-600">
                                     Your Last: ₹{lot.myLastBid.toLocaleString('en-IN')}
                                   </span>
                                 )}
                               </div>
 
-                              <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                              <div className="flex items-center gap-2 flex-wrap lg:flex-nowrap">
                                 {/* Stepper Controls */}
                                 <div className="flex items-center border border-slate-300 rounded-xl overflow-hidden bg-white shadow-2xs">
                                   <button
@@ -927,7 +941,7 @@ export const VendorBiddingApp: React.FC = () => {
                                   onClick={() => handleQuickBid(lot)}
                                   disabled={!canBid}
                                   className="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200 shadow-2xs transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1 font-mono disabled:opacity-40 disabled:cursor-not-allowed"
-                                  title={!canBid ? 'Teammate holds active bidding seat' : `Immediately place lead bid at ₹${maxBid.toLocaleString('en-IN')}`}
+                                  title={!canBid ? 'Teammate holds active bidding seat' : `Immediately submit bid at ₹${maxBid.toLocaleString('en-IN')}`}
                                 >
                                   <span>⚡ Quick Bid:</span>
                                   <span>₹{maxBid.toLocaleString('en-IN')}</span>
@@ -938,14 +952,14 @@ export const VendorBiddingApp: React.FC = () => {
                                   type="button"
                                   onClick={() => handleSubmitCustomBid(lot)}
                                   disabled={!canBid || !(enteredAmount > 0) || enteredAmount > maxBid}
-                                  className="px-4 py-2 bg-[#1e2238] hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
+                                  className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
                                 >
                                   {selfOutbidConfirmLotId === lot.id ? 'Confirm Lower Bid' : 'Submit Bid'}
                                 </button>
                               </div>
                             </div>
                           ) : (
-                            <div className="text-center py-2 text-slate-400 font-medium">
+                            <div className="text-center py-2 text-slate-600 font-medium">
                               {isEnded ? (
                                 <span className="font-bold text-slate-700 font-mono">
                                   {isMyL1 ? 'L1 Bidder: Subject to Buyer Award' : 'Bidding Closed'}
@@ -973,12 +987,12 @@ export const VendorBiddingApp: React.FC = () => {
             key={toast.id}
             className={`pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 animate-in slide-in-from-bottom-2 duration-200 border ${
               toast.type === 'success'
-                ? 'bg-emerald-950 text-emerald-200 border-emerald-700'
+                ? 'bg-emerald-50 text-emerald-950 border-emerald-300'
                 : toast.type === 'warning'
-                ? 'bg-amber-950 text-amber-200 border-amber-700'
+                ? 'bg-amber-50 text-amber-950 border-amber-300'
                 : toast.type === 'error'
-                ? 'bg-red-950 text-red-200 border-red-700'
-                : 'bg-slate-900 text-slate-200 border-slate-700'
+                ? 'bg-red-50 text-red-950 border-red-300'
+                : 'bg-white text-slate-900 border-slate-200'
             }`}
           >
             <span>

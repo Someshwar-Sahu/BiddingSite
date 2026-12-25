@@ -1,6 +1,22 @@
 # Standard progress
 
-26 December 2026 · Phase 2 accepted by owner after manual review. Owner run standard-phase2-auction-2mQxLt passed all 16 entries in results.txt with marker STANDARD_PHASE2_PASSED. Type checks, builds, fingerprints, preflight and nine suites passed. Git checkpoint pending on feature/manual-billing. Await explicit Phase 3 approval.
+Phase 3 R08–11 accepted by owner after visual review. All 25 changed application files matched standard-phase3-vendor-2PYh1j by SHA-256. Base edd2920. Owner Git checkpoint pending before Phase 4 R12–15. Local QA scripts and evidence remain outside Git.
+
+Owner ran `node NexTrade-QA\run-standard-phase3.mjs ui` and reported STANDARD_PHASE3_PASSED. Focused test SHA-256 values from the accepted stage follow.
+
+- standard-participation.mjs 50157D911D881CDF26FC0019DC79CD640C31AA0AECCF27C1AEE09D093FE83A2E
+- standard-scheduling.mjs 8F7779A0D431BC76243AA8F09628EBE1359A59603756E6BBF4C2AF309DFE86E8
+- onboarding-regression.mjs 1C69CEA4EC16D365DE7AE526C0F142BE609EDC4633B4E2D933EF4EADFE18F30A
+
+26 December 2026 · Owner UI run standard-phase3-vendor-2PYh1j passed. Fresh frontend type check and build, both fingerprints, participation, scheduling and onboarding (33 checks). Unchanged backend and five regression results reused from standard-phase3-vendor-z7uXPp. Reviewed vendor-bidding.png, vendor-mobile.png and attendance.png. Awaiting owner visual acceptance of light vendor theme and attendance layout.
+
+26 December 2026 · Phase 3 automated gate passed. Owner retry standard-phase3-vendor-z7uXPp/retry-5mV3sI verified both fingerprints and all 33 onboarding checks on the unchanged build. STANDARD_PHASE3_PASSED. Manual review pending via node NexTrade-QA/manual-phase3.mjs standard-phase3-vendor-z7uXPp.
+
+Phase 3 · standard-phase3-vendor-z7uXPp passed preflight, both type checks, builds and fingerprints, participation, scheduling, event scope, expiry, rejoin, vendor revocation and load/property. Onboarding stopped at assertion 3 before a secondary Windows libuv abort (3221226505). The recovered fixture supplied no responsible user and assumed fixed auction references. Standard's local copy now seeds an eligible buyer and follows the returned reference. Original evidence and baseline retained. Onboarding retry and visual acceptance pending.
+
+26 December 2026 · Phase 3 R08–11 in progress on feature/manual-billing. Owner authorized Phase 3 and delegated D04 and D07. Vendor account and recovery, bid visibility, observer permissions and attendance implemented. Owner-run node NexTrade-QA\\run-standard-phase3.mjs and visual review pending. No acceptance claimed.
+
+26 December 2026 · Phase 2 accepted by owner after manual review. Owner run standard-phase2-auction-2mQxLt passed all 16 entries in results.txt with marker STANDARD_PHASE2_PASSED. Type checks, builds, fingerprints, preflight and nine suites passed. Owner committed edd2920.
 
 26 December 2026 · standard-phase2-auction-lOmUa5 passed preflight and backend types. Frontend types stopped at TS1005 in AuctionsManager.tsx line 193. Restored the missing closing brace after the missed-start banner. Fresh isolated owner verification pending. No builds or functional checks ran in this attempt.
 

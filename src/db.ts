@@ -1,3 +1,5 @@
+import {migrateParticipation} from './participation.js';
+import {migrateVendorSecurity} from './vendor-security-schema.js';
 import Database from 'better-sqlite3';
 import { migrateAuctionReferenceHistory } from './auction-reference.js';
 import { migrateResponsibilities } from './responsibility-migration.js';
@@ -458,6 +460,8 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     migrateResponsibilities(db);
     migrateSchedule(db);
     migrateAuctionReferenceHistory(db);
+    migrateVendorSecurity(db);
+    migrateParticipation(db);
     db.exec('COMMIT');
   } catch (migErr) {
     if (db.inTransaction) db.exec('ROLLBACK');

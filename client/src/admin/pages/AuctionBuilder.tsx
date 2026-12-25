@@ -73,6 +73,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
   const [antiSnipingMinutes, setAntiSnipingMinutes] = useState('2');
   const [maxBufferMinutes, setMaxBufferMinutes] = useState('30');
   const [editVersion,setEditVersion]=useState<number>();
+  const [visibility,setVisibility]=useState('price_rank');
   const [missed,setMissed]=useState(false);
   const [history,setHistory]=useState<Array<{id:number;kind:string;previous_start:string;new_start:string;created_at:string}>>([]);
   const [isAuctionLocked, setIsAuctionLocked] = useState(false);
@@ -171,6 +172,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
 
           setAuctionId(auction.id);
           setEditVersion(auction.edit_version);
+          setVisibility(auction.bid_visibility || 'price_rank');
           setMissed(auction.status==='scheduled' && !!auction.reschedule_required);
           setHistory(data.history ?? []);
           setCustomerOrgId(auction.customer_org_id);
@@ -421,6 +423,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
       title: title.trim(),
       customer_org_id: customerOrgId,
       ...(!isEditing?{responsible_user_id:responsible}:{}),
+      bid_visibility:visibility,
       scheduled_start: scheduledInstant,
       duration_minutes: duration,
       anti_sniping_minutes: trigger,
@@ -643,6 +646,12 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
             <div>
               {missed && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">The previous start was missed. Choose a future start to keep this reference and reopen the schedule.</p>}
               <IstScheduleInput label="Scheduled Start Time (IST)" value={scheduledStart} onChange={setScheduledStart} disabled={isAuctionLocked} />
+              <label className="block text-sm font-semibold">Supplier bidding view
+                <select className="mt-1 block w-full rounded-lg border bg-white p-3" value={visibility} disabled={isAuctionLocked} onChange={e=>setVisibility(e.target.value)}>
+                  <option value="price_rank">Price and Rank</option><option value="rank_only">Rank Only</option>
+                </select>
+                <span className="mt-1 block text-xs font-normal">{visibility==='rank_only'?'Suppliers improve their own bid. Earlier bids win ties. Competing prices are hidden.':'Suppliers see the lowest price and must beat it by the decrement.'} Locked at start.</span>
+              </label>
             </div>
 
             <div>

@@ -1,3 +1,4 @@
+import {heartbeat} from '../participation.js';
 import { Server as SocketIOServer } from 'socket.io';
 import Database from 'better-sqlite3';
 import { getAuctionTimerState, type AuctionTimerConfig } from '../auction-timer.js';
@@ -15,6 +16,7 @@ export function startAuctionTicker(io: SocketIOServer, db: Database.Database): N
     const activeAuctions = db
       .prepare("SELECT * FROM auctions WHERE status IN ('live', 'extended', 'scheduled')")
       .all() as any[];
+    heartbeat(db);
 
     if (activeAuctions.length > 0) {
       for (const peer of io.sockets.sockets.values()) peer.data.revalidateRealtimeAccess?.();

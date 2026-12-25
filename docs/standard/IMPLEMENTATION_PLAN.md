@@ -18,7 +18,7 @@ Phase 2 first correction (D12) · Clear protected views and redirect tabs sharin
 |---|---|---|
 | 1 | R01–03 | Onboarding through procurement, employee responsibility, secure targeted notifications. Demonstrate two companies and multiple employees. |
 | 2 | R04–07 | Tender/direct scheduling, atomic edits and amendments up to start, postponement and vendor updates. Demonstrate missed-start handling and races. |
-| 3 | R08–11 | Preserve vendor security, add bid visibility modes, authenticated live monitoring and durable attendance. Confirm D04/D07 before affected UI and bid logic. |
+| 3 | R08–11 | Preserve vendor security, add bid visibility modes, authenticated live monitoring and durable attendance. Apply D04 and D07 as delegated on 26 December 2026. |
 | 4 | R12–15 | End/cancel, repeat workflows, factual results, reliable report generation and recipient links. Show original and repeat side by side. |
 | 5 | R16–18 | Searchable Admin register, manual amount/status history, totals and Excel export. Confirm D03 and verify procurement works independently. |
 | 6 | R19–20 | Complete navigation, Help and terms review. Adapt Windows management tools, recovery and packaging for independent installations. |

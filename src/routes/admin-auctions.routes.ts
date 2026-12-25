@@ -1,3 +1,9 @@
+import {finishVisits} from '../participation.js';
+function setVisibility(db:Database.Database,id:string,mode:unknown){
+  if(mode===undefined) return;
+  if(mode!=='price_rank' && mode!=='rank_only') throw Error('Choose Price and Rank or Rank Only.');
+  db.prepare('UPDATE auctions SET bid_visibility=? WHERE id=?').run(mode,id);
+}
 import {recordSchedule,invited,hasBids,publishEdit,supplierUpdate} from '../schedule-changes.js';
 import {accessControls,accessSummary} from '../access-monitor.js';
 import { allocateAuctionReference } from '../auction-reference.js';
@@ -209,6 +215,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         db.prepare('UPDATE auctions SET status = ?, current_end = ?, max_buffer_minutes = ? WHERE id = ?')
           .run(newStatus, end, extraBuffer, auction.id);
         if (action === 'extend') refreshActiveInvitations(db, auction.id);
+        else finishVisits(db,auction.id,Date.now());
         if (action !== 'extend') db.prepare("UPDATE lots SET status = 'closed' WHERE auction_id = ?").run(auction.id);
         db.prepare(`INSERT INTO auction_admin_actions (auction_id, admin_user_id, action, reason, previous_status, new_status, minutes)
           VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -325,6 +332,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         delivery_timeline || null,
         compliance_requirements || null,responsible_user_id,(req as any).adminUser.userId
       );
+      setVisibility(db,id,req.body.bid_visibility);
       recordAssignment(db,{organizationId:customer_org_id,kind:'auction',recordId:id,actorId:(req as any).adminUser.userId,
         employeeId:responsible_user_id,reason:'Admin assigned the responsible employee on creation.'},null,1);
 
@@ -442,6 +450,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         (edit_version!==undefined && current.edit_version!==edit_version))
         throw Object.assign(Error('Auction changed or bidding started. Reload before editing.'),{status:409});
       const previous=invited(db,auctionId);
+      setVisibility(db,auctionId,req.body.bid_visibility);
       db.prepare(`
         UPDATE auctions 
         SET reschedule_required=0, edit_version=edit_version+1, title = ?, scheduled_start = ?, scheduled_end = ?, duration_minutes = ?,

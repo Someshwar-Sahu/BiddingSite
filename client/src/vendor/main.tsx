@@ -1,3 +1,4 @@
+import {VendorAccount,VendorForgotPin,VendorResetPin} from './VendorSecurity';
 import React from 'react';
 import { PortalSession } from '../components/PortalSession';
 import ReactDOM from 'react-dom/client';
@@ -8,6 +9,10 @@ import { VendorOnboarding } from './VendorOnboarding';
 
 const RootApp: React.FC = () => {
   const path = window.location.pathname;
+  if(path==='/vendor/account') return <PortalSession realm="vendor"><VendorAccount/></PortalSession>;
+  if(path==='/vendor/forgot-pin') return <VendorForgotPin/>;
+  if(path==='/vendor/reset-pin') return <VendorResetPin/>;
+  if(path==='/vendor/verify-recovery-email') return <VendorResetPin verifyEmail/>;
 
   if (path === '/vendor/login') {
     return <VendorLogin />;

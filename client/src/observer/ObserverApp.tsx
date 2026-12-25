@@ -1,3 +1,4 @@
+import {Attendance} from './Attendance';
 import { AuctionCountdown } from '../components/AuctionCountdown';
 import { tenderTimeLabel } from '../types/tender-schedule';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
@@ -25,6 +26,7 @@ interface Lot {
 interface AuctionData {
   id: string;
   title: string;
+  bid_visibility?:string;
   customer_name?: string;
   customer_gstin?: string;
   status: 'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled';
@@ -62,6 +64,7 @@ export const ObserverApp: React.FC = () => {
   }, []);
 
   const [auction, setAuction] = useState<AuctionData | null>(null);
+  const [internal,setInternal]=useState(false);
   const [lots, setLots] = useState<Lot[]>([]);
   const [auditFeed, setAuditFeed] = useState<AuditItem[]>([]);
   const [totalBidsCount, setTotalBidsCount] = useState<number>(0);
@@ -101,6 +104,8 @@ export const ObserverApp: React.FC = () => {
         const data = await res.json();
         if (!isMounted) return;
 
+        setInternal(data.internal===true);
+        setAuditFeed([]);setTotalBidsCount(0);
         setClockStart(data.auction.scheduled_start);
         setErrorMessage(null);
         setAuction(data.auction);
@@ -173,7 +178,7 @@ export const ObserverApp: React.FC = () => {
     });
     socket.on('disconnect', () => setClockSeconds(null));
 
-    socket.on('bid_placed', (data: { lotId: string; amount: number; vendorCompanyName: string; timestamp: string }) => {
+    socket.on('bid_placed', (data: { lotId: string; amount: number; leading?:boolean; vendorCompanyName: string; timestamp: string }) => {
       playBidChime(750, 0.15);
       setTotalBidsCount((prev) => prev + 1);
 
@@ -190,6 +195,7 @@ export const ObserverApp: React.FC = () => {
           if (lot.id === data.lotId) {
             lotProductName = lot.product_name;
             lotUom = lot.uom;
+            if(data.leading===false) return lot;
             const previousPrice = lot.current_lowest_bid || lot.start_price;
             delta = previousPrice - data.amount;
 
@@ -366,7 +372,7 @@ export const ObserverApp: React.FC = () => {
                 </span>
               </div>
               <p className="text-[11px] text-slate-300">
-                Corporate Client: <strong className="text-white">{auction?.customer_name || 'Direct Enterprise'}</strong>
+                {internal?'Corporate Client · '+auction?.customer_name:'External observer'}
                 {auction?.title && <span className="text-slate-400 ml-1.5">• {auction.title}</span>}
               </p>
             </div>
@@ -413,8 +419,10 @@ export const ObserverApp: React.FC = () => {
 
       {/* 2. MAIN EXECUTIVE DASHBOARD */}
       <main className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6 flex-1 w-full">
+        {internal&&<Attendance key={currentStatus} id={auctionId} closed={isEnded||currentStatus==='cancelled'}/>}
+        {!internal&&auction?.bid_visibility==='rank_only'&&<p>Rank Only · Bid prices and supplier details are private.</p>}
         {/* EXECUTIVE KPI SUMMARY CARDS */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {internal&&<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Total Procurement Savings */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block font-mono">
@@ -471,10 +479,10 @@ export const ObserverApp: React.FC = () => {
             </span>
             <p className="text-[11px] text-slate-400">Live competitive price decrements</p>
           </div>
-        </div>
+        </div>}
 
         {/* SETTLEMENT NOTICE (SHOWN WHEN AUCTION IS CONCLUDED) */}
-        {isEnded && (
+        {internal && isEnded && (
           <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in duration-200">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
@@ -528,10 +536,10 @@ export const ObserverApp: React.FC = () => {
                   <tr>
                     <th className="p-3.5">Product Lot</th>
                     <th className="p-3.5">Qty & UOM</th>
-                    <th className="p-3.5">Reserve Ceiling</th>
+                  {internal&&<th className="p-3.5">Reserve</th>}
                     <th className="p-3.5 text-center">Current Lowest (L1)</th>
                     <th className="p-3.5">Winning Supplier</th>
-                    <th className="p-3.5 text-right">Lot Savings</th>
+{internal&&<th className="p-3.5 text-right">Lot Savings</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -570,9 +578,9 @@ export const ObserverApp: React.FC = () => {
                             {lot.quantity} {lot.uom}
                           </td>
 
-                          <td className="p-3.5 font-mono text-slate-600 whitespace-nowrap">
+{internal&&                          <td className="p-3.5 font-mono text-slate-600 whitespace-nowrap">
                             ₹{lot.reserve_price.toLocaleString('en-IN')}
-                          </td>
+                          </td>}
 
                           <td className="p-3.5 text-center whitespace-nowrap">
                             {hasBid ? (
@@ -604,7 +612,7 @@ export const ObserverApp: React.FC = () => {
                             )}
                           </td>
 
-                          <td
+{internal&&                          <td
                             className={`p-3.5 text-right font-mono font-bold whitespace-nowrap ${
                               lotSavings > 0 ? 'text-emerald-600' : 'text-slate-400'
                             }`}
@@ -620,7 +628,7 @@ export const ObserverApp: React.FC = () => {
                             ) : (
                               '₹0'
                             )}
-                          </td>
+                          </td>}
                         </tr>
                       );
                     })
