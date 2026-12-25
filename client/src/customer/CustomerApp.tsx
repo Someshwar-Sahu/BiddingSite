@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { PortalSession, usePortalLogout } from '../components/PortalSession';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
 import { CustomerDashboard } from './pages/CustomerDashboard';
 import { TenderCreationWizard } from './pages/TenderCreationWizard';
@@ -8,12 +9,10 @@ import { Organization } from '../types/procurement';
 import { CustomerLogin } from './CustomerLogin';
 import { CustomerRegistration, CustomerRegistrationStatus } from './CustomerRegistration';
 import { CustomerSetupPassword } from './pages/CustomerSetupPassword';
-import { customerSessionInvalidated } from '../hooks/useNotifications';
 
 const CustomerLayout: React.FC = () => {
   const [org, setOrg] = useState<Organization | null>(null);
-  const [logoutPending, setLogoutPending] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
+  const {logoutPending, logoutError, handleLogout} = usePortalLogout('customer');
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -25,18 +24,6 @@ const CustomerLayout: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  const handleLogout = async () => {
-    setLogoutPending(true);
-    setLogoutError('');
-    try {
-      const response = await fetch('/api/customer/logout', { method: 'POST' });
-      if (!response.ok) throw new Error('Sign-out failed');
-      window.location.replace('/customer/login');
-    } catch {
-      setLogoutError('Unable to sign out. Please try again.');
-      setLogoutPending(false);
-    }
-  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
@@ -93,64 +80,6 @@ const CustomerLayout: React.FC = () => {
   );
 };
 
-const CustomerSessionGate: React.FC = () => {
-  const identity = useRef<string | null>(null);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let request: AbortController | undefined;
-    const verify = async () => {
-      request?.abort();
-      const current = new AbortController();
-      request = current;
-      try {
-        const res = await fetch('/api/customer/me', { signal: current.signal });
-        if (current.signal.aborted) return;
-        if (res.status === 401) {
-          setReady(false);
-          window.location.replace('/customer/login');
-          return;
-        }
-        if (!res.ok) throw new Error('Session verification failed');
-        const { user } = await res.json();
-        if (current.signal.aborted) return;
-        const next = JSON.stringify([user.userId, user.organizationId]);
-        if (identity.current && identity.current !== next) {
-          setReady(false);
-          window.location.replace('/customer/dashboard');
-          return;
-        }
-        identity.current = next;
-        setFailed(false);
-        setReady(true);
-      } catch {
-        if (current.signal.aborted) return;
-        setReady(false);
-        setFailed(true);
-      }
-    };
-    const invalidate = () => { setReady(false); void verify(); };
-    const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) invalidate();
-    };
-    void verify();
-    window.addEventListener('focus', verify);
-    window.addEventListener('pageshow', restore);
-    window.addEventListener(customerSessionInvalidated, invalidate);
-    return () => {
-      request?.abort();
-      window.removeEventListener('focus', verify);
-      window.removeEventListener('pageshow', restore);
-      window.removeEventListener(customerSessionInvalidated, invalidate);
-    };
-  }, []);
-
-  if (!ready) return failed
-    ? <p role="alert">Unable to verify your session. <button type="button" onClick={() => window.location.reload()}>Try again</button></p>
-    : <p role="status">Checking your buyer session…</p>;
-  return <CustomerLayout />;
-};
 
 export const CustomerApp: React.FC = () => {
   const pathname = window.location.pathname;
@@ -166,7 +95,7 @@ export const CustomerApp: React.FC = () => {
 
   return (
     <BrowserRouter>
-      <CustomerSessionGate />
+      <PortalSession realm="customer"><CustomerLayout /></PortalSession>
     </BrowserRouter>
   );
 };

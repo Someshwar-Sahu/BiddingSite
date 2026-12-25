@@ -24,6 +24,8 @@ import {
 import { registerAuctionSockets, isVendorPresentInAuction } from './sockets/auction-socket.js';
 import { startAuctionTicker } from './sockets/clock-ticker.js';
 import { startNotificationEmails } from './notification-outbox.js';
+import {recoverSchedules,startSupplierUpdates} from './schedule-changes.js';
+import {monitorAccess} from './access-monitor.js';
 import path from 'path';
 
 export interface ServerInstance {
@@ -126,7 +128,12 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
 
   const repo = new AuctionRepository(db);
 
-  // Mount modular route groups
+  app.get('/api/availability',(req,res)=>{
+    const check=req.query.check;
+    if(typeof check!=='string'||!/^[a-f0-9-]{36}$/.test(check)) return res.sendStatus(400);
+    res.setHeader('X-NexTrade-Check',check);
+    res.status(204).end();
+  });
   app.use('/api', createAuthRouter(db, io));
   app.use('/api', createPublicRegistrationRouter(db));
   app.use('/api', createNotificationsRouter(db, io));
@@ -152,7 +159,9 @@ export function createAuctionServer(db: Database.Database): ServerInstance {
   // Mount real-time WebSockets
   registerAuctionSockets(io, db, repo);
 
-  // Start 1-second countdown clock ticker
+  recoverSchedules(db);
+  httpServer.on('close', startSupplierUpdates(db));
+  httpServer.once('listening',()=>httpServer.on('close',monitorAccess(db)));
   const ticker = startAuctionTicker(io, db);
   httpServer.on('close', () => clearInterval(ticker));
   httpServer.on('close', startNotificationEmails(db));

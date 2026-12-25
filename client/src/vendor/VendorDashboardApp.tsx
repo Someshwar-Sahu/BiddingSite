@@ -1,4 +1,5 @@
 import { tenderTimeLabel } from '../types/tender-schedule';
+import { usePortalLogout } from '../components/PortalSession';
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { SearchBar } from '../components/SearchBar';
@@ -12,6 +13,7 @@ interface TenderItem {
   customerName: string;
   deliveryLocation: string;
   scheduledStart: string;
+  postponed?: boolean;
   currentEnd: string;
   durationMinutes: number;
   token: string;
@@ -46,6 +48,7 @@ export const VendorDashboardApp: React.FC = () => {
   const [profile, setProfile] = useState<VendorProfile | null>(null);
   const [liveTenders, setLiveTenders] = useState<TenderItem[]>([]);
   const [upcomingTenders, setUpcomingTenders] = useState<TenderItem[]>([]);
+  const [updates,setUpdates]=useState<Array<{id:number;auction_id:string;message:string;created_at:string}>>([]);
   const [concludedTenders, setConcludedTenders] = useState<TenderItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -81,6 +84,7 @@ export const VendorDashboardApp: React.FC = () => {
 
       setLiveTenders(tendersData.live || []);
       setUpcomingTenders(tendersData.upcoming || []);
+      setUpdates(tendersData.updates || []);
       setConcludedTenders(tendersData.concluded || []);
     } catch (err: any) {
       setError(err.message || 'Error loading dashboard');
@@ -129,14 +133,7 @@ export const VendorDashboardApp: React.FC = () => {
     };
   }, [loadDashboardData, playOutbidWarning]);
 
-  const handleLogout = async () => {
-    try {
-      await fetch('/api/vendor/logout', { method: 'POST' });
-      window.location.href = '/vendor/login';
-    } catch {
-      window.location.href = '/vendor/login';
-    }
-  };
+  const {handleLogout, logoutPending, logoutError} = usePortalLogout('vendor');
 
   // Filter tenders based on search query
   const matchesSearch = (t: TenderItem) => {
@@ -190,7 +187,7 @@ export const VendorDashboardApp: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={handleLogout} disabled={logoutPending}
               className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <span>🚪</span>
@@ -199,6 +196,7 @@ export const VendorDashboardApp: React.FC = () => {
           </div>
         </div>
       </header>
+      {logoutError && <p role="alert" className="bg-red-50 p-3 text-red-900">{logoutError}</p>}
 
       {/* 2. URGENT UNATTENDED TENDER BANNER (PRESENCE-AWARE ROUTING) */}
       {urgentAlert && (
@@ -326,6 +324,13 @@ export const VendorDashboardApp: React.FC = () => {
           </div>
         </div>
 
+        {updates.length>0 && <section className="mb-4 rounded-xl border border-blue-700 bg-slate-900 p-4 text-sm text-blue-100" aria-live="polite">
+          <h2 className="font-bold text-white">Auction updates</h2>
+          <p className="mt-2">{updates[0].auction_id} · {updates[0].message} · {tenderTimeLabel(updates[0].created_at)}</p>
+          {updates.length>1 && <details><summary className="mt-2 cursor-pointer underline">Earlier updates</summary>
+            {updates.slice(1).map(row=><p key={row.id} className="mt-2">{row.auction_id} · {row.message} · {tenderTimeLabel(row.created_at)}</p>)}
+          </details>}
+        </section>}
         {/* LOADING & ERROR STATES */}
         {isLoading && (
           <div className="text-center py-12 space-y-2">
@@ -449,7 +454,7 @@ export const VendorDashboardApp: React.FC = () => {
                           <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
                             <span>Buyer: <strong className="text-slate-200">{tender.customerName}</strong></span>
                             <span>•</span>
-                            <span>Starts: <strong className="text-amber-300 font-mono">{tenderTimeLabel(tender.scheduledStart)}</strong></span>
+                            <span><strong className="text-amber-300 font-mono">{tender.postponed?'Awaiting a new start time':'Starts: '+tenderTimeLabel(tender.scheduledStart)}</strong></span>
                             <span>•</span>
                             <span>Duration: {tender.durationMinutes} mins</span>
                             <span>•</span>

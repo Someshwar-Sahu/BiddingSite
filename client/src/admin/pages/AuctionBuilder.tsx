@@ -1,7 +1,7 @@
 import { ResponsibilityPicker,useResponsibilityCandidates } from './ResponsibilityControls';
 import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
 import { lotInputError, lotPayload, procurementNumber, type NumericDraft } from '../../types/procurement-numbers';
-import { tenderStartInput, tenderStartIso } from '../../types/tender-schedule';
+import { tenderTimeLabel, tenderStartInput, tenderStartIso } from '../../types/tender-schedule';
 import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
@@ -72,7 +72,9 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
   const [durationMinutes, setDurationMinutes] = useState('60');
   const [antiSnipingMinutes, setAntiSnipingMinutes] = useState('2');
   const [maxBufferMinutes, setMaxBufferMinutes] = useState('30');
-  const [notifyVendors, setNotifyVendors] = useState(false);
+  const [editVersion,setEditVersion]=useState<number>();
+  const [missed,setMissed]=useState(false);
+  const [history,setHistory]=useState<Array<{id:number;kind:string;previous_start:string;new_start:string;created_at:string}>>([]);
   const [isAuctionLocked, setIsAuctionLocked] = useState(false);
   const [lockStatus, setLockStatus] = useState<string | null>(null);
 
@@ -168,6 +170,9 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
           const { auction, lots: fetchedLots, assignedVendors: fetchedVendors } = data;
 
           setAuctionId(auction.id);
+          setEditVersion(auction.edit_version);
+          setMissed(auction.status==='scheduled' && !!auction.reschedule_required);
+          setHistory(data.history ?? []);
           setCustomerOrgId(auction.customer_org_id);
           setTitle(auction.title || '');
           setCategory(auction.category || 'General Enterprise Procurement');
@@ -428,7 +433,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
       compliance_requirements: complianceRequirements.trim(),
       lots: lots.map(lotPayload),
       customerVendors: validVendors,
-      notify_vendors: notifyVendors,
+      edit_version:editVersion,
     };
 
     setIsSubmitting(true);
@@ -636,6 +641,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
           {/* 3. TIMING & RULES */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,minmax(0,1fr))] gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
             <div>
+              {missed && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">The previous start was missed. Choose a future start to keep this reference and reopen the schedule.</p>}
               <IstScheduleInput label="Scheduled Start Time (IST)" value={scheduledStart} onChange={setScheduledStart} disabled={isAuctionLocked} />
             </div>
 
@@ -957,29 +963,12 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
             )}
           </div>
 
-          {/* 6. EDIT MODE NOTIFICATION TOGGLE */}
-          {isEditing && (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs space-y-2">
-              <div className="flex items-start gap-2.5">
-                <input
-                  id="chk-notify-vendors"
-                  type="checkbox"
-                  checked={notifyVendors}
-                  onChange={(e) => setNotifyVendors(e.target.checked)}
-                  disabled={isAuctionLocked}
-                  className="mt-0.5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
-                />
-                <div>
-                  <label htmlFor="chk-notify-vendors" className="font-bold text-amber-900 cursor-pointer">
-                    Notify assigned vendors of material updates
-                  </label>
-                  <p className="text-[11px] text-amber-700 mt-0.5">
-                    Check this box if schedule timings, lots, or reserve price terms have changed so authorized vendors receive an automated update notice. Leave unchecked for minor cosmetic edits.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+          {isEditing && <section className="space-y-2 rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
+            {!isAuctionLocked && <p>Assigned suppliers receive updates automatically. Removed suppliers lose access.</p>}
+            {history.length>0 && <details><summary className="cursor-pointer font-bold">Schedule history</summary>
+              {history.map(row=><p key={row.id} className="mt-2">{row.kind} · {tenderTimeLabel(row.created_at)} · {tenderTimeLabel(row.previous_start)} → {tenderTimeLabel(row.new_start)}</p>)}
+            </details>}
+          </section>}
 
           {/* 7. ACTION BUTTONS */}
           <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">

@@ -18,7 +18,11 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
   const terminateSessionSockets = (cookieName: string, sessionId: string) => {
     if (!io || !sessionId) return;
     for (const socket of io.sockets.sockets.values()) {
-      if (parseCookies(socket.handshake.headers.cookie)[cookieName] === sessionId) {
+      // A browser sends all portal cookies, even on an unrelated bidding socket.
+      const {roomAuth, notificationAuth} = socket.data;
+      if (parseCookies(socket.handshake.headers.cookie)[cookieName] === sessionId &&
+          (roomAuth?.sessionId === sessionId || notificationAuth?.sessionId === sessionId ||
+           (!roomAuth && !notificationAuth))) {
         socket.disconnect(true);
       }
     }
@@ -146,12 +150,19 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
   });
 
   // Admin Logout
+  router.get('/admin/me', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = validateSession(db, parseCookies(req.headers.cookie)['nta_admin_session'], 'admin');
+    if (!session || session.role !== 'admin') return res.status(401).json({authenticated:false});
+    res.json({authenticated:true, user:{userId:session.userId}});
+  });
+
   router.post('/admin/logout', (req, res) => {
     try {
       const cookies = parseCookies(req.headers.cookie);
       const sessionId = cookies['nta_admin_session'];
       if (sessionId) {
-        db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(sessionId);
+        db.prepare("DELETE FROM user_sessions WHERE session_id = ? AND role = 'admin'").run(sessionId);
         terminateSessionSockets('nta_admin_session', sessionId);
       }
       res.setHeader('Set-Cookie', sessionCookie('nta_admin_session', '', 0, 'Strict'));
@@ -578,7 +589,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       const cookies = parseCookies(req.headers.cookie);
       const sessionId = cookies['nta_vendor_session'];
       if (sessionId) {
-        db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(sessionId);
+        db.prepare("DELETE FROM user_sessions WHERE session_id = ? AND role = 'vendor'").run(sessionId);
         terminateSessionSockets('nta_vendor_session', sessionId);
       }
       res.setHeader('Set-Cookie', sessionCookie('nta_vendor_session', '', 0));

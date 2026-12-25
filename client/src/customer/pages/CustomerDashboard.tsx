@@ -330,13 +330,13 @@ export const CustomerDashboard: React.FC = () => {
                               : 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {isLive ? '● LIVE BIDDING' : isScheduled ? 'SCHEDULED' : auc.status === 'cancelled' ? 'CANCELLED' : 'CONCLUDED'}
+                          {isLive ? '● LIVE BIDDING' : isScheduled ? (auc.reschedule_required?'POSTPONED':'SCHEDULED') : auc.status === 'cancelled' ? 'CANCELLED' : 'CONCLUDED'}
                         </span>
                       </div>
                       <a href={`/customer/auctions/${auc.id}`} className="text-sm font-bold text-slate-900 hover:text-blue-600 mt-0.5 block">
                         {auc.title} &rarr;
                       </a>
-                      <p className="mt-1 text-xs text-slate-600">Scheduled start · {tenderTimeLabel(auc.scheduled_start)}</p>
+                      <p className="mt-1 text-xs text-slate-600">{isScheduled && auc.reschedule_required?'Awaiting a new start time':'Scheduled start · '+tenderTimeLabel(auc.scheduled_start)}</p>
                       <p className="text-xs text-slate-600">Responsible: {auc.responsible_name || 'Unassigned'}</p>
                     </div>
                     <div className="text-right">

@@ -12,7 +12,13 @@ export function auctionInviteExpiry(db: Database.Database, auctionId: string): s
   return new Date(Math.max(Date.now() + 7 * 86400_000, end + 86400_000)).toISOString();
 }
 
-export function refreshActiveInvitations(db: Database.Database, auctionId: string) {
+export function refreshActiveInvitations(db: Database.Database, auctionId: string, rescheduling=false) {
+  if(rescheduling) {
+    const expired=db.prepare(`SELECT DISTINCT i.vendor_id FROM auction_invites i JOIN vendors v ON i.vendor_id=v.id
+      WHERE i.auction_id=? AND i.role='vendor' AND i.is_revoked=0 AND julianday(i.expires_at)<=julianday('now')
+        AND v.status='approved' AND v.approval_revoked=0`).pluck().all(auctionId) as string[];
+    for(const vendor of expired) issueAuctionInvitation(db,auctionId,'vendor',vendor);
+  }
   db.prepare(`UPDATE auction_invites SET expires_at=? WHERE auction_id=? AND is_revoked=0
     AND julianday(expires_at)>julianday('now')`).run(auctionInviteExpiry(db, auctionId), auctionId);
 }

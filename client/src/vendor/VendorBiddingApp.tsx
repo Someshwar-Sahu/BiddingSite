@@ -32,6 +32,7 @@ interface AuctionData {
   customer_gstin?: string;
   status: 'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled';
   scheduled_start: string;
+  reschedule_required?:number;
   current_end: string;
   duration_minutes: number;
   delivery_location?: string;
@@ -83,6 +84,8 @@ export const VendorBiddingApp: React.FC = () => {
 
   // Concurrency & Seat Locking States
   const [isPrimaryBidder, setIsPrimaryBidder] = useState<boolean>(false);
+  const [revision,setRevision]=useState(0);
+  const canBid=isPrimaryBidder && !isLoading && clockSeconds!==null && !authError;
   const [isSeatAvailable, setIsSeatAvailable] = useState<boolean>(false);
   const [crossAuctionAlert, setCrossAuctionAlert] = useState<CrossAuctionAlertNotice | null>(null);
 
@@ -142,6 +145,8 @@ export const VendorBiddingApp: React.FC = () => {
         }
         if (!isMounted) return;
 
+        setClockStart(data.auction.scheduled_start);
+        setAuthError(null);
         setAuction(data.auction);
         setCurrentStatus(data.auction.status);
         currentStatusRef.current = data.auction.status;
@@ -174,7 +179,7 @@ export const VendorBiddingApp: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [auctionId, token, getNextMaxBid]);
+  }, [auctionId, revision, token, getNextMaxBid]);
 
   // 2. Establish Real-Time WebSocket Connection
   useEffect(() => {
@@ -188,7 +193,14 @@ export const VendorBiddingApp: React.FC = () => {
     const socket = io();
     socketRef.current = socket;
 
+    let connected=false;
+    socket.on('schedule_changed',()=>{
+      setClockSeconds(null);
+      setRevision(v=>v+1);
+    });
     socket.on('connect', () => {
+      if(connected) setRevision(v=>v+1);
+      connected=true;
       socket.emit('join_room', { auctionId, token });
     });
 
@@ -421,7 +433,7 @@ export const VendorBiddingApp: React.FC = () => {
   };
 
   const handleQuickBid = (lot: LotItem) => {
-    if (!isPrimaryBidder) {
+    if (!canBid) {
       addToast('Your terminal is in Read-Only Mirror mode. A teammate holds the active bidding seat.', 'warning');
       return;
     }
@@ -441,7 +453,7 @@ export const VendorBiddingApp: React.FC = () => {
   };
 
   const handleSubmitCustomBid = (lot: LotItem) => {
-    if (!isPrimaryBidder) {
+    if (!canBid) {
       addToast('Your terminal is in Read-Only Mirror mode. A teammate holds the active bidding seat.', 'warning');
       return;
     }
@@ -546,7 +558,7 @@ export const VendorBiddingApp: React.FC = () => {
               {currentStatus === 'cancelled' ? '● CANCELLED' : isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : '⏳ UPCOMING'}
             </span>
 
-            <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />
+            {currentStatus==='scheduled' && auction?.reschedule_required ? <strong role="status" className="rounded-lg bg-amber-100 p-2 text-amber-950">Awaiting a new start time</strong> : <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />}
 
             {/* Link to Supplier Hub */}
             <a
@@ -678,7 +690,8 @@ export const VendorBiddingApp: React.FC = () => {
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
                 This reverse e-auction has not started yet. Please review the procurement lots and specifications below. Bidding controls activate when the auction server opens bidding.
               </p>
-              <p className="font-semibold text-blue-900">Scheduled start · {tenderTimeLabel(clockStart ?? auction?.scheduled_start)}</p>
+              {revision>0 && <p role="status" className="rounded-lg bg-blue-50 p-3 font-bold text-blue-950">Auction details refreshed. Review the schedule and lots.</p>}
+              <p className="font-semibold text-blue-900">{auction?.reschedule_required?'Awaiting a new start time':'Scheduled start · '+tenderTimeLabel(clockStart ?? auction?.scheduled_start)}</p>
             </div>
           </div>
         )}
@@ -882,7 +895,7 @@ export const VendorBiddingApp: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => handleStepDecrement(lot)}
-                                    disabled={!isPrimaryBidder}
+                                    disabled={!canBid}
                                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 font-bold text-slate-800 text-sm select-none cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                     title={`Decrease bid by ₹${lot.bid_decrement}`}
                                   >
@@ -893,14 +906,14 @@ export const VendorBiddingApp: React.FC = () => {
                                     aria-label={`Bid amount for ${lot.product_name}`}
                                     value={currentInput}
                                     max={maxBid}
-                                    disabled={!isPrimaryBidder}
+                                    disabled={!canBid}
                                     onValueChange={value => handleInputChange(lot.id, value)}
                                     className="w-28 text-center py-2 text-xs font-mono font-bold text-slate-900 outline-none disabled:bg-slate-100 disabled:text-slate-500"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => handleStepIncrement(lot)}
-                                    disabled={!isPrimaryBidder || enteredAmount >= maxBid}
+                                    disabled={!canBid || enteredAmount >= maxBid}
                                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 font-bold text-slate-800 text-sm select-none cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                     title={`Increase bid by ₹${lot.bid_decrement}`}
                                   >
@@ -912,9 +925,9 @@ export const VendorBiddingApp: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleQuickBid(lot)}
-                                  disabled={!isPrimaryBidder}
+                                  disabled={!canBid}
                                   className="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200 shadow-2xs transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1 font-mono disabled:opacity-40 disabled:cursor-not-allowed"
-                                  title={!isPrimaryBidder ? 'Teammate holds active bidding seat' : `Immediately place lead bid at ₹${maxBid.toLocaleString('en-IN')}`}
+                                  title={!canBid ? 'Teammate holds active bidding seat' : `Immediately place lead bid at ₹${maxBid.toLocaleString('en-IN')}`}
                                 >
                                   <span>⚡ Quick Bid:</span>
                                   <span>₹{maxBid.toLocaleString('en-IN')}</span>
@@ -924,7 +937,7 @@ export const VendorBiddingApp: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleSubmitCustomBid(lot)}
-                                  disabled={!isPrimaryBidder || !(enteredAmount > 0) || enteredAmount > maxBid}
+                                  disabled={!canBid || !(enteredAmount > 0) || enteredAmount > maxBid}
                                   className="px-4 py-2 bg-[#1e2238] hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
                                 >
                                   {selfOutbidConfirmLotId === lot.id ? 'Confirm Lower Bid' : 'Submit Bid'}

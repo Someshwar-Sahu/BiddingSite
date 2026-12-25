@@ -1,5 +1,25 @@
 # Standard progress
 
+26 December 2026 · Phase 2 accepted by owner after manual review. Owner run standard-phase2-auction-2mQxLt passed all 16 entries in results.txt with marker STANDARD_PHASE2_PASSED. Type checks, builds, fingerprints, preflight and nine suites passed. Git checkpoint pending on feature/manual-billing. Await explicit Phase 3 approval.
+
+26 December 2026 · standard-phase2-auction-lOmUa5 passed preflight and backend types. Frontend types stopped at TS1005 in AuctionsManager.tsx line 193. Restored the missing closing brace after the missed-start banner. Fresh isolated owner verification pending. No builds or functional checks ran in this attempt.
+
+26 December 2026 · D12 manually accepted by owner. Phase 2 scheduling R04–07 implemented for owner verification. D11 delegated to implementation. Run node NexTrade-QA\run-standard-phase2.mjs from the Manual root. Pending automated evidence and manual acceptance. After a pass use manual-phase2.mjs with the passing build folder name for isolated port 3017 fixtures. No production database or billing changes.
+
+D12 automated gate passed · Owner retry standard-phase2-session-cRUytN reused the unchanged lb8rlT build. Preflight, both fingerprints and standard-session exited 0. Owner marker STANDARD_PHASE2_SESSION_PASSED. Prior 10 rejoin and 12 revocation checks retained.
+
+D12 owner run standard-phase2-session-lb8rlT · Preflight, types, builds and both fingerprints passed. Rejoin security passed 10 checks and vendor revocation passed 12. standard-session timed out at line 61 waiting for Admin login. The test set APP_BASE_URL after the server captured its trusted origins. Corrected the fixture order and added an explicit logout HTTP status assertion. No application changes for this retry. Pending owner command from the Manual root
+
+    node NexTrade-QA\run-standard-phase2-session.mjs standard-phase2-session-lb8rlT
+
+25 December 2026 · Phase 1 owner commit 6baee11, clean feature/manual-billing. Owner authorized Phase 2. D12 session correction prepared for Admin, Customer and Vendor. The shared portal component handles confirmed logout, expiry, history restoration and connection warnings. Admin has a cookie session check. Logout distinguishes unrelated authenticated sockets in the same browser. No persistent database touched.
+
+Owner CMD from E:\Projects\BiddingSite-Manual
+
+    node NexTrade-QA\run-standard-phase2-session.mjs
+
+Pending owner evidence and UI review. Use the new isolated build for review, not the previous Phase 1 launcher. Next R04–07 scheduling work follows D12 verification. D11 public access monitoring remains subject to owner decision.
+
 25 December 2026 · Phase 1 closed with owner UI acceptance and one explicit R02 carryover under D12. Owner Git checkpoint pending on feature/manual-billing. After commit and approval, begin Phase 2 with cross-tab logout before scheduling changes.
 
 Phase 1 automated verification passed on the owner run in NexTrade-QA/standard-phase1-pVNYPx. Preflight, both type checks, both builds, both fingerprints and all eight suites passed. Owner reported STANDARD_PHASE1_PASSED. Owner reviewed using node NexTrade-QA\manual-phase1.mjs and reported the Admin Registrations screen remained visible after logout until refresh.

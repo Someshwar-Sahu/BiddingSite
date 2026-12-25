@@ -353,7 +353,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       let totalSavings = 0;
 
       const enrichedAuctions = auctions.map((auc) => {
-        if (!isTerminalAuction(auc.status) && parseUtcTimestamp(auc.current_end).getTime() <= Date.now()) {
+        if (['live','extended'].includes(auc.status) && parseUtcTimestamp(auc.current_end).getTime() <= Date.now()) {
           closeExpiredAuction(db, auc.id, io);
           auc.status = 'ended';
         }

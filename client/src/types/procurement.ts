@@ -56,6 +56,8 @@ export interface TenderRequest {
 
 export interface Auction {
   can_amend?: boolean;
+  reschedule_required?: number;
+  review_interruption?: number;
   responsible_name?: string | null;
   id: string;
   title: string;

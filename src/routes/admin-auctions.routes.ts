@@ -1,3 +1,5 @@
+import {recordSchedule,invited,hasBids,publishEdit,supplierUpdate} from '../schedule-changes.js';
+import {accessControls,accessSummary} from '../access-monitor.js';
 import { allocateAuctionReference } from '../auction-reference.js';
 import { recordAssignment,requireEligibleAssignee,responsibleRecipient } from '../responsibility.js';
 import { tenderSchedule } from '../tender-specifications.js';
@@ -14,7 +16,6 @@ import {
   sendSupplierOnboardingInviteEmail,
   sendKycApprovalEmail,
   sendAuctionInvitationEmail,
-  sendAuctionUpdateNotificationEmail,
 } from '../email-service.js';
 import {
   upsertAndLinkVendor,
@@ -122,11 +123,17 @@ export function processAuctionVendors(
 
 export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRepository, io?: SocketIOServer): Router {
   const router = Router();
+  accessControls(router,db);
 
   // 1. Overview
   router.get('/overview', (_req, res) => {
     const auctions = db.prepare(`
       SELECT a.*, o.name as customer_name,
+        (a.status IN ('ended','cancelled') AND (
+          EXISTS(SELECT 1 FROM missed_closures WHERE auction_id=a.id) OR
+          EXISTS(SELECT 1 FROM access_interruptions WHERE julianday(started)<=julianday(a.current_end)
+            AND (recovered IS NULL OR julianday(recovered)>=julianday(a.current_end)))
+        )) AS review_interruption,
         (SELECT COUNT(*) FROM lots WHERE auction_id = a.id) as lot_count
       FROM auctions a
       LEFT JOIN organizations o ON a.customer_org_id = o.id
@@ -164,7 +171,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
 
     // Internal password hashes never belong in a browser API response.
     const safeVendors = (vendors as any[]).map(({ password_hash, ...vendor }) => vendor);
-    res.json({ auctions, vendors: safeVendors, invites: enrichedInvites });
+    res.json({ access:accessSummary(db), auctions, vendors: safeVendors, invites: enrichedInvites });
   });
 
   // Controlled admin operation; atomic status transition with auditable reason.
@@ -183,7 +190,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       const result = db.transaction(() => {
         const auction = db.prepare('SELECT * FROM auctions WHERE id = ?').get(req.params.id) as any;
         if (!auction) return {error: 'Auction not found.', status: 404};
-        if (['live','extended','scheduled'].includes(auction.status) && parseUtcTimestamp(auction.current_end).getTime() <= Date.now()) {
+        if (['live','extended'].includes(auction.status) && parseUtcTimestamp(auction.current_end).getTime() <= Date.now()) {
           closeExpiredAuction(db, auction.id, io);
           return {error:'Auction has already expired.', status:409};
         }
@@ -211,13 +218,14 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
           title:`Auction ${action==='end'?'closed early':action==='extend'?'extended':'cancelled'}: ${auction.id}`,
           message:reason,type:'auction_concluded',reference_id:auction.id,target_url:`/customer/auctions/${encodeURIComponent(auction.id)}`,
         }):null;
+        if(action==='cancel') supplierUpdate(db,auction.id,'cancelled');
         return {auctionId:auction.id,customerOrgId:auction.customer_org_id,status:newStatus,currentEnd:end,notification};
       }).immediate();
       if ('error' in result) return res.status(result.status).json({error: result.error});
       if (io) {
         emitScopedAuctionStatus(io, db, result.auctionId, result.customerOrgId, result.status);
-        if (action === 'end') io.to(`auction:${result.auctionId}`).emit('auction_ended', {auctionId: result.auctionId, reason});
-        if (action === 'cancel') io.to(`auction:${result.auctionId}`).emit('auction_cancelled', {auctionId: result.auctionId, reason});
+        if (action === 'end') io.to(`auction:${result.auctionId}`).emit('auction_ended', {auctionId: result.auctionId});
+        if (action === 'cancel') io.to(`auction:${result.auctionId}`).emit('auction_cancelled', {auctionId: result.auctionId});
         if (action === 'extend') io.to(`auction:${result.auctionId}`).emit('auction_extended', {newEndTime: result.currentEnd, manual: true});
       }
       const {notification,...outcome}=result;
@@ -247,7 +255,8 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         AND i.id = (SELECT i2.id FROM auction_invites i2 WHERE i2.auction_id = i.auction_id AND i2.vendor_id = i.vendor_id AND i2.role = 'vendor' AND i2.is_revoked = 0 ORDER BY i2.created_at DESC, i2.id DESC LIMIT 1)
     `).all(req.params.id);
 
-    res.json({ auction, lots, assignedVendors });
+    const history=db.prepare('SELECT * FROM schedule_history WHERE auction_id=? ORDER BY id DESC').all(req.params.id);
+    res.json({ auction, lots, assignedVendors, history });
   });
 
   // 4. Create Auction with lots & assigned vendors
@@ -275,9 +284,9 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
     }
 
     const duration = duration_minutes === undefined ? 60 : auctionNumber(duration_minutes);
-    const start = scheduled_start === undefined ? new Date() : tenderSchedule(scheduled_start, duration)?.start ?? new Date(NaN);
+    const start = tenderSchedule(scheduled_start, duration)?.start ?? new Date(NaN);
     if (!Number.isFinite(duration) || duration <= 0) return res.status(400).json({error:'Enter a positive auction duration.'});
-    if (!Number.isFinite(start.getTime())) return res.status(400).json({error:'Enter a valid start time with a timezone offset.'});
+    if (!(start.getTime()>Date.now())) return res.status(400).json({error:'Enter a future start time with a timezone offset.'});
     if (!validAuctionLots(lots)) return res.status(400).json({error:'Provide a product name, positive quantity, starting ceiling, reserve and bid decrement for every lot. The ceiling must be at least the reserve.'});
     const end = new Date(start.getTime() + duration * 60 * 1000);
     if (!Number.isFinite(end.getTime()) || end.getTime() <= Date.now()) return res.status(400).json({error:'Auction end must be in the future.'});
@@ -342,6 +351,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
 
       // Robust processing of customer vendors (custom or pool)
       const pendingOnboarding=processAuctionVendors(db,id,customer_org_id,customerVendors);
+      if(start.getTime()<=Date.now()) throw Error('Select a future start time.');
       const notification=persistNotification(db,{recipient_role:'customer',...responsibleRecipient(db,customer_org_id,'auction',id),
         type:'auction_live',title:`Auction assigned: ${id}`,message:'NexTrade Operations assigned you responsibility for this auction.',
         reference_id:id,target_url:`/customer/auctions/${encodeURIComponent(id)}`});
@@ -397,13 +407,12 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       compliance_requirements,
       lots,
       customerVendors,
-      notify_vendors,
+      edit_version,
     } = req.body;
 
     const existing = db.prepare('SELECT * FROM auctions WHERE id = ?').get(auctionId) as any;
     if (!existing) return res.status(404).json({ error: 'Auction not found.' });
 
-    if (existing.status === 'scheduled' && parseUtcTimestamp(existing.scheduled_start).getTime() <= Date.now()) return res.status(409).json({error:'Auction has reached its scheduled start; specifications are locked.'});
     if (existing.status === 'live' || existing.status === 'extended') {
       return res.status(400).json({
         error: 'Cannot edit an auction while live bidding is active. Procurement lots, reserve ceilings, and rules are locked to protect bidding integrity.',
@@ -418,7 +427,8 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
     const duration = duration_minutes === undefined ? existing.duration_minutes : auctionNumber(duration_minutes);
     const start = scheduled_start === undefined ? parseUtcTimestamp(existing.scheduled_start) : tenderSchedule(scheduled_start, duration)?.start ?? new Date(NaN);
     if (!Number.isFinite(duration) || duration <= 0) return res.status(400).json({error:'Enter a positive auction duration.'});
-    if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now()) return res.status(400).json({error:'Enter a valid future start time with a timezone offset.'});
+    const moving=existing.reschedule_required || start.getTime()!==parseUtcTimestamp(existing.scheduled_start).getTime();
+    if (!Number.isFinite(start.getTime()) || (moving && start.getTime()<=Date.now())) return res.status(400).json({error:'Choose a future start time in IST.'});
     if (lots !== undefined && !validAuctionLots(lots)) return res.status(400).json({error:'Provide a product name, positive quantity, starting ceiling, reserve and bid decrement for every lot. The ceiling must be at least the reserve.'});
     const end = new Date(start.getTime() + duration * 60 * 1000);
     if (!Number.isFinite(end.getTime()) || end.getTime() <= Date.now()) return res.status(400).json({error:'Auction end must be in the future.'});
@@ -427,9 +437,14 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
     if (!(trigger >= 0) || !(buffer >= 0)) return res.status(400).json({error:'Enter nonnegative anti-sniping trigger and hard stop buffer values.'});
 
     const transaction = db.transaction(() => {
+      const current=db.prepare('SELECT status,edit_version FROM auctions WHERE id=?').get(auctionId) as any;
+      if(current?.status!=='scheduled' || hasBids(db,auctionId) || current.edit_version!==existing.edit_version ||
+        (edit_version!==undefined && current.edit_version!==edit_version))
+        throw Object.assign(Error('Auction changed or bidding started. Reload before editing.'),{status:409});
+      const previous=invited(db,auctionId);
       db.prepare(`
         UPDATE auctions 
-        SET title = ?, scheduled_start = ?, scheduled_end = ?, duration_minutes = ?, 
+        SET reschedule_required=0, edit_version=edit_version+1, title = ?, scheduled_start = ?, scheduled_end = ?, duration_minutes = ?,
             anti_sniping_minutes = ?, max_buffer_minutes = ?, current_end = ?,
             category = COALESCE(?, category),
             delivery_location = COALESCE(?, delivery_location),
@@ -488,7 +503,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       );
 
       // A rescheduled future auction may outlive the original token expiry.
-      refreshActiveInvitations(db, auctionId);
+      refreshActiveInvitations(db, auctionId, Boolean(moving && !Array.isArray(customerVendors)));
 
       if (Array.isArray(customerVendors)) {
         const existingVendorInvites = db
@@ -508,13 +523,17 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         message: `NexTrade Desk updated the scheduled parameters and specifications for ${title || auctionId}.`,
         type: 'amendment_decision',
         reference_id: auctionId,
-        target_url: `/customer/dashboard?auctionId=${auctionId}`,
+        target_url: `/customer/auctions/${encodeURIComponent(auctionId)}`,
       }):null;
-      return {pendingOnboarding:pendingInvites,notification};
+      if(moving && start.getTime()<=Date.now()) throw Error('Choose a future start time.');
+      recordSchedule(db,existing,(req as any).adminUser.userId,'Admin edit');
+      supplierUpdate(db,auctionId,'changed',previous);
+      return {pendingOnboarding:pendingInvites,notification,previous};
     });
 
     try {
-      const {pendingOnboarding,notification}=transaction.immediate();
+      const {pendingOnboarding,notification,previous}=transaction.immediate();
+      publishEdit(db,io,auctionId,previous);
       publishNotification(io??null,notification);
 
       if (pendingOnboarding.length > 0) {
@@ -523,39 +542,14 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         );
       }
 
-      // If notify_vendors was checked by the Admin, dispatch update notification emails
-      if (notify_vendors === true) {
-        const invites = db.prepare(`
-          SELECT ai.token, v.company_name, v.email, v.status, v.password_hash
-          FROM auction_invites ai
-          JOIN vendors v ON ai.vendor_id = v.id
-          WHERE ai.auction_id = ? AND ai.role = 'vendor' AND ai.is_revoked = 0
-        `).all(auctionId) as any[];
-
-        const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
-        for (const inv of invites) {
-          if (inv.email && !isPlaceholderVendorEmail(inv.email) && inv.status === 'approved' && inv.password_hash) {
-            const accessUrl = buildAccessUrl(baseUrl, auctionId, inv.token);
-            sendAuctionUpdateNotificationEmail(
-              inv.email,
-              inv.company_name,
-              auctionId,
-              title || existing.title || auctionId,
-              start.toISOString(),
-              duration,
-              accessUrl
-            ).catch((err) => console.error(`Error notifying supplier ${inv.email}:`, err));
-          }
-        }
-      }
 
       res.json({
         success: true,
         message: `Auction ${auctionId} updated successfully.`,
-        notifiedVendors: notify_vendors === true,
+        notifiedVendors: previous.length>0 || invited(db,auctionId).length>0,
       });
     } catch (err: any) {
-      res.status(400).json({ error: err.message });
+      res.status(err.status===409?409:400).json({ error: err.message });
     }
   });
 
@@ -573,7 +567,17 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         const vendor = db.prepare('SELECT status, approval_revoked FROM vendors WHERE id = ?').get(vendor_id) as any;
         if (!vendor || vendor.status === 'blacklisted' || vendor.approval_revoked) return res.status(400).json({error:'Supplier unavailable.'});
       }
-      const { token, created } = issueAuctionInvitation(db, auctionId, inviteRole, vendor_id || null);
+      const invitation=db.transaction(()=>{
+        const state=db.prepare('SELECT status,current_end,reschedule_required FROM auctions WHERE id=?').get(auctionId) as any;
+        if(!state || state.reschedule_required || isTerminalAuction(state.status) || parseUtcTimestamp(state.current_end).getTime()<=Date.now()) return null;
+        if(inviteRole==='vendor' && (state.status!=='scheduled'||hasBids(db,auctionId)) &&
+          !db.prepare("SELECT 1 FROM auction_invites WHERE auction_id=? AND vendor_id=? AND role='vendor' AND is_revoked=0 AND julianday(expires_at)>julianday('now')").get(auctionId,vendor_id)) return null;
+        const result=issueAuctionInvitation(db,auctionId,inviteRole,vendor_id||null);
+        if(result.created && inviteRole==='vendor') db.prepare('UPDATE auctions SET edit_version=edit_version+1 WHERE id=?').run(auctionId);
+        return result;
+      }).immediate();
+      if(!invitation) return res.status(409).json({error:'Reschedule a missed auction before inviting suppliers. New suppliers cannot join after bidding starts.'});
+      const {token,created}=invitation;
 
       const baseUrl = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
       const accessUrl = buildAccessUrl(baseUrl, auctionId, token, inviteRole);

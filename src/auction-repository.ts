@@ -36,7 +36,7 @@ export function parseUtcTimestamp(ts?: string | null): Date {
 export function closeExpiredAuction(db: Database.Database, auctionId: string, io?: Server): boolean {
   const closeTx = db.transaction(() => {
     const res = db
-      .prepare("UPDATE auctions SET status = 'ended' WHERE id = ? AND status IN ('scheduled','live','extended')")
+      .prepare("UPDATE auctions SET status = 'ended' WHERE id = ? AND status IN ('live','extended')")
       .run(auctionId);
     db.prepare("UPDATE lots SET status = 'closed' WHERE auction_id = ? AND status != 'closed' AND EXISTS (SELECT 1 FROM auctions WHERE id = ? AND status IN ('ended','cancelled'))").run(auctionId, auctionId);
     return {changed:res.changes > 0, notice:res.changes ? auctionNotice(db,auctionId,'ended') : null};
@@ -67,6 +67,10 @@ function auctionNotice(db:Database.Database,id:string,state:'live'|'ended') {
 
 export function markAuctionLive(db:Database.Database,id:string,io:Server) {
   const result=db.transaction(()=>{
+    const row=db.prepare("SELECT scheduled_start,current_end FROM auctions WHERE id=? AND status='scheduled' AND reschedule_required=0").get(id) as {scheduled_start:string;current_end:string}|undefined;
+    const now=Date.now();
+    if(!row || !(parseUtcTimestamp(row.scheduled_start).getTime()<=now && parseUtcTimestamp(row.current_end).getTime()>now))
+      return {changed:false,notice:null};
     const updated=db.prepare("UPDATE auctions SET status='live' WHERE id=? AND status='scheduled'").run(id);
     return {changed:updated.changes>0,notice:updated.changes ? auctionNotice(db,id,'live') : null};
   }).immediate();

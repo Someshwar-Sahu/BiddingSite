@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { migrateAuctionReferenceHistory } from './auction-reference.js';
 import { migrateResponsibilities } from './responsibility-migration.js';
+import {migrateSchedule} from './schedule-changes.js';
 
 export function initializeDatabase(dbPath: string = ':memory:'): Database.Database {
   const db = new Database(dbPath);
@@ -455,6 +456,7 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
       db.exec('ALTER TABLE organizations ADD COLUMN setup_token_expires_at DATETIME;');
     }
     migrateResponsibilities(db);
+    migrateSchedule(db);
     migrateAuctionReferenceHistory(db);
     db.exec('COMMIT');
   } catch (migErr) {

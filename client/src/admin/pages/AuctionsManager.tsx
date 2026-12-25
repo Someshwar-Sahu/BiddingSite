@@ -1,4 +1,5 @@
 import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
+import {AccessPanel,type AccessState} from './AccessPanel';
 import { procurementNumber } from '../../types/procurement-numbers';
 import { AmendmentReview } from './AmendmentReview';
 import { amendmentCategories, AmendmentStatus } from '../../components/AmendmentDetails';
@@ -17,6 +18,7 @@ type ActiveTab = 'live' | 'scheduled' | 'requests' | 'ended' | 'rejected' | 'all
 export const AuctionsManager: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [auctions, setAuctions] = useState<Auction[]>([]);
+  const [access,setAccess]=useState<AccessState>();
   const [invites, setInvites] = useState<any[]>([]);
   const [requests, setRequests] = useState<TenderRequest[]>([]);
   const [amendments, setAmendments] = useState<Amendment[]>([]);
@@ -69,6 +71,7 @@ export const AuctionsManager: React.FC = () => {
       if (res.ok) {
         const d = await res.json();
         setAuctions(d.auctions || []);
+        setAccess(d.access);
         setInvites(d.invites || []);
       }
 
@@ -182,6 +185,11 @@ export const AuctionsManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {access && <AccessPanel state={access} refresh={loadData}/>}
+      {auctions.some(a=>a.status==='scheduled' && a.reschedule_required) && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <strong>Missed start. Reschedule before bidding.</strong>
+        {auctions.filter(a=>a.status==='scheduled' && a.reschedule_required).map(a=><Link key={a.id} className="block py-1 underline" to={'/admin/auction-editor?id='+encodeURIComponent(a.id)}>Reschedule {a.id} · {a.title}</Link>)}
+      </div>}
       {/* 1. TOP HEADER & SEARCH */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200">
         <div>
@@ -506,11 +514,12 @@ export const AuctionsManager: React.FC = () => {
                               : 'bg-slate-100 text-slate-700 border-slate-300'
                           }`}
                         >
-                          {isLive ? '● LIVE BIDDING' : auc.status}
+                          {isLive ? '● LIVE BIDDING' : isScheduled && auc.reschedule_required ? 'Reschedule required' : auc.status}
                         </span>
                       </div>
 
                       <h3 className="text-base font-bold text-slate-900">{auc.title}</h3>
+                      {!!auc.review_interruption && <p className="mt-1 rounded-lg bg-amber-100 p-2 font-bold text-amber-950">Review this close. The deadline passed during a possible interruption.</p>}
                       <p className="text-[11px] text-slate-500">
                         Corporate Client: <strong className="text-slate-700">{auc.customer_name || 'Direct Enterprise Client'}</strong>
                       </p>

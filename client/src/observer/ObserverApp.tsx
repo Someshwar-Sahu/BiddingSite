@@ -29,6 +29,7 @@ interface AuctionData {
   customer_gstin?: string;
   status: 'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled';
   scheduled_start: string;
+  reschedule_required?:number;
   current_end: string;
   duration_minutes: number;
   delivery_location?: string;
@@ -67,6 +68,7 @@ export const ObserverApp: React.FC = () => {
   const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled'>('scheduled');
   const [clockSeconds, setClockSeconds] = useState<number | null>(null);
   const [clockStart, setClockStart] = useState<string>();
+  const [revision,setRevision]=useState(0);
   const [extensionNotice, setExtensionNotice] = useState<string | null>(null);
   const [flashingLotId, setFlashingLotId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -99,6 +101,8 @@ export const ObserverApp: React.FC = () => {
         const data = await res.json();
         if (!isMounted) return;
 
+        setClockStart(data.auction.scheduled_start);
+        setErrorMessage(null);
         setAuction(data.auction);
         setCurrentStatus(data.auction.status);
         setLots(data.lots || []);
@@ -136,7 +140,7 @@ export const ObserverApp: React.FC = () => {
       window.removeEventListener('pageshow', restore);
       window.removeEventListener('focus', verifyExternalContext);
     };
-  }, [auctionId, token]);
+  }, [auctionId, revision, token]);
 
   // 2. Establish WebSocket Real-Time Connection
   useEffect(() => {
@@ -144,7 +148,14 @@ export const ObserverApp: React.FC = () => {
     const socket = io();
     socketRef.current = socket;
 
+    let connected=false;
+    socket.on('schedule_changed',()=>{
+      setClockSeconds(null);
+      setRevision(v=>v+1);
+    });
     socket.on('connect', () => {
+      if(connected) setRevision(v=>v+1);
+      connected=true;
       socket.emit('join_room', { auctionId, token });
     });
 
@@ -377,7 +388,7 @@ export const ObserverApp: React.FC = () => {
               {currentStatus === 'cancelled' ? '● CANCELLED' : isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : currentStatus}
             </span>
 
-            <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />
+            {currentStatus==='scheduled' && auction?.reschedule_required ? <strong role="status" className="rounded-lg bg-amber-100 p-2 text-amber-950">Awaiting a new start time</strong> : <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />}
 
             {/* Audio Alert Toggle */}
             <button

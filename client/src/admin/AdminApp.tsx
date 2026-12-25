@@ -1,4 +1,5 @@
 import React from 'react';
+import { PortalSession, usePortalLogout } from '../components/PortalSession';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuctionsManager } from './pages/AuctionsManager';
 import { ClientsManager } from './pages/ClientsManager';
@@ -14,12 +15,7 @@ const AdminLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const handleLogout = async () => {
-    try {
-      await fetch('/api/admin/logout', { method: 'POST' });
-    } catch (_) {}
-    window.location.href = '/admin/login';
-  };
+  const {handleLogout, logoutPending, logoutError} = usePortalLogout('admin');
 
   const isNavActive = (path: string) => {
     return location.pathname === path || location.pathname.startsWith(`${path}/`);
@@ -94,7 +90,7 @@ const AdminLayout: React.FC = () => {
             <NotificationBell realm="admin" onNavigate={(url) => navigate(url)} />
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={handleLogout} disabled={logoutPending}
               className="bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white font-bold px-3 py-1.5 rounded-lg border border-slate-700 transition-colors cursor-pointer"
             >
               Sign Out
@@ -102,6 +98,7 @@ const AdminLayout: React.FC = () => {
           </div>
         </div>
       </header>
+      {logoutError && <p role="alert" className="bg-red-50 p-3 text-red-900">{logoutError}</p>}
 
       {/* MAIN BODY */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
@@ -130,7 +127,7 @@ export const AdminApp: React.FC = () => {
 
   return (
     <BrowserRouter>
-      <AdminLayout />
+      <PortalSession realm="admin"><AdminLayout /></PortalSession>
     </BrowserRouter>
   );
 };

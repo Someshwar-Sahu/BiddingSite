@@ -1,3 +1,4 @@
+import {recordSchedule,hasBids,publishEdit,supplierUpdate} from '../schedule-changes.js';
 import { responsibleRecipient } from '../responsibility.js';
 import { randomUUID } from 'node:crypto';
 import type { Router, Request, Response } from 'express';
@@ -33,7 +34,7 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
   function locked(auction:any) {
     if (!auction) throw new TenderWorkflowError('Linked auction is unavailable.',404);
     const schedule=tenderSchedule(auction.scheduled_start,auction.duration_minutes,true);
-    if (auction.status!=='scheduled'||!schedule||schedule.start.getTime()<=Date.now())
+    if (auction.status!=='scheduled'||!schedule||hasBids(db,auction.id))
       throw new TenderWorkflowError('The scheduled auction is no longer eligible for an amendment.',409);
   }
   function future(schedule:ReturnType<typeof amendmentPlan>['schedule']) {
@@ -138,13 +139,14 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
 
   function decide(req:Request,res:Response,approved:boolean) {
     const notes=typeof req.body?.admin_notes==='string'?req.body.admin_notes.trim():'';
+    let changedId='';
     const notice=db.transaction(()=>{
       const row=amendmentById.get(req.params.id) as any;
       if (!row) throw new TenderWorkflowError('Amendment request not found.',404);
       if (row.status!=='pending_review') throw new TenderWorkflowError('This amendment has already been decided.',409);
       let applied:string|null=null;
       if (approved) {
-        const auction=auctionByCompany.get(row.auction_id,row.customer_org_id);
+        const auction=auctionByCompany.get(row.auction_id,row.customer_org_id) as any;
         locked(auction);
         const plan=amendmentPlan(db,auction,row.amendment_type,json(row.details_json,{}));
         future(plan.schedule);
@@ -155,9 +157,9 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
           throw new TenderWorkflowError('Reopen the amendment and review the current changes before approving.',409);
         if (plan.schedule) {
           const {start,end,minutes}=plan.schedule;
-          db.prepare(`UPDATE auctions SET scheduled_start=?,scheduled_end=?,current_end=?,duration_minutes=?
+          db.prepare(`UPDATE auctions SET reschedule_required=0,scheduled_start=?,scheduled_end=?,current_end=?,duration_minutes=?
             WHERE id=?`).run(start.toISOString(),end.toISOString(),end.toISOString(),minutes,row.auction_id);
-          refreshActiveInvitations(db,row.auction_id);
+          refreshActiveInvitations(db,row.auction_id,true);
         }
         for (const lot of plan.lotUpdates) {
           db.prepare(`UPDATE lots SET quantity=coalesce(?,quantity),reserve_price=coalesce(?,reserve_price),
@@ -169,6 +171,10 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
           .run(plan.terms.delivery_location??null,plan.terms.special_instructions??null,row.auction_id);
         locked(auction);
         future(plan.schedule);
+        db.prepare('UPDATE auctions SET edit_version=edit_version+1 WHERE id=?').run(row.auction_id);
+        recordSchedule(db,auction,(req as any).adminUser.userId,'Approved amendment');
+        if(!auction.reschedule_required || plan.schedule) supplierUpdate(db,row.auction_id,'changed');
+        changedId=row.auction_id;
         applied=JSON.stringify(plan.snapshot);
       }
       db.prepare(`UPDATE tender_amendments SET status=?,admin_notes=?,applied_snapshot_json=?,
@@ -182,6 +188,7 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
     });
     }).immediate();
     publishNotification(io??null,notice);
+    if(changedId) publishEdit(db,io,changedId);
     res.json({success:true,message:approved?'Amendment approved and applied.':'Amendment declined.'});
   }
   router.post('/admin/amendments/:id/approve',wrap((req,res)=>decide(req,res,true)));

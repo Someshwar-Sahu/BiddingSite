@@ -12,6 +12,7 @@ interface AuctionDetailInfo {
   delivery_location?: string;
   special_instructions?: string;
   scheduled_start?: string;
+  reschedule_required?: number;
   duration_minutes?: number;
   totalReserve: number;
   totalCommittedSpend: number;
@@ -230,7 +231,7 @@ export const CustomerAuctionDetail: React.FC = () => {
           </div>
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5">
             <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Scheduled Window</span>
-            <span className="text-xs font-bold text-slate-800">{tenderTimeLabel(auction.scheduled_start)}</span>
+            <span className="text-xs font-bold text-slate-800">{auction.status==='scheduled' && auction.reschedule_required?'Awaiting a new start time':tenderTimeLabel(auction.scheduled_start)}</span>
           </div>
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5">
             <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Event Duration</span>

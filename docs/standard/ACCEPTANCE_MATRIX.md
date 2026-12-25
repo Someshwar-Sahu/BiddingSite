@@ -1,5 +1,13 @@
 # Standard acceptance matrix
 
+D12 automated pass · standard-phase2-session-cRUytN/standard-session.log confirms Admin, Customer and Vendor logout, second tab, revoked cookie denial, Back and independent session checks. Expiry, failed logout and interrupted verification recovery passed. Owner confirmed manual acceptance.
+
+26 December 2026 · R04–07 automated gate passed in NexTrade-QA/standard-phase2-auction-2mQxLt/results.txt. Five focused suites covered tender approval, responsibility, amendments, notice lifecycle and scheduling. Four regressions passed 10 scoping, 8 expiry, 10 rejoin and 12 revocation checks. standard-scheduling.log confirms missed starts, persisted bids and deadline, zero-bid locks, supplier refresh and withdrawal, retries and final-second changes. Owner accepted Phase 2 after manual review. Actual public reachability remains unverified beyond simulated failures and loopback recovery.
+
+D12 · standard-phase2-session-lb8rlT passed both regression suites (10 rejoin and 12 vendor revocation checks). standard-session stopped at the Admin redirect after the fixture used an unlisted origin. Await corrected session run and visual acceptance. No cross-tab pass claimed.
+
+Phase 2 D12 · Pending owner verification after 6baee11. Local standard-session.mjs covers two tabs per role, Admin Registrations, rejected logout, offline verification and recovery, revoked cookies, history navigation, independent Admin session, unrelated vendor socket and expired Admin session. Also run rejoin-security-regression and vendor-revocation-regression in the isolated session runner. Manual review still pending.
+
 Phase 1 · All eight suites below passed on changes following 655abd8. Evidence in NexTrade-QA/standard-phase1-pVNYPx/results.txt and owner console marker STANDARD_PHASE1_PASSED. Both fingerprints passed per owner console.
 
 - R01 · standard-registration and standard-employee-ui cover activation into procurement, applicant review, duplicate names and employee access.
@@ -46,7 +54,7 @@ Draft · A00 partially verified by owner on 25 December 2026. NexTrade-QA/standa
 | R05 | Last-second edit, simultaneous start, missed schedule, existing bids, live zero-bid and terminal locks. | Request late amendment, reschedule missed start and check same reference. |
 | R06 | Connected vendor updates, removed invite denial, other supplier isolation, confidential reserve redaction and mail retry. | Change quantity and time with waiting room open. |
 | R07 | Zero, one and multiple vendors, late joins, restart, expiry race, extension cap and server clock. | Confirm scheduled, live, extended and terminal timer presentation. |
-| R07 recovery | Simulate restart before start, downtime across start and full window, ordinary tick delay, live restart with zero bids and with committed bids, and restart after expiry. Verify no missed event silently starts or closes, no duplicate bid or notice, no expired live auction reopens. Separately simulate one disconnected vendor and loss of public access with the server running. | Confirm rescheduling keeps the original ID, reconnect restores the correct seat, bids and time. Check host interruption handling against D11 once decided. |
+| R07 recovery | Simulate restart before start, downtime across start and full window, ordinary tick delay, live restart with zero bids and with committed bids, and restart after expiry. Verify no missed event silently starts or closes, no duplicate bid or notice, no expired live auction reopens. Separately simulate one disconnected vendor and loss of public access with the server running. | Confirm rescheduling keeps the original ID, reconnect restores the correct seat, bids and time. Check host interruption handling against D11. |
 | R08 | KYC, OTP capture, PIN recovery, invitation scope, seat takeover denial, reconnect, revocation and vendor history. | Enter from invitation, reconnect and open prior participation. |
 | R09 | Both modes, decrement, ties, concurrent bids, frozen rules, HTTP/socket/error payload and reconnect privacy. | Compare two supplier screens before and after outbidding. |
 | R10 | Own-company versus foreign session with valid key, signed-out valid/expired/revoked links, role switches and anonymous payloads. | Compare Admin, buyer and external observer side by side. |

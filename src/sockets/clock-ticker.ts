@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 import { getAuctionTimerState, type AuctionTimerConfig } from '../auction-timer.js';
 import { parseUtcTimestamp, closeExpiredAuction, markAuctionLive } from '../auction-repository.js';
 import {emitScopedAuctionStatus} from './auction-events.js';
+import {recoverSchedules} from '../schedule-changes.js';
 
 export function startAuctionTicker(io: SocketIOServer, db: Database.Database): NodeJS.Timeout {
   const ticker = setInterval(() => {
@@ -20,6 +21,7 @@ export function startAuctionTicker(io: SocketIOServer, db: Database.Database): N
     }
 
     for (const auction of activeAuctions) {
+      if(auction.reschedule_required) continue;
       const config: AuctionTimerConfig = {
         scheduledStartTime: parseUtcTimestamp(auction.scheduled_start),
         scheduledEndTime: parseUtcTimestamp(auction.scheduled_end),
@@ -28,6 +30,11 @@ export function startAuctionTicker(io: SocketIOServer, db: Database.Database): N
         maxBufferMinutes: auction.max_buffer_minutes,
       };
       const state = getAuctionTimerState(config, parseUtcTimestamp(auction.current_end));
+      if(state.status==='ended' && auction.status==='scheduled'){
+        recoverSchedules(db,Date.now(),true);
+        emitScopedAuctionStatus(io,db,auction.id,auction.customer_org_id,'scheduled');
+        continue;
+      }
 
       const hours = Math.floor(state.remainingSeconds / 3600);
       const minutes = Math.floor((state.remainingSeconds % 3600) / 60);

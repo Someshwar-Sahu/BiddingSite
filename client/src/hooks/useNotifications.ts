@@ -12,7 +12,7 @@ export function useNotifications(realm: 'admin' | 'customer') {
   const clear=useCallback(()=>{
     request.current?.abort();
     setNotifications([]);setUnreadCount(0);
-    if (realm === 'customer') window.dispatchEvent(new Event(customerSessionInvalidated));
+    window.dispatchEvent(new Event(realm === 'customer' ? customerSessionInvalidated : 'nextrade:admin-session-invalidated'));
   },[realm]);
 
   const refresh=useCallback(async ()=>{
@@ -41,12 +41,10 @@ export function useNotifications(realm: 'admin' | 'customer') {
       if (realm === 'customer') refreshAuctions();
     });
     if (realm === 'customer') socket.on('auctions_updated', refreshAuctions);
-    if (realm === 'customer') {
-      socket.on('customer_session_invalidated', clear);
-      socket.on('disconnect', (reason) => {
-        if (reason === 'io server disconnect') clear();
-      });
-    }
+    if (realm === 'customer') socket.on('customer_session_invalidated', clear);
+    socket.on('disconnect', reason => {
+      if (reason === 'io server disconnect') clear();
+    });
 
     socket.on('new_notification', (notif: NotificationItem) => {
       // Client-side guard

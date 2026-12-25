@@ -1,4 +1,5 @@
 import React from 'react';
+import { PortalSession } from '../components/PortalSession';
 import ReactDOM from 'react-dom/client';
 import { VendorBiddingApp } from './VendorBiddingApp';
 import { VendorDashboardApp } from './VendorDashboardApp';
@@ -17,10 +18,10 @@ const RootApp: React.FC = () => {
   }
 
   if (path === '/vendor' || path.startsWith('/vendor/')) {
-    return <VendorDashboardApp />;
+    return <PortalSession realm="vendor"><VendorDashboardApp /></PortalSession>;
   }
 
-  return <VendorBiddingApp />;
+  return <PortalSession realm="vendor"><VendorBiddingApp /></PortalSession>;
 };
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

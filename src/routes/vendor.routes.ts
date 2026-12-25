@@ -335,7 +335,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         SELECT 
           i.token, i.expires_at,
           a.id as auction_id, a.title, a.category, a.status,
-          a.scheduled_start, a.current_end, a.duration_minutes, a.delivery_location,
+          a.reschedule_required, a.scheduled_start, a.current_end, a.duration_minutes, a.delivery_location,
           o.name as customer_name
         FROM auction_invites i
         JOIN auctions a ON i.auction_id = a.id
@@ -375,6 +375,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
           customerName: inv.customer_name || 'Enterprise Buyer',
           deliveryLocation: inv.delivery_location || 'Plant Site',
           scheduledStart: inv.scheduled_start,
+          postponed: !!inv.reschedule_required,
           currentEnd: inv.current_end,
           durationMinutes: inv.duration_minutes,
           token: inv.token,
@@ -388,7 +389,8 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
       const upcoming = tendersWithStats.filter((t) => t.status === 'scheduled');
       const concluded = tendersWithStats.filter((t) => t.status === 'ended' || t.status === 'cancelled');
 
-      res.json({
+      const updates=db.prepare('SELECT id,auction_id,message,created_at FROM supplier_updates WHERE vendor_id=? ORDER BY id DESC LIMIT 20').all(vendorId);
+      res.json({updates,
         live,
         upcoming,
         concluded,
