@@ -5,6 +5,7 @@ import { AuctionsManager } from './pages/AuctionsManager';
 import { ClientsManager } from './pages/ClientsManager';
 import { RegistrationManager } from './pages/RegistrationManager';
 import { CompanyEmployees } from './pages/CompanyEmployees';
+import {AuctionRegister} from './pages/AuctionRegister';
 import { VendorsManager } from './pages/VendorsManager';
 import { AuctionBuilder } from './pages/AuctionBuilder';
 import { NotificationBell } from '../components/NotificationBell';
@@ -84,6 +85,8 @@ const AdminLayout: React.FC = () => {
             >
               <span>👥</span> Vendor KYC
             </Link>
+            <Link to="/admin/register" aria-current={isNavActive('/admin/register')?'page':undefined}
+              className={`px-3.5 py-1.5 rounded-lg font-bold ${isNavActive('/admin/register')?'bg-blue-600 text-white':'text-slate-300 hover:bg-slate-700/60'}`}>Auction Register</Link>
           </nav>
 
           <div className="flex items-center gap-3 text-xs">
@@ -108,6 +111,7 @@ const AdminLayout: React.FC = () => {
           <Route path="/admin/clients" element={<ClientsManager />} />
           <Route path="/admin/clients/:id/employees" element={<CompanyEmployees />} />
           <Route path="/admin/registrations" element={<RegistrationManager />} />
+          <Route path="/admin/register" element={<AuctionRegister />} />
           <Route path="/admin/vendors" element={<VendorsManager />} />
           <Route path="/admin/*" element={<Navigate to="/admin/auctions" replace />} />
         </Routes>

@@ -85,6 +85,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   const adminAuth = requireAdminAuth(db);
 
   router.get('/admin', adminAuth, (_req, res) => res.redirect('/admin/auctions'));
+  router.get('/admin/register', adminAuth, sendAdminBundle);
   router.get('/admin/auctions', adminAuth, sendAdminBundle);
   router.get('/admin/auction-editor', adminAuth, sendAdminBundle);
   router.get('/admin/clients', adminAuth, sendAdminBundle);

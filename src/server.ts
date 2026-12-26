@@ -9,6 +9,7 @@ import Database from 'better-sqlite3';
 import { AuctionRepository } from './auction-repository.js';
 import { createPublicRouter } from './routes/public.routes.js';
 import { createAdminCompaniesRouter } from './routes/admin-companies.routes.js';
+import {registerRouter} from './routes/register.routes.js';
 import { createAdminAuctionsRouter } from './routes/admin-auctions.routes.js';
 import { createCustomerRequestsRouter } from './routes/customer-requests.routes.js';
 import { createVendorPortalRouter } from './routes/vendor.routes.js';
@@ -142,6 +143,7 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
   app.use('/api', createPublicRegistrationRouter(db));
   app.use('/api', createNotificationsRouter(db, io));
   app.use('/', createPublicRouter(repo, db, io));
+  app.use('/api/admin/register', requireAdminAuth(db), registerRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createAdminCompaniesRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createAdminRegistrationRouter(db));
   app.use('/api/admin', requireAdminAuth(db), createEmployeeAccessRouter(db, io));

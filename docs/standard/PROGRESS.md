@@ -1,5 +1,15 @@
 # Standard progress
 
+Phase 5 closed at owner direction after D03a. Owner ran node NexTrade-QA\run-standard-phase5.mjs on base 72b8fa7. NexTrade-QA/standard-phase5-register-TFgwgm recorded STANDARD_PHASE5_PASSED in the owner console and 14/14 exit 0 in results.txt. All seven changed application files matched the passing build by SHA-256. Owner reviewed the prior layout and requested the final default change. The corrected flow was checked by automation. Owner Git checkpoint pending. Phase 6 has not started.
+
+Phase 5 UI · STANDARD_PHASE5_PASSED in standard-phase5-register-6Kk5nS. Owner reused compiled files and ten checks from standard-phase5-register-7iSdvo after fixing the ambiguous Before selector for revision 5. Preflight, both fingerprints and standard-register passed, including mobile and restart checks. Owner visual acceptance pending.
+
+Phase 5 visual follow-up · Owner requested register layout improvements. Compact filters, aligned amounts, responsive review form, payment preview and revision comparison implemented. Run `node NexTrade-QA\run-standard-phase5.mjs ui` for isolated frontend verification with matching prior backend and unrelated evidence. Updated UI and owner review pending.
+
+Phase 5 · STANDARD_PHASE5_PASSED. standard-phase5-register-VrJfM8 passed 13 of 14 checks initially. The runner omitted auction-reference-worker.mjs. After restoring worker staging, owner retry-5pPeUd passed both fingerprints and standard-responsibility, completing 14 of 14. Manual acceptance pending.
+
+26 December 2026 · Owner committed Phase 4 at 72b8fa7 on feature/manual-billing and approved Phase 5. R16–18 Admin register, append-only revisions, extension history, filters and XLSX implemented pending verification. Owner runs `node NexTrade-QA\run-standard-phase5.mjs` from BiddingSite-Manual. Use manual-phase5.mjs with the passing stage name afterwards. Automated results, visual acceptance and Git checkpoint pending. No persistent data touched.
+
 26 December 2026 · Phase 4 R12–15 on fd4c081 plus working changes. Owner ran `node NexTrade-QA\run-standard-phase4.mjs`. STANDARD_PHASE4_PASSED in NexTrade-QA/standard-phase4-results-8eZZii. Confirmed all 17 entries in results.txt exited 0, including ten functional suites. Owner accepted the manual review. All 19 changed application files matched the tested stage by SHA-256. Git checkpoint pending.
 
 Phase 4 · standard-phase4-results-FFAHwI passed preflight and backend types. Frontend type checking stopped at TS1005 in ObserverApp.tsx line 424. Restored the missing closing brace on the preceding cancellation banner. Builds and functional checks did not run in that attempt.

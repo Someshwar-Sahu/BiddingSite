@@ -1,5 +1,13 @@
 # Standard acceptance matrix
 
+Phase 5 R16–18 and D03a · standard-phase5-register-TFgwgm passed 14/14 fresh checks. standard-register.log confirms all five groups including no-charge defaults, override intent and reason, preservation of a prior payment, mobile layout and restart persistence. Owner authorized closure with the correction. No separate post-correction manual walkthrough reported.
+
+Phase 5 visual follow-up · standard-phase5-register-6Kk5nS passed updated standard-register checks for hiding and clearing secondary filters, overpayment validation, discard, preview before save, revision 5 comparison, narrow screens and restart persistence. Four register PNGs and register.xlsx present. Owner visual acceptance pending.
+
+Phase 5 · standard-phase5-register-VrJfM8 standard-register passed all four groups including XLSX, access isolation, revision persistence and independent bidding. retry-5pPeUd confirmed both fingerprints and all five responsibility groups including concurrent SQLite reference allocation. Automated gate passed. Manual review pending.
+
+Phase 5 R16–18 · Pending owner execution. standard-register.mjs checks role isolation, literal spreadsheet text, filtered totals across pages, IST boundaries, receipts, correction conflicts, revision persistence, deadline changes, browser review, reports and further bidding with unpaid fees. Inspect register.xlsx, register-record.png and register-mobile.png in the passing stage. Confirm the private workflow manually before checkpoint.
+
 Phase 4 R12–15 · 26 December 2026 · Owner run standard-phase4-results-8eZZii passed all 17 checks. standard-results.log confirms manual end, cancellation, vendor evidence, independent repeats and concurrent retries, three reserve outcomes, scoped synthetic mail, stable PDF retrieval, browser review, expiry and failed generation followed by restart. Participation, scheduling, notice lifecycle, report generation and access, atomic expiry, event scope, rejoin and revocation passed. Evidence includes repeat.png, buyer-results.png, settlement.pdf and cancelled.pdf. Owner accepted Phase 4 after manual review.
 
 Phase 3 UI · standard-phase3-vendor-2PYh1j passed focused verification. Desktop and mobile screenshots show the light vendor workspace in mirror mode. attendance.png shows Admin metrics, supplier history controls and rankings. Owner accepted the revised UI and authorized proceeding to Phase 4.

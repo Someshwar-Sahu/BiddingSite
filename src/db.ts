@@ -1,3 +1,4 @@
+import {migrateRegister} from './routes/register.routes.js';
 import {migrateResults} from './settlement-reports.js';
 import {migrateParticipation} from './participation.js';
 import {migrateVendorSecurity} from './vendor-security-schema.js';
@@ -464,6 +465,7 @@ export function initializeDatabase(dbPath: string = ':memory:'): Database.Databa
     migrateVendorSecurity(db);
     migrateParticipation(db);
     migrateResults(db);
+    migrateRegister(db);
     db.exec('COMMIT');
   } catch (migErr) {
     if (db.inTransaction) db.exec('ROLLBACK');

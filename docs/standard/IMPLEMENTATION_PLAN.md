@@ -20,7 +20,7 @@ Phase 2 first correction (D12) · Clear protected views and redirect tabs sharin
 | 2 | R04–07 | Tender/direct scheduling, atomic edits and amendments up to start, postponement and vendor updates. Demonstrate missed-start handling and races. |
 | 3 | R08–11 | Preserve vendor security, add bid visibility modes, authenticated live monitoring and durable attendance. Apply D04 and D07 as delegated on 26 December 2026. |
 | 4 | R12–15 | End/cancel, repeat workflows, factual results, reliable report generation and recipient links. Show original and repeat side by side. |
-| 5 | R16–18 | Searchable Admin register, manual amount/status history, totals and Excel export. Confirm D03 and verify procurement works independently. |
+| 5 | R16–18 | Admin → Auction Register. D03 resolved. Filter by scheduled IST dates, review evidence, record cumulative receipts and export matching rows. Verify independent procurement. New register_revisions and deadline_extensions tables migrate transactionally. Historical extensions cannot be reconstructed beyond available evidence. Keep matching pre-upgrade backup and prior build for rollback, preserving subsequent revisions separately. |
 | 6 | R19–20 | Complete navigation, Help and terms review. Adapt Windows management tools, recovery and packaging for independent installations. |
 | 7 | All | Freeze approved source and acceptance scope. Owner runs consolidated release, extracted runtime, backup/restore and host checks. One targeted repair cycle and second full pass maximum without further authorization. Separate owner acceptance and deployment decisions. |
 
