@@ -73,7 +73,7 @@ export function markAuctionLive(db:Database.Database,id:string,io:Server) {
     const now=Date.now();
     if(!row || !(parseUtcTimestamp(row.scheduled_start).getTime()<=now && parseUtcTimestamp(row.current_end).getTime()>now))
       return {changed:false,notice:null};
-    const updated=db.prepare("UPDATE auctions SET status='live' WHERE id=? AND status='scheduled'").run(id);
+    const updated=db.prepare("UPDATE auctions SET status='live',actual_start=? WHERE id=? AND status='scheduled'").run(new Date(now).toISOString(),id);
     if(updated.changes) db.prepare('UPDATE room_visits SET live_since=?,last_seen=? WHERE auction=? AND departed IS NULL').run(now,now,id);
     return {changed:updated.changes>0,notice:updated.changes ? auctionNotice(db,id,'live') : null};
   }).immediate();

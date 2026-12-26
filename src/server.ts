@@ -27,6 +27,7 @@ import {
 import { registerAuctionSockets, isVendorPresentInAuction } from './sockets/auction-socket.js';
 import { startAuctionTicker } from './sockets/clock-ticker.js';
 import { startNotificationEmails } from './notification-outbox.js';
+import {startReports} from './settlement-reports.js';
 import {recoverSchedules,startSupplierUpdates} from './schedule-changes.js';
 import {monitorAccess} from './access-monitor.js';
 import path from 'path';
@@ -171,6 +172,7 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
   const ticker = startAuctionTicker(io, db);
   httpServer.on('close', () => clearInterval(ticker));
   httpServer.on('close', startNotificationEmails(db));
+  httpServer.on('close',startReports(db,io));
 
   return { app, httpServer, io };
 }

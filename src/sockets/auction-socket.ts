@@ -243,7 +243,7 @@ export function registerAuctionSockets(
         // still carries a stale key. A vendor may recover only their OWN old link.
         const buyerSession = validateSession(db, cookies['nta_customer_session'], 'customer');
         const adminSessionForRoom = validateSession(db, cookies['nta_admin_session'], 'admin');
-        const roomAuction = db.prepare('SELECT customer_org_id FROM auctions WHERE id = ?').get(data.auctionId) as any;
+        const roomAuction = db.prepare('SELECT customer_org_id,status FROM auctions WHERE id = ?').get(data.auctionId) as any;
         if (data.token && roomAuction &&
             (adminSessionForRoom || (buyerSession && buyerSession.organizationId === roomAuction.customer_org_id))) {
           data.token = undefined;
@@ -402,6 +402,14 @@ export function registerAuctionSockets(
           leaveAuctionParticipation(false, !isSameVendorRejoin);
         }
 
+        // Historical invitations can display the terminal notice without acquiring a seat.
+        if (auth.role==='vendor' && ['ended','cancelled'].includes(roomAuction?.status)) {
+          return socket.emit('room_joined',{
+            auctionId:data.auctionId,role:'vendor',vendorId:invite.vendor_id,companyName,
+            status:roomAuction.status,lots:privateLots(db,data.auctionId,repo.getLotsForAuction(data.auctionId),invite.vendor_id),
+            isPrimaryBidder:false,activeBidderSeatHeld:false
+          });
+        }
         // Join company-wide room for cross-auction alerts
         if (invite.vendor_id) {
           socket.join(`vendor:${invite.vendor_id}`);
@@ -518,6 +526,8 @@ export function registerAuctionSockets(
     socket.on('claim_bidding_seat', () => {
       const session = socket.data;
       if (!session || !session.auctionId || !session.vendorId || session.role !== 'vendor') return;
+      if (!db.prepare("SELECT 1 FROM auctions WHERE id=? AND status IN ('live','scheduled','extended') AND julianday(current_end)>julianday('now')").get(session.auctionId))
+        return socket.emit('error_message',{code:'AUCTION_CLOSED',message:'Bidding is closed.'});
 
       const seatKey = `${session.auctionId}:${session.vendorId}`;
       const seat = activeBiddingSeats.get(seatKey);

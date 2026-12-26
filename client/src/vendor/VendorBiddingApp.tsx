@@ -602,7 +602,7 @@ export const VendorBiddingApp: React.FC = () => {
             <strong className="text-slate-900 font-bold">{myCompanyName || 'Approved Supplier'}</strong>
 
             {/* Concurrency Seat Status Indicator */}
-            {isPrimaryBidder ? (
+            {isEnded || currentStatus==='cancelled' ? <span>Closed</span> : isPrimaryBidder ? (
               <span className="text-xs bg-emerald-500/20 text-emerald-800 font-bold px-2 py-0.5 rounded border border-emerald-500/40 flex items-center gap-1">
                 <span>👑</span> Active Bidder Seat
               </span>
@@ -613,7 +613,7 @@ export const VendorBiddingApp: React.FC = () => {
             )}
 
             {/* Concurrency Action: Relinquish / Claim Seat */}
-            {isPrimaryBidder ? (
+            {isEnded || currentStatus==='cancelled' ? null : isPrimaryBidder ? (
               <button
                 type="button"
                 onClick={handleRelinquishSeat}
@@ -666,7 +666,7 @@ export const VendorBiddingApp: React.FC = () => {
       )}
 
       {/* READ-ONLY MIRROR WARNING BANNER (WHEN COLLEAGUE HOLDS SEAT) */}
-      {!isPrimaryBidder && (
+      {(isLive || isScheduled) && !isPrimaryBidder && (
         <aside aria-label="Mirror Mode Notification" className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-center text-xs flex items-center justify-center gap-2">
           <span>👀</span>
           <span>
@@ -723,7 +723,7 @@ export const VendorBiddingApp: React.FC = () => {
               <span className="text-4xl block">🏁</span>
               <h2 className="text-lg font-bold text-slate-900">Reverse Auction Concluded</h2>
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
-                Official bidding window has closed. All final L1 prices are locked for procurement verification and formal PO dispatch.
+                Bidding has closed. The buyer will decide whether to purchase.
               </p>
               <div className="pt-2 flex items-center justify-center gap-3">
                 <a
@@ -831,7 +831,7 @@ export const VendorBiddingApp: React.FC = () => {
 
                         {/* Leading L1 Status Badge */}
                         <div className="flex items-center gap-2">
-                    {lot.rankOnly ? <strong className="text-blue-800">{lot.myRank?'Your rank · L'+lot.myRank:'No bid submitted'}</strong> : isMyL1 ? (
+                    {currentStatus==='cancelled' ? <strong>No award</strong> : lot.rankOnly ? <strong className="text-blue-800">{lot.myRank?'Your rank · L'+lot.myRank:'No bid submitted'}</strong> : isMyL1 ? (
                             <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl shadow-2xs font-mono">
                               <span>👑</span> YOU ARE L1 LEADER ({`₹${lot.current_lowest_bid?.toLocaleString('en-IN')}`})
                             </span>
@@ -880,12 +880,12 @@ export const VendorBiddingApp: React.FC = () => {
                           >
                       {lot.rankOnly?(lot.myLastBid?'₹'+lot.myLastBid.toLocaleString('en-IN'):'—'):lot.current_lowest_bid?'₹'+lot.current_lowest_bid.toLocaleString('en-IN'):'No Bids Yet'}
                           </span>
-                          {lot.current_lowest_bid && (
+                          {currentStatus!=='cancelled' && lot.current_lowest_bid && (
                             <span className="text-xs text-slate-500 block mt-1 truncate">
                               Leader: {isMyL1 ? `${myCompanyName} (You)` : 'Confidential L1 Bidder'}
                             </span>
                           )}
-                    <p className="mt-1 font-bold text-blue-800">Your rank · {lot.myRank?'L'+lot.myRank:'—'}</p>
+                    {currentStatus!=='cancelled' && <p className="mt-1 font-bold text-blue-800">Your rank · {lot.myRank?'L'+lot.myRank:'—'}</p>}
                         </div>
 
                         {/* Column 3: Interactive Stepper (Active only when Live & Primary Bidder) */}
@@ -960,9 +960,9 @@ export const VendorBiddingApp: React.FC = () => {
                             </div>
                           ) : (
                             <div className="text-center py-2 text-slate-600 font-medium">
-                              {isEnded ? (
+                              {isEnded || currentStatus==='cancelled' ? (
                                 <span className="font-bold text-slate-700 font-mono">
-                                  {isMyL1 ? 'L1 Bidder: Subject to Buyer Award' : 'Bidding Closed'}
+                                  {currentStatus==='cancelled' ? 'Cancelled' : isMyL1 ? 'L1 Bidder: Subject to Buyer Award' : 'Bidding Closed'}
                                 </span>
                               ) : (
                                 'Bidding controls will activate when tender is Live.'

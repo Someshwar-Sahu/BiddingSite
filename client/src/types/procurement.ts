@@ -55,6 +55,8 @@ export interface TenderRequest {
 }
 
 export interface Auction {
+  source_id?:string|null;
+  repeat_kind?:'duplicate'|'reauction'|null;
   can_amend?: boolean;
   reschedule_required?: number;
   review_interruption?: number;

@@ -21,7 +21,8 @@ export const CustomerLogin: React.FC = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Invalid credentials');
 
-      window.location.href = data.redirect || '/customer/dashboard';
+      const ref=new URLSearchParams(window.location.search).get('auction');
+      window.location.href = ref && /^[a-zA-Z0-9_-]+$/.test(ref) ? '/customer/auctions/'+ref : data.redirect || '/customer/dashboard';
     } catch (err: any) {
       setError(err.message || 'Authentication failed');
     } finally {

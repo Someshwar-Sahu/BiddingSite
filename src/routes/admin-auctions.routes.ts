@@ -15,7 +15,8 @@ import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { AuctionRepository, parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
 import { generateMagicToken, buildAccessUrl, buildWhatsAppShareUrl } from '../magic-link.js';
-import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
+import {downloadSettlement} from '../settlement-reports.js';
+import {createHash} from 'node:crypto';
 import { Server as SocketIOServer } from 'socket.io';
 import { persistNotification,publishNotification } from '../notifications.js';
 import {
@@ -135,6 +136,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
   router.get('/overview', (_req, res) => {
     const auctions = db.prepare(`
       SELECT a.*, o.name as customer_name,
+        r.source_id,r.kind AS repeat_kind,
         (a.status IN ('ended','cancelled') AND (
           EXISTS(SELECT 1 FROM missed_closures WHERE auction_id=a.id) OR
           EXISTS(SELECT 1 FROM access_interruptions WHERE julianday(started)<=julianday(a.current_end)
@@ -143,6 +145,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         (SELECT COUNT(*) FROM lots WHERE auction_id = a.id) as lot_count
       FROM auctions a
       LEFT JOIN organizations o ON a.customer_org_id = o.id
+      LEFT JOIN auction_repeats r ON r.auction_id=a.id
       ORDER BY a.created_at DESC
     `).all();
 
@@ -223,7 +226,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         const notification=auction.customer_org_id?persistNotification(db,{
           recipient_role:'customer',...responsibleRecipient(db,auction.customer_org_id,'auction',auction.id),
           title:`Auction ${action==='end'?'closed early':action==='extend'?'extended':'cancelled'}: ${auction.id}`,
-          message:reason,type:'auction_concluded',reference_id:auction.id,target_url:`/customer/auctions/${encodeURIComponent(auction.id)}`,
+          message:action==='cancel'?'Bidding has been cancelled. No award was made.':action==='end'?'Bidding has closed. Review the final bids.':'The auction deadline has been extended.',type:'auction_concluded',reference_id:auction.id,target_url:`/customer/auctions/${encodeURIComponent(auction.id)}`,
         }):null;
         if(action==='cancel') supplierUpdate(db,auction.id,'cancelled');
         return {auctionId:auction.id,customerOrgId:auction.customer_org_id,status:newStatus,currentEnd:end,notification};
@@ -255,7 +258,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
 
     const lots = repo.getLotsForAuction(req.params.id);
     const assignedVendors = db.prepare(`
-      SELECT i.id as invite_id, i.token, i.role, v.id as vendor_id, v.company_name, v.contact_person, v.email, v.phone, v.gstin, v.status as vendor_status
+      SELECT i.id as invite_id, i.token, i.role, v.id as vendor_id, v.company_name, v.contact_person, v.email, v.phone, v.gstin, v.status as vendor_status,v.approval_revoked, (coalesce(v.password_hash,'')<>'') AS pin_ready
       FROM auction_invites i
       LEFT JOIN vendors v ON i.vendor_id = v.id
       WHERE i.auction_id = ? AND i.role = 'vendor' AND i.is_revoked = 0 AND v.id IS NOT NULL
@@ -302,6 +305,26 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
     if (!(trigger >= 0) || !(buffer >= 0)) return res.status(400).json({error:'Enter nonnegative anti-sniping trigger and hard stop buffer values.'});
 
     const transaction = db.transaction(() => {
+      const repeat=req.body.repeat;
+      const digest=repeat===undefined?'':createHash('sha256').update(JSON.stringify(req.body)).digest('hex');
+      if(repeat!==undefined){
+        if(!repeat || typeof repeat.source!=='string' || !['duplicate','reauction'].includes(repeat.kind) ||
+           typeof repeat.key!=='string' || !/^[a-z0-9-]{32,64}$/i.test(repeat.key) || repeat.reviewed!==true)
+          throw Error('Review the source, prices and supplier selection before publishing.');
+        const prior=db.prepare('SELECT auction_id,body_hash FROM auction_repeats WHERE request_key=?').get(repeat.key) as {auction_id:string;body_hash:string}|undefined;
+        if(prior){
+          if(prior.body_hash!==digest) throw Error('This repeat was already published with different details.');
+          return {id:prior.auction_id,pendingOnboarding:[],notification:null,createdInvites:[]};
+        }
+        const source=db.prepare('SELECT status FROM auctions WHERE id=? AND customer_org_id=?').pluck().get(repeat.source,customer_org_id);
+        if(source!=='ended' && !(source==='cancelled' && repeat.kind==='reauction'))
+          throw Error('Choose a concluded auction for this company, or a cancellation for re-auction.');
+        for(const supplier of customerVendors??[]){
+          const vid=supplier?.vendor_id||supplier?.id;
+          if(vid&&!db.prepare("SELECT 1 FROM vendors WHERE id=? AND status='approved' AND approval_revoked=0 AND password_hash<>''").get(vid))
+            throw Error('An existing supplier is no longer eligible. Review the supplier list.');
+        }
+      }
       if (typeof responsible_user_id!=='string' || !responsible_user_id) throw new Error('Select an employee responsible for this auction.');
       requireEligibleAssignee(db,customer_org_id,responsible_user_id);
       const org = db.prepare('SELECT name FROM organizations WHERE id = ?').get(customer_org_id) as {name: string} | undefined;
@@ -333,6 +356,8 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         compliance_requirements || null,responsible_user_id,(req as any).adminUser.userId
       );
       setVisibility(db,id,req.body.bid_visibility);
+      if(repeat) db.prepare('INSERT INTO auction_repeats(auction_id,source_id,kind,request_key,body_hash) VALUES(?,?,?,?,?)')
+        .run(id,repeat.source,repeat.kind,repeat.key,digest);
       recordAssignment(db,{organizationId:customer_org_id,kind:'auction',recordId:id,actorId:(req as any).adminUser.userId,
         employeeId:responsible_user_id,reason:'Admin assigned the responsible employee on creation.'},null,1);
 
@@ -943,8 +968,7 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
       });
     }
 
-    const pdfPath = await generateAuctionSettlementPdfFromDb(db, auction);
-    res.download(pdfPath, `Auction-Report-${auction.id}.pdf`);
+    return downloadSettlement(db,auction.id,res,'Auction-Report');
   });
 
   return router;

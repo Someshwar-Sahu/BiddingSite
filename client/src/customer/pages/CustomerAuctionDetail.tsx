@@ -29,6 +29,7 @@ interface LotDetail {
   uom: string;
   reserve_price: number;
   current_lowest_bid: number | null;
+  current_l1_vendor_id?:string|null;
   l1_vendor_name?: string | null;
   l1_contact?: string | null;
   l1_phone?: string | null;
@@ -37,6 +38,8 @@ interface LotDetail {
 
 interface BidRecord {
   id: string;
+  lot_id:string;
+  vendor_id:string;
   amount: number;
   created_at: string;
   vendor_name: string;
@@ -153,8 +156,8 @@ export const CustomerAuctionDetail: React.FC = () => {
     ? 'bg-blue-50 text-blue-700 border-blue-200'
     : 'bg-slate-100 text-slate-600 border-slate-200';
 
-  const lotByProduct = new Map<string, LotDetail>();
-  lots.forEach((lot) => lotByProduct.set(lot.product_name, lot));
+  const cancelled=auction.status==='cancelled';
+  const lotById=new Map(lots.map(lot=>[lot.id,lot] as const));
 
   const matchedLeadLots = new Set<string>();
   const observerHref = auction.observerUrl || `/observer/${encodeURIComponent(auction.id)}`;
@@ -244,12 +247,12 @@ export const CustomerAuctionDetail: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
           <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-            Committed Procurement Spend
+              Lowest bid total
           </span>
           <span className="text-xl font-black text-slate-900 mt-1 block font-mono">
             ₹{formatINR(auction.totalCommittedSpend)}
           </span>
-          <span className="text-[10px] font-semibold text-slate-400 mt-1 block">Current L1 Contract Total</span>
+          <span className="text-[10px] font-semibold text-slate-400 mt-1 block">Subject to buyer approval</span>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
@@ -294,7 +297,7 @@ export const CustomerAuctionDetail: React.FC = () => {
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
             <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/70">
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                <span>📦</span> Procurement Items &amp; Lot Awards
+                <span>📦</span> Procurement Items &amp; Bid Results
               </h2>
               <span className="text-xs font-bold text-slate-500">
                 {lots.length} {lots.length === 1 ? 'Lot' : 'Lots'}
@@ -307,8 +310,8 @@ export const CustomerAuctionDetail: React.FC = () => {
                     <th className="py-3 px-4 font-bold">Product Lot</th>
                     <th className="py-3 px-4 font-bold">Quantity &amp; UOM</th>
                     <th className="py-3 px-4 font-bold text-right">Reserve Ceiling</th>
-                    <th className="py-3 px-4 font-bold text-right">Winning L1 Bid</th>
-                    <th className="py-3 px-4 font-bold">Awarded Supplier</th>
+                    <th className="py-3 px-4 font-bold text-right">Lowest bid</th>
+                    <th className="py-3 px-4 font-bold">Lowest bidder</th>
                     <th className="py-3 px-4 font-bold text-right">Lot Savings</th>
                   </tr>
                 </thead>
@@ -322,7 +325,7 @@ export const CustomerAuctionDetail: React.FC = () => {
                   ) : (
                     lots.map((l) => {
                       const hasBid = l.current_lowest_bid !== null && l.current_lowest_bid > 0;
-                      const lotSavings = hasBid
+                      const lotSavings = !cancelled && hasBid
                         ? Math.max(0, (l.reserve_price - (l.current_lowest_bid as number)) * l.quantity)
                         : 0;
                       return (
@@ -339,9 +342,10 @@ export const CustomerAuctionDetail: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
                             {hasBid ? `₹${formatINR(l.current_lowest_bid)}` : '—'}
+                        <p className="mt-1 text-xs font-medium text-slate-600">{cancelled?'Cancelled · No award':!hasBid?'No bids':l.current_lowest_bid! <= l.reserve_price?'Reserve met':'Reserve not met'}</p>
                           </td>
                           <td className="py-3.5 px-4">
-                            {l.l1_vendor_name ? (
+                            {cancelled ? 'No award' : l.l1_vendor_name ? (
                               <div>
                                 <div className="font-bold text-emerald-700">{l.l1_vendor_name}</div>
                                 <div className="text-[10px] text-slate-400">
@@ -394,10 +398,10 @@ export const CustomerAuctionDetail: React.FC = () => {
                     </tr>
                   ) : (
                     bids.map((b) => {
-                      const lot = lotByProduct.get(b.product_name);
+                      const lot = lotById.get(b.lot_id);
                       let isLead = false;
                       if (
-                        lot &&
+                      !cancelled && lot && lot.current_l1_vendor_id===b.vendor_id &&
                         lot.current_lowest_bid === b.amount &&
                         lot.l1_vendor_name === b.vendor_name &&
                         !matchedLeadLots.has(lot.id)
@@ -421,7 +425,7 @@ export const CustomerAuctionDetail: React.FC = () => {
                                 isLead ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
                               }`}
                             >
-                              {isLead ? 'LEAD L1' : 'OUTBID'}
+                              {cancelled ? 'RECORDED' : isLead ? 'LEAD L1' : 'OUTBID'}
                             </span>
                           </td>
                         </tr>
@@ -441,8 +445,7 @@ export const CustomerAuctionDetail: React.FC = () => {
               <span>📜</span> Official Settlement Package
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed font-medium">
-              Generate the corporate auction settlement PDF containing complete lot breakdowns,
-              reverse bidding trajectories, and L1 supplier certifications.
+              {cancelled?'Cancelled auction. Bids remain in the audit history. No award was made.':'The report records bids and reserve results. The buyer decides whether to purchase.'}
             </p>
             {auction.status === 'ended' && <a
               href={pdfHref}

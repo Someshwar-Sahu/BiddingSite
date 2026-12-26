@@ -296,6 +296,8 @@ export function requireCustomerAuth(db: Database.Database) {
           error: 'Unauthorized: Corporate buyer authentication required.',
         });
       }
+      const target=req.originalUrl.split('?')[0];
+      if(/^\/customer\/auctions\/[A-Za-z0-9_-]+$/.test(target)) return res.redirect('/customer/login?auction='+target.split('/').pop());
       return res.redirect('/customer/login');
     }
 

@@ -9,7 +9,7 @@ import { specificationPatch, tenderSchedule, tenderWorkflow, TenderWorkflowError
 import { registerAmendmentRoutes } from './amendments.routes.js';
 import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-invitations.js';
 import { processAuctionVendors, SupplierSuspendedError } from './admin-auctions.routes.js';
-import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
+import {downloadSettlement} from '../settlement-reports.js';
 import { requireCustomerAuth, requireAdminAuth,validateSession } from '../auth.js';
 import { revokeEmployeeAccess } from '../employee-access.js';
 import { ProvisioningError } from '../customer-provisioning.js';
@@ -380,9 +380,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           const bid = Number(lot.current_lowest_bid);
           aucReserve += reserve * qty;
           // No bid or above-reserve bids are not a completed/procured saving.
-          if (auc.status !== 'cancelled' && Number.isFinite(bid) && bid > 0 && bid <= reserve) {
+          if (auc.status !== 'cancelled' && Number.isFinite(bid) && bid > 0) {
             aucSpend += bid * qty;
-            aucSavings += (reserve - bid) * qty;
+            aucSavings += Math.max(0,reserve - bid) * qty;
           }
         });
         if (auc.status === 'ended') {
@@ -503,12 +503,12 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
       // Full chronological bid history
       const bids = db.prepare(`
-        SELECT b.id, b.amount, b.created_at, v.company_name as vendor_name, l.product_name, l.uom, l.reserve_price
+        SELECT b.id,b.lot_id,b.vendor_id, b.amount, b.created_at, v.company_name as vendor_name, l.product_name, l.uom, l.reserve_price
         FROM bids b
         JOIN lots l ON b.lot_id = l.id
         JOIN vendors v ON b.vendor_id = v.id
         WHERE l.auction_id = ?
-        ORDER BY b.created_at DESC
+        ORDER BY b.created_at DESC, b.id DESC
       `).all(auctionId) as any[];
 
       // Participating / Invited suppliers
@@ -529,9 +529,9 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         const resPrice = Number(lot.reserve_price) || 0;
         const bid = Number(lot.current_lowest_bid);
         totalReserve += resPrice * qty;
-        if (auction.status !== 'cancelled' && Number.isFinite(bid) && bid > 0 && bid <= resPrice) {
+        if (auction.status !== 'cancelled' && Number.isFinite(bid) && bid > 0) {
           totalCommittedSpend += bid * qty;
-          totalSavings += (resPrice - bid) * qty;
+          totalSavings += Math.max(0,resPrice - bid) * qty;
         }
       });
       const savingsPercent = totalReserve > 0 ? ((totalSavings / totalReserve) * 100).toFixed(1) : '0.0';
@@ -587,8 +587,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         });
       }
 
-      const pdfPath = await generateAuctionSettlementPdfFromDb(db, auction);
-      res.download(pdfPath, `Settlement-Report-${auction.id}.pdf`);
+      return downloadSettlement(db,auction.id,res,'Settlement-Report');
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }

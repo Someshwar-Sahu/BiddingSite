@@ -59,6 +59,7 @@ export const AuctionsManager: React.FC = () => {
   const requestedTab=searchParams.get('tab');
   useEffect(()=>{
     if (reviewReqId||reviewAmendmentId||requestedTab==='requests') setActiveTab('requests');
+    else if(requestedTab==='scheduled') setActiveTab('scheduled');
   },[reviewReqId,reviewAmendmentId,requestedTab]);
   function openAmendment(id:string) {
     const params=new URLSearchParams(searchParams);params.delete('reviewRequest');params.set('reviewAmendment',id);setSearchParams(params);
@@ -519,6 +520,8 @@ export const AuctionsManager: React.FC = () => {
                       </div>
 
                       <h3 className="text-base font-bold text-slate-900">{auc.title}</h3>
+                    {auc.source_id && <p className="text-xs text-slate-600">{auc.repeat_kind==='duplicate'?'Duplicate':'Re-auction'} of <Link className="text-blue-700 underline" to={'/admin/auction-editor?id='+encodeURIComponent(auc.source_id)}>{auc.source_id}</Link></p>}
+                    {auctions.filter(child=>child.source_id===auc.id).map(child=><Link key={child.id} className="mr-3 text-xs text-blue-700 underline" to={'/admin/auction-editor?id='+encodeURIComponent(child.id)}>{child.repeat_kind==='duplicate'?'Duplicate':'Re-auction'} · {child.id}</Link>)}
                       {!!auc.review_interruption && <p className="mt-1 rounded-lg bg-amber-100 p-2 font-bold text-amber-950">Review this close. The deadline passed during a possible interruption.</p>}
                       <p className="text-[11px] text-slate-500">
                         Corporate Client: <strong className="text-slate-700">{auc.customer_name || 'Direct Enterprise Client'}</strong>
@@ -527,6 +530,8 @@ export const AuctionsManager: React.FC = () => {
 
                     {/* ACTION BUTTONS (with whitespace-nowrap & flex-shrink-0 to guarantee clean layout) */}
                     <div className="flex items-center gap-2 flex-wrap">
+                    {(isEnded || auc.status==='cancelled') && <Link className="rounded-lg bg-blue-700 px-3 py-2 text-white font-semibold" to={'/admin/auction-editor?repeat=reauction&source='+encodeURIComponent(auc.id)}>Create Re-auction</Link>}
+                    {isEnded && <Link className="rounded-lg border border-blue-200 px-3 py-2 text-blue-800 font-semibold" to={'/admin/auction-editor?repeat=duplicate&source='+encodeURIComponent(auc.id)}>Duplicate</Link>}
                       {isScheduled ? (
                         <Link
                           to={`/admin/auction-editor?id=${auc.id}`}

@@ -113,7 +113,7 @@ export const ObserverApp: React.FC = () => {
         setLots(data.lots || []);
 
         if (Array.isArray(data.bids) && data.bids.length > 0) {
-          setTotalBidsCount(data.bids.length);
+          setTotalBidsCount(data.bidCount ?? data.bids.length);
           const initialFeed: AuditItem[] = data.bids.map((b: any) => ({
             id: b.id,
             vendor_name: b.vendor_name || 'Approved Supplier',
@@ -270,7 +270,7 @@ export const ObserverApp: React.FC = () => {
       const baseline = (lot.reserve_price || 0) * (lot.quantity || 0);
       totalReserveBudget += baseline;
 
-      if (currentStatus !== 'cancelled' && lot.current_lowest_bid && lot.current_lowest_bid > 0 && lot.current_lowest_bid <= lot.reserve_price) {
+      if (currentStatus !== 'cancelled' && lot.current_lowest_bid && lot.current_lowest_bid > 0) {
         const spend = lot.current_lowest_bid * (lot.quantity || 0);
         totalCommittedSpend += spend;
         awardedBaseline += baseline;
@@ -420,6 +420,7 @@ export const ObserverApp: React.FC = () => {
       {/* 2. MAIN EXECUTIVE DASHBOARD */}
       <main className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6 flex-1 w-full">
         {internal&&<Attendance key={currentStatus} id={auctionId} closed={isEnded||currentStatus==='cancelled'}/>}
+        {currentStatus==='cancelled'&&<p className="rounded-xl bg-amber-50 p-4 text-amber-900">Auction cancelled. Recorded bids are retained for audit only. No award was made.</p>}
         {!internal&&auction?.bid_visibility==='rank_only'&&<p>Rank Only · Bid prices and supplier details are private.</p>}
         {/* EXECUTIVE KPI SUMMARY CARDS */}
         {internal&&<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -442,19 +443,13 @@ export const ObserverApp: React.FC = () => {
           {/* Card 2: Current Committed Spend */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block font-mono">
-              Current Committed Spend
+              Lowest bid total
             </span>
             <span className="text-2xl font-black text-slate-900 font-mono block">
               ₹{kpis.totalCommittedSpend.toLocaleString('en-IN')}
             </span>
             <p className="text-[11px] text-slate-400">
-              {isEnded && kpis.unallocatedReserve > 0 ? (
-                <span className="text-amber-700 font-semibold">
-                  L1 awarded liability (₹{kpis.unallocatedReserve.toLocaleString('en-IN')} unallocated)
-                </span>
-              ) : (
-                'Total payable across leading bids'
-              )}
+                {currentStatus==='cancelled'?'No award':'Subject to buyer approval'}
             </p>
           </div>
 
@@ -477,7 +472,7 @@ export const ObserverApp: React.FC = () => {
             <span className="text-2xl font-black text-blue-600 font-mono block">
               {totalBidsCount}
             </span>
-            <p className="text-[11px] text-slate-400">Live competitive price decrements</p>
+            <p className="text-[11px] text-slate-400">Accepted offers</p>
           </div>
         </div>}
 
@@ -488,15 +483,15 @@ export const ObserverApp: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                 <strong className="text-sm font-bold text-emerald-950">
-                  Procurement Auction Concluded & Settled
+                Procurement Auction Concluded
                 </strong>
               </div>
               <p className="text-xs text-emerald-800">
-                Final competitive settlements have closed and L1 prices are locked. The official settlement summary (up to 8 pages) is ready for export.
+              Final bids are recorded. The buyer decides whether to purchase, including when the reserve is not met.
               </p>
             </div>
             <a
-              href={token ? `/api/auctions/${auctionId}/settlement-pdf?key=${encodeURIComponent(token)}` : `/api/auctions/${auctionId}/settlement-pdf`}
+              href={`/api/auctions/${encodeURIComponent(auctionId)}/settlement-pdf`}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors flex items-center gap-2 whitespace-nowrap btn-white flex-shrink-0"
@@ -515,7 +510,7 @@ export const ObserverApp: React.FC = () => {
             <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold text-sm text-slate-900">Procurement Items & Lead Bid Status</h2>
-                <p className="text-xs text-slate-400">Real-time lowest prices and winning suppliers for each lot.</p>
+                <p className="text-xs text-slate-400">Real-time lowest prices and leading suppliers for each lot.</p>
               </div>
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <SearchBar
@@ -538,7 +533,7 @@ export const ObserverApp: React.FC = () => {
                     <th className="p-3.5">Qty & UOM</th>
                   {internal&&<th className="p-3.5">Reserve</th>}
                     <th className="p-3.5 text-center">Current Lowest (L1)</th>
-                    <th className="p-3.5">Winning Supplier</th>
+                    <th className="p-3.5">Lowest bidder</th>
 {internal&&<th className="p-3.5 text-right">Lot Savings</th>}
                   </tr>
                 </thead>
@@ -559,7 +554,7 @@ export const ObserverApp: React.FC = () => {
                     displayedLots.map((lot) => {
                       const hasBid = Boolean(lot.current_lowest_bid && lot.current_lowest_bid > 0);
                       const lotSavings =
-                        hasBid && lot.current_lowest_bid! < lot.reserve_price
+                        currentStatus!=='cancelled' && hasBid && lot.current_lowest_bid! < lot.reserve_price
                           ? (lot.reserve_price - lot.current_lowest_bid!) * lot.quantity
                           : 0;
 
@@ -593,17 +588,18 @@ export const ObserverApp: React.FC = () => {
                               </span>
                             ) : isEnded ? (
                               <span className="text-slate-500 font-bold text-[11px] bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-                                Unbid / No Award
+                                  No bids
                               </span>
                             ) : (
-                              <span className="text-slate-400 italic text-xs">Awaiting Bid</span>
+                              <span className="text-slate-400 italic text-xs">{currentStatus==='cancelled'?'No bids':'Awaiting Bid'}</span>
                             )}
-                          </td>
+                              {internal && hasBid && currentStatus!=='cancelled' && <p className="mt-1 text-xs font-semibold text-slate-600">{lot.current_lowest_bid! <= lot.reserve_price?'Reserve met':'Reserve not met'}</p>}
+                            </td>
 
                           <td className="p-3.5 whitespace-nowrap">
-                            {hasBid ? (
+                            {currentStatus==='cancelled' ? 'No award' : hasBid ? (
                               <span className="font-bold text-slate-800">
-                                {lot.current_l1_vendor_name || 'L1 Winning Bidder'}
+                                {lot.current_l1_vendor_name || 'Anonymous supplier'}
                               </span>
                             ) : isEnded ? (
                               <span className="text-slate-400 italic">Unallocated</span>
@@ -624,7 +620,7 @@ export const ObserverApp: React.FC = () => {
                                 '₹0'
                               )
                             ) : isEnded ? (
-                              <span className="text-slate-400 font-normal">₹0 (Unawarded)</span>
+                              <span className="text-slate-400 font-normal">—</span>
                             ) : (
                               '₹0'
                             )}

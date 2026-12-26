@@ -266,7 +266,7 @@ export function generateAuctionReportPdf(
         ['Buyer company', metadata.companyName],
         ['Buyer GSTIN', metadata.gstin?.trim() && metadata.gstin !== 'Not Provided' ? metadata.gstin : 'Not supplied'],
         ['Auction start (IST)', metadata.scheduledStart],
-        ['Configured/extended end (IST)', metadata.actualEnd],
+        ['Bidding closed (IST)', metadata.actualEnd],
         ['Auction type / method', `${metadata.auctionType} / ${metadata.auctionMethod || 'Online'}`],
         ['Currency / category', `${metadata.currency} / ${metadata.auctionCategory || 'General Procurement'}`],
         ['Platform', metadata.platformUrl],
@@ -282,7 +282,7 @@ export function generateAuctionReportPdf(
       cards(doc, [
         ['Lots', String(outcome.lots.length)],
         ['Total bids', String(bidTotal)],
-        ['Reserve met', String(outcome.salesCompletedCount)],
+        ['Reserve met', String(outcome.reserveMetCount)],
         ['Reserve not met', String(outcome.reserveNotMetCount)],
       ]);
       sectionTitle(doc, 'List of Auction Items');
@@ -301,7 +301,7 @@ export function generateAuctionReportPdf(
       // 3-5: outcome and financial summaries (up to 2 pages)
       page(doc, metadata, 'Auction Outcome & Indicative Savings');
       cards(doc, [
-        ['Reserve met', String(outcome.salesCompletedCount)],
+        ['Reserve met', String(outcome.reserveMetCount)],
         ['Reserve not met', String(outcome.reserveNotMetCount)],
         ['No bid lots', String(outcome.noBidsCount)],
         ['Total bids', String(bidTotal)],
@@ -314,7 +314,7 @@ export function generateAuctionReportPdf(
       doc.y += 10;
       const outcomeRows = outcome.lots.map((l, i) => [
         `${detailsByLot.get(l.lotId)?.lotNumber ?? i + 1}. ${l.productName}`,
-        l.status === 'sale_completed' ? 'Reserve met' : l.status === 'reserve_not_met' ? 'Reserve not met' : 'No bids',
+        l.status === 'reserve_met' ? 'Reserve met' : l.status === 'reserve_not_met' ? 'Reserve not met' : 'No bids',
         l.l1Winner ? `${l.l1Winner.vendorName} ${money(l.l1Winner.amount)}` : 'None',
         l.l2Standby ? `${l.l2Standby.vendorName} (+${money(l.l2PriceDelta ?? 0)})` : 'None',
         `${money(l.unitSavings)}/unit; ${money(l.totalSavings)} total`,
@@ -399,7 +399,7 @@ export async function generateAuctionSettlementPdfFromDb(
   db: Database.Database,
   auction: {
     id: string; company_name?: string | null; gstin?: string | null;
-    scheduled_start: string; current_end: string;
+    scheduled_start: string; current_end: string; actual_start?:string|null;
     category?: string | null; payment_terms?: string | null;
     delivery_location?: string | null; delivery_timeline?: string | null;
     compliance_requirements?: string | null; special_instructions?: string | null;
@@ -435,7 +435,7 @@ export async function generateAuctionSettlementPdfFromDb(
     auctionId: auction.id,
     companyName: auction.company_name || 'Corporate Buyer',
     gstin: auction.gstin?.trim() || 'Not Provided',
-    scheduledStart: formatIst(parseUtcTimestamp(auction.scheduled_start)),
+    scheduledStart: auction.actual_start ? formatIst(parseUtcTimestamp(auction.actual_start)) : formatIst(parseUtcTimestamp(auction.scheduled_start))+' (configured)',
     actualEnd: formatIst(parseUtcTimestamp(auction.current_end)),
     auctionType: 'Reverse Auction', currency: 'INR', platformUrl: platform,
     auctionMethod: 'Online', auctionCategory: auction.category || undefined,

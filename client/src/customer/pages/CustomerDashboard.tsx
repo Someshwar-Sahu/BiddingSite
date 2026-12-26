@@ -154,7 +154,7 @@ export const CustomerDashboard: React.FC = () => {
       {/* 1. KPI Spend Overview */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Committed Spend</span>
+          <span className="text-[10px] uppercase font-bold text-slate-400 block">Lowest bid total</span>
           <span className="text-xl font-black text-slate-900 mt-1 block">
             ₹{Number(kpis.totalCommittedSpend || 0).toLocaleString('en-IN')}
           </span>

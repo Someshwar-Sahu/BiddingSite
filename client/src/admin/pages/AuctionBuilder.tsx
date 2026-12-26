@@ -42,10 +42,17 @@ interface PoolVendor {
 export const AuctionBuilder: React.FC = () => {
   const [searchParams] = useSearchParams();
   const auctionIdParam = searchParams.get('id');
-  return <AuctionBuilderForm key={auctionIdParam ?? ''} auctionIdParam={auctionIdParam}/>;
+  const repeat=searchParams.get('repeat');
+  const source=searchParams.get('source');
+  return <AuctionBuilderForm key={searchParams.toString()} auctionIdParam={auctionIdParam} repeat={repeat} source={source}/>;
 };
 
-function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
+function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:string|null;repeat:string|null;source:string|null}) {
+  const [requestKey]=useState(()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''));
+  const [reviewed,setReviewed]=useState(false);
+  const [original,setOriginal]=useState<{title:string;start:string;status:string;excluded:number;lots: {product_name:string;start_price:number;reserve_price:number;current_lowest_bid:number|null}[]}>();
+  const copying=repeat!==null || source!==null;
+  const copyLabel=repeat==='duplicate'?'Duplicate':'Re-auction';
   const navigate = useNavigate();
   const isEditing = Boolean(auctionIdParam);
 
@@ -68,7 +75,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
   const [complianceRequirements, setComplianceRequirements] = useState('');
   const [buyerCategories, setBuyerCategories] = useState<string[]>([]);
   const [buyerFacilities, setBuyerFacilities] = useState<{id:string; facility_name:string; city:string; state:string; address?:string}[]>([]);
-  const [scheduledStart, setScheduledStart] = useState(() => isEditing ? '' : tenderStartInput(new Date(Date.now() + 3600_000).toISOString()).slice(0, 16));
+  const [scheduledStart, setScheduledStart] = useState(() => isEditing || copying ? '' : tenderStartInput(new Date(Date.now() + 3600_000).toISOString()).slice(0, 16));
   const [durationMinutes, setDurationMinutes] = useState('60');
   const [antiSnipingMinutes, setAntiSnipingMinutes] = useState('2');
   const [maxBufferMinutes, setMaxBufferMinutes] = useState('30');
@@ -162,19 +169,27 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
         if (controller.signal.aborted) return;
         setCompanies(comps);
 
-        if (isEditing && auctionIdParam) {
-          // Fetch existing auction details
-          const aucRes = await fetch(`/api/admin/auctions/${encodeURIComponent(auctionIdParam)}`, {signal: controller.signal});
+        const origin=copying?source:auctionIdParam;
+        if(copying && (isEditing || !source || !['duplicate','reauction'].includes(repeat??''))) throw Error('Invalid repeat link.');
+        if (origin) {
+          const aucRes = await fetch(`/api/admin/auctions/${encodeURIComponent(origin)}`, {signal: controller.signal});
           if (!aucRes.ok) throw new Error('Auction not found');
           const data = await aucRes.json();
           if (controller.signal.aborted) return;
           const { auction, lots: fetchedLots, assignedVendors: fetchedVendors } = data;
 
-          setAuctionId(auction.id);
-          setEditVersion(auction.edit_version);
+          const eligible=(v:any)=>v.vendor_status==='approved' && v.pin_ready && !v.approval_revoked;
+          if(copying){
+            if(auction.status!=='ended' && !(repeat==='reauction'&&auction.status==='cancelled')) throw Error('The source auction is unavailable for this action.');
+            setOriginal({title:auction.title,start:tenderStartInput(auction.scheduled_start),status:auction.status,
+              excluded:fetchedVendors.filter((v:any)=>!eligible(v)).length,lots:fetchedLots});
+          }else{
+            setAuctionId(auction.id);
+            setEditVersion(auction.edit_version);
+            setMissed(auction.status==='scheduled' && !!auction.reschedule_required);
+            setHistory(data.history ?? []);
+          }
           setVisibility(auction.bid_visibility || 'price_rank');
-          setMissed(auction.status==='scheduled' && !!auction.reschedule_required);
-          setHistory(data.history ?? []);
           setCustomerOrgId(auction.customer_org_id);
           setTitle(auction.title || '');
           setCategory(auction.category || 'General Enterprise Procurement');
@@ -184,7 +199,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
           setDeliveryTimeline(auction.delivery_timeline || '');
           setComplianceRequirements(auction.compliance_requirements || '');
 
-          setScheduledStart(tenderStartInput(auction.scheduled_start));
+          setScheduledStart(copying?'':tenderStartInput(auction.scheduled_start));
 
           setDurationMinutes(String(auction.duration_minutes ?? ''));
           setAntiSnipingMinutes(String(auction.anti_sniping_minutes ?? ''));
@@ -207,7 +222,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
 
           if (Array.isArray(fetchedVendors)) {
             setAssignedVendors(
-              fetchedVendors.filter((v: any) => v.role === 'vendor' && v.vendor_id).map((v: any) => ({
+              fetchedVendors.filter((v: any) => v.role === 'vendor' && v.vendor_id && (!copying||eligible(v))).map((v: any) => ({
                 vendor_id: v.vendor_id || v.id,
                 company_name: v.company_name || 'Authorized Supplier',
                 contact_person: v.contact_person || 'Representative',
@@ -220,7 +235,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
           }
 
           // Check lock
-          if (auction.status === 'live' || auction.status === 'extended' || auction.status === 'ended' || auction.status === 'cancelled') {
+          if (!copying && (auction.status === 'live' || auction.status === 'extended' || auction.status === 'ended' || auction.status === 'cancelled')) {
             setIsAuctionLocked(true);
             setLockStatus(auction.status);
           }
@@ -234,7 +249,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
 
     init();
     return () => controller.abort();
-  }, [isEditing, auctionIdParam]);
+  }, [isEditing, auctionIdParam,copying,repeat,source]);
 
   // Handle client change in create mode
   const handleClientChange = (newOrgId: string) => {
@@ -360,6 +375,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
     e.preventDefault();
 
     if (isSubmitting) return;
+    if(copying && (!original || !reviewed)) return showAlert('Review the original auction, prices and eligible suppliers first.', 'error');
     if (!title.trim() || !customerOrgId || (isEditing && !auctionId)) {
       showAlert('Select a corporate client and enter a tender title.', 'error');
       return;
@@ -421,6 +437,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
 
     const payload = {
       title: title.trim(),
+      ...(copying?{repeat:{source,kind:repeat,key:requestKey,reviewed}}:{}),
       customer_org_id: customerOrgId,
       ...(!isEditing?{responsible_user_id:responsible}:{}),
       bid_visibility:visibility,
@@ -455,7 +472,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
 
       showAlert(`Auction ${isEditing ? auctionId : data.auctionId} ${isEditing ? 'updated' : 'published'} successfully!`, 'success');
       setTimeout(() => {
-        navigate('/admin/auctions');
+        navigate(copying?'/admin/auctions?tab=scheduled':'/admin/auctions');
       }, 1000);
     } catch (err: any) {
       showAlert(err.message, 'error');
@@ -543,7 +560,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
           <div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {isEditing ? `Edit Reverse Auction: ${auctionId}` : 'Configure Planned Reverse Auction'}
+              {copying ? copyLabel+' · '+source : isEditing ? `Edit Reverse Auction: ${auctionId}` : 'Configure Planned Reverse Auction'}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               Define multi-lot procurement items, timing parameters, and assign exclusive vendor pools.
@@ -564,9 +581,19 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6 text-xs">
+        {copying && original && <section className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm space-y-3">
+          <h2 className="font-bold">Original and new auction</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><strong>{source} · {original.status}</strong><p>{original.title} · {original.start.replace('T',' ')} IST</p></div>
+            <div><strong>{copyLabel} · New reference on publication</strong><p>{title} · {scheduledStart?scheduledStart.replace('T',' ')+' IST':'Choose a new start'}</p></div>
+          </div>
+          <details><summary className="cursor-pointer font-semibold">Original prices by lot</summary>
+          {original.lots.map((lot,i)=><p key={i}>{i+1}. {lot.product_name} · Ceiling ₹{lot.start_price} · Reserve ₹{lot.reserve_price} · Lowest recorded {lot.current_lowest_bid==null?'—':'₹'+lot.current_lowest_bid}</p>)}</details>
+          <p>{original.excluded} ineligible suppliers excluded. Choose a responsible employee and check supplier eligibility. Bids, attendance and approvals stay with the original.</p>
+        </section>}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <CompanyPicker directory={{companies,suggestions:[]}} value={customerOrgId}
-              label="Corporate Client (Buyer)" required allowClear={!isEditing} disabled={isLoading || isEditing || isAuctionLocked}
+              label="Corporate Client (Buyer)" required allowClear={!isEditing && !copying} disabled={isLoading || copying || isEditing || isAuctionLocked}
               onChange={handleClientChange}/>
             {!isEditing && <div className="min-w-0">
               <ResponsibilityPicker key={customerOrgId} employees={responsibility.employees} value={responsible}
@@ -972,6 +999,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
             )}
           </div>
 
+        {copying&&<label className="flex gap-2 items-center text-sm font-semibold"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I reviewed prices, terms, schedule and supplier eligibility for the new auction.</label>}
           {isEditing && <section className="space-y-2 rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
             {!isAuctionLocked && <p>Assigned suppliers receive updates automatically. Removed suppliers lose access.</p>}
             {history.length>0 && <details><summary className="cursor-pointer font-bold">Schedule history</summary>
@@ -990,7 +1018,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
 
             <button
               type="submit"
-              disabled={isLoading || isAuctionLocked || isSubmitting}
+              disabled={isLoading || isAuctionLocked || isSubmitting || (copying && (!original || !reviewed))}
               className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-colors flex items-center gap-2 cursor-pointer ${
                 isAuctionLocked
                   ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
@@ -1003,7 +1031,7 @@ function AuctionBuilderForm({auctionIdParam}:{auctionIdParam:string|null}) {
                 <span>🔒 Modifications Locked</span>
               ) : (
                 <>
-                  <span>💾</span> {isEditing ? 'Update Reverse Auction' : 'Save & Publish Tender'}
+                  <span>💾</span> {copying ? 'Publish '+copyLabel : isEditing ? 'Update Reverse Auction' : 'Save & Publish Tender'}
                 </>
               )}
             </button>

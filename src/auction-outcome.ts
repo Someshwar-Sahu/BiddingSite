@@ -26,7 +26,7 @@ export interface LotOutcomeSummary {
   quantity: number;
   uom: string;
   reservePrice: number;
-  status: 'sale_completed' | 'reserve_not_met' | 'no_bids';
+  status: 'reserve_met' | 'reserve_not_met' | 'no_bids';
   reserveMet: boolean;
   l1Winner: BidRecord | null;
   l2Standby: BidRecord | null;
@@ -42,7 +42,7 @@ export interface EventOutcomeReport {
   auctionId: string;
   lots: LotOutcomeSummary[];
   totalEventSavings: number;
-  salesCompletedCount: number;
+  reserveMetCount: number;
   reserveNotMetCount: number;
   noBidsCount: number;
 }
@@ -90,7 +90,7 @@ export function computeLotOutcome(lot: LotSettlementInput): LotOutcomeSummary {
 
   // In Reverse Auction: Reserve is met if winning price <= Reserve Price
   const reserveMet = l1Winner !== null && l1Winner.amount <= lot.reservePrice;
-  const status = reserveMet ? 'sale_completed' : 'reserve_not_met';
+  const status = reserveMet ? 'reserve_met' : 'reserve_not_met';
 
   // 3. Compute Savings
   let unitSavings = 0;
@@ -139,13 +139,13 @@ export function computeEventOutcome(
   const lotSummaries = lots.map(computeLotOutcome);
 
   let totalEventSavings = 0;
-  let salesCompletedCount = 0;
+  let reserveMetCount = 0;
   let reserveNotMetCount = 0;
   let noBidsCount = 0;
 
   for (const summary of lotSummaries) {
     totalEventSavings += summary.totalSavings;
-    if (summary.status === 'sale_completed') salesCompletedCount++;
+    if (summary.status === 'reserve_met') reserveMetCount++;
     else if (summary.status === 'reserve_not_met') reserveNotMetCount++;
     else if (summary.status === 'no_bids') noBidsCount++;
   }
@@ -154,7 +154,7 @@ export function computeEventOutcome(
     auctionId,
     lots: lotSummaries,
     totalEventSavings,
-    salesCompletedCount,
+    reserveMetCount,
     reserveNotMetCount,
     noBidsCount,
   };

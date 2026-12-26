@@ -1,5 +1,7 @@
 # Standard acceptance matrix
 
+Phase 4 R12–15 · 26 December 2026 · Owner run standard-phase4-results-8eZZii passed all 17 checks. standard-results.log confirms manual end, cancellation, vendor evidence, independent repeats and concurrent retries, three reserve outcomes, scoped synthetic mail, stable PDF retrieval, browser review, expiry and failed generation followed by restart. Participation, scheduling, notice lifecycle, report generation and access, atomic expiry, event scope, rejoin and revocation passed. Evidence includes repeat.png, buyer-results.png, settlement.pdf and cancelled.pdf. Owner accepted Phase 4 after manual review.
+
 Phase 3 UI · standard-phase3-vendor-2PYh1j passed focused verification. Desktop and mobile screenshots show the light vendor workspace in mirror mode. attendance.png shows Admin metrics, supplier history controls and rankings. Owner accepted the revised UI and authorized proceeding to Phase 4.
 
 R08–11 · Automated pass in NexTrade-QA/standard-phase3-vendor-z7uXPp/results.txt and retry-5mV3sI/onboarding-regression.log (33 checks). Participation passed both bidding modes, ties, role separation, anonymous links, attendance export, PIN recovery and persisted visits. Scheduling, event scope, expiry, rejoin, revocation and load regressions passed. Manual visual acceptance remains pending.

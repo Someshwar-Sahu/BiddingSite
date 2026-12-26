@@ -1,5 +1,11 @@
 # Standard progress
 
+26 December 2026 · Phase 4 R12–15 on fd4c081 plus working changes. Owner ran `node NexTrade-QA\run-standard-phase4.mjs`. STANDARD_PHASE4_PASSED in NexTrade-QA/standard-phase4-results-8eZZii. Confirmed all 17 entries in results.txt exited 0, including ten functional suites. Owner accepted the manual review. All 19 changed application files matched the tested stage by SHA-256. Git checkpoint pending.
+
+Phase 4 · standard-phase4-results-FFAHwI passed preflight and backend types. Frontend type checking stopped at TS1005 in ObserverApp.tsx line 424. Restored the missing closing brace on the preceding cancellation banner. Builds and functional checks did not run in that attempt.
+
+26 December 2026 · Phase 3 committed fd4c081 on feature/manual-billing, clean per owner. Standard Phase 4 R12–15 implemented pending verification. Admin repeat builder and source links, terminal seats, customer and observer result labels, sign-in return, close timestamps, settlement queue, stored PDF and targeted delivery. Test sources remain local in NexTrade-QA. Owner runs `node NexTrade-QA\run-standard-phase4.mjs` in BiddingSite-Manual. No results or visual acceptance yet. Manual launcher manual-phase4.mjs requires the passing stage name. No Phase 5 work.
+
 Phase 3 R08–11 accepted by owner after visual review. All 25 changed application files matched standard-phase3-vendor-2PYh1j by SHA-256. Base edd2920. Owner Git checkpoint pending before Phase 4 R12–15. Local QA scripts and evidence remain outside Git.
 
 Owner ran `node NexTrade-QA\run-standard-phase3.mjs ui` and reported STANDARD_PHASE3_PASSED. Focused test SHA-256 values from the accepted stage follow.

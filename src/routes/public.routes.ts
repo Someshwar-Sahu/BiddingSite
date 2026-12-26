@@ -7,7 +7,7 @@ import { Router, Request, Response } from 'express';
 import { registrationCookie } from '../customer-registration-auth.js';
 import Database from 'better-sqlite3';
 import { AuctionRepository, parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
-import { generateAuctionSettlementPdfFromDb } from '../report-generator.js';
+import {downloadSettlement} from '../settlement-reports.js';
 import {
   requireAdminAuth,
   requireCustomerAuth,
@@ -501,7 +501,8 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       `)
       .all(req.params.id);
 
-    res.json({auction:roomAuction,lots:rawLots,bids,internal:true});
+    const bidCount=db.prepare('SELECT count(*) FROM bids b JOIN lots l ON l.id=b.lot_id WHERE l.auction_id=?').pluck().get(auction.id);
+    res.json({auction:roomAuction,lots:rawLots,bids,bidCount,internal:true});
   });
 
   router.get('/api/auctions/:id/attendance',(req,res)=>{
@@ -555,8 +556,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
         });
       }
 
-      const pdfPath = await generateAuctionSettlementPdfFromDb(db, auction);
-      return res.download(pdfPath, `Settlement-Report-${auction.id}.pdf`);
+      return downloadSettlement(db,auction.id,res,'Settlement-Report');
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Unable to generate settlement report.' });
     }
