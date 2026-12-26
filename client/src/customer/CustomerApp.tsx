@@ -29,7 +29,7 @@ const CustomerLayout: React.FC = () => {
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
       {/* TOP ENTERPRISE BANNER */}
       <header className="bg-[#1e2238] border-b border-slate-800 text-white sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap gap-2 items-center justify-between">
           <div className="flex items-center gap-3">
             <Link to="/customer/dashboard" className="flex items-center gap-2">
               <span className="bg-blue-600 text-white font-black text-xs px-2.5 py-1 rounded tracking-wider">NTA</span>
@@ -46,7 +46,8 @@ const CustomerLayout: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a className="portal-header-link" target="_blank" rel="noopener noreferrer" href="/help/customer">Help</a>
             <NotificationBell realm="customer" onNavigate={(url) => navigate(url)} />
             <Link
               to="/customer/request-tender"

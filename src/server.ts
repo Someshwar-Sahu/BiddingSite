@@ -41,7 +41,9 @@ export interface ServerInstance {
 
 export function createAuctionServer(db: Database.Database, vendorSecurityMail?:typeof sendEmail): ServerInstance {
   const app = express();
-  const allowedOrigins = new Set(['http://localhost:3000', 'http://127.0.0.1:3000',
+  const allowedOrigins = new Set(process.env.NODE_ENV==='production'
+    ? ['http://127.0.0.1:'+(process.env.PORT||'3000')]
+    : ['http://localhost:3000', 'http://127.0.0.1:3000',
     'http://localhost:5173', 'http://127.0.0.1:5173']);
   if (process.env.APP_BASE_URL) {
     try { allowedOrigins.add(new URL(process.env.APP_BASE_URL).origin); } catch { /* config validated elsewhere */ }

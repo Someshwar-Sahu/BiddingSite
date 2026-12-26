@@ -1,5 +1,13 @@
 # Standard acceptance matrix
 
+R19 unified Help accepted · Owner confirmed visual acceptance after the NEY3UZ review. standard-phase6-operations-NEY3UZ/standard-session.log confirms role isolation, all three guides, topic filtering, search, Privacy return, empty results, logout and expiry recovery. R20 local operations evidence remains in 3ucuHK. Live Ngrok and real mail remain unverified.
+
+R19 Help access automated pass · standard-phase6-operations-S2Qrw3/standard-session.log confirms page and API isolation for all three roles and cross-tab logout. standard-operations.log confirms signed-out guards, checks for private guide text in public scripts, Help navigation, search, privacy and mobile layout. General Help and Privacy stay public. Owner visual acceptance pending.
+
+R19–20 header update · standard-phase6-operations-rQEcHO/results.txt records 14 successful checks, seven reused. standard-session.log and standard-operations.log confirm all three session flows and the new package checks passed. Owner visual acceptance of Help and Supplier Hub account styling pending.
+
+Phase 6 automated pass · standard-phase6-operations-ATQtAQ/standard-operations.log confirms two extractions, hashes, native runtime, loopback first Admin, protected Help, search, mobile layout, occupied port, duplicate launch, simulated supervisor loss, restart, stop, overwrite refusal and backup restoration into an unused installation. Companion passes reused from rpQpNE cover sessions, register, scheduling, participation, HTTPS and report access. Screenshots in ATQtAQ are admin-help.png and supplier-help.png. Public Ngrok, real email and owner review remain unverified.
+
 Phase 5 R16–18 and D03a · standard-phase5-register-TFgwgm passed 14/14 fresh checks. standard-register.log confirms all five groups including no-charge defaults, override intent and reason, preservation of a prior payment, mobile layout and restart persistence. Owner authorized closure with the correction. No separate post-correction manual walkthrough reported.
 
 Phase 5 visual follow-up · standard-phase5-register-6Kk5nS passed updated standard-register checks for hiding and clearing secondary filters, overpayment validation, discard, preview before save, revision 5 comparison, narrow screens and restart persistence. Four register PNGs and register.xlsx present. Owner visual acceptance pending.
@@ -80,7 +88,7 @@ Draft · A00 partially verified by owner on 25 December 2026. NexTrade-QA/standa
 | R16 | Combined filters, pagination, cross-role denial, Excel formula safety, totals across pages and empty results. | Filter by company/month and compare export with register. |
 | R17 | Blank/zero, decimal precision, partial/full amounts, corrections, concurrent saves, private data and immutable history. | Record unsuccessful, unpaid, partial and paid cases and inspect totals. |
 | R18 | No financial dependency on onboarding, invitation, start, bid, report or next auction even with unpaid records. | Run a second auction while first is unpaid. |
-| R19 | Narrow viewports, keyboard, IST boundaries, editable decimals, errors, relevant legal version and help links. | Walk each portal on desktop and phone. |
+| R19 | Narrow viewports, keyboard, IST boundaries, editable decimals, errors, Help and privacy links. | Walk each portal on desktop and phone. Check role-specific guides, keyboard search and return to the portal. |
 | R20 | Clean extraction, native modules, first Admin, origins, duplicate launcher, abrupt close, occupied port, stale owner, backup/restore and rollback. | Owner verifies separate paths and controlled host startup, status, stop and recovery. |
 
 For each result record date, source/lockfile/build identifier, test version, CMD, exit, pass/fail/blocked counts, evidence location and manual sign-off. Never include private configuration or live links. Invalidate evidence affected by later edits.

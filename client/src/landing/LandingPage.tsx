@@ -307,9 +307,9 @@ export const LandingPage: React.FC = () => {
             <span>&copy; {new Date().getFullYear()} NexTrade Auctions &middot; Digital Reverse E-Procurement Engine</span>
           </div>
           <div className="flex items-center gap-4 text-[11px]">
-            <span>100% Tax Compliant</span>
+            <a className="text-blue-200 underline" href="/help">Help Center</a>
             <span>&middot;</span>
-            <span>Socket.IO Real-Time Core</span>
+            <a className="text-blue-200 underline" href="/privacy">Privacy</a>
             <span>&middot;</span>
             <span>End-to-End Audit Logs</span>
           </div>

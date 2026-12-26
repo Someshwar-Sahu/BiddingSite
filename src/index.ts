@@ -1,29 +1,47 @@
 import { loadEnv } from './env.js';
-loadEnv();
+if(!process.env.NEXTRADE_INSTANCE_ID) loadEnv();
 
 import { initializeDatabase } from './db.js';
 import { createAuctionServer } from './server.js';
 import { bootstrapInitialAdmin } from './auth.js';
+import { readRuntimeConfig } from './runtime-config.js';
 
-const PORT = Number(process.env.PORT || 3000);
-const BASE_URL = process.env.APP_BASE_URL || `http://localhost:${PORT}`;
+const {port:PORT,base:BASE_URL,database,host}=readRuntimeConfig();
 
 // 1. Initialize SQLite Database (persists to auction.db on disk)
-const db = initializeDatabase(process.env.DATABASE_PATH || './auction.db');
+const db = initializeDatabase(database);
+if(process.env.NEXTRADE_INSTANCE_ID) db.pragma('application_id = 0x4e585354');
 
 // 2. First-boot admin bootstrap (only runs when 0 admins exist; never recreates on restarts)
 const adminBoot = bootstrapInitialAdmin(db);
 
 // 3. Start Server
-const { httpServer } = createAuctionServer(db);
+const { httpServer,io } = createAuctionServer(db);
 
-httpServer.listen({port: PORT, host: process.env.BIND_HOST}, () => {
-  if (process.send) process.send({port: (httpServer.address() as import('node:net').AddressInfo).port});
+let stopping=false;
+function shutdown() {
+  if (stopping) return;
+  stopping=true;
+  httpServer.closeIdleConnections();
+  void io.close(()=>{
+    db.close();
+    if (process.connected) process.disconnect?.();
+  });
+}
+process.on('SIGINT',shutdown);
+process.on('SIGTERM',shutdown);
+if (process.send) {
+  process.on('disconnect',shutdown);
+  process.on('message',message=>{if (message==='nextrade-shutdown') shutdown();});
+}
+
+httpServer.listen({port: PORT, host}, () => {
+  if (process.connected && process.send) process.send({port: (httpServer.address() as import('node:net').AddressInfo).port});
   console.log('\n================================================================');
   console.log(`🚀 NexTrade Auctions (NTA) Enterprise Platform: ${BASE_URL}`);
   console.log('================================================================');
   if (adminBoot.created) {
-    console.log(`🔐 Initial Superadmin created for ${adminBoot.email}`);
+    console.log('Initial Superadmin created.');
   } else if (adminBoot.needsSetup) {
     console.log(`🔐 First-Run Admin Setup required: ${BASE_URL}/admin/setup`);
   } else {

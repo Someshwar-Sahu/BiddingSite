@@ -301,6 +301,7 @@ export async function sendEmail({ to, subject, html, confidential = false }: Ema
     }
   }
 
+  if(process.env.NODE_ENV==='production') return {success:false,error:'Email delivery is not configured.'};
   if (confidential) return {success:false,error:'Confidential email transport is not configured.'};
   // 3. Offline / Local Development Fallback: Console Dispatch Logger
   console.log('\n============================================================');

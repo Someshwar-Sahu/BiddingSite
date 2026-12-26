@@ -90,6 +90,7 @@ const AdminLayout: React.FC = () => {
           </nav>
 
           <div className="flex items-center gap-3 text-xs">
+            <a className="portal-header-link" target="_blank" rel="noopener noreferrer" href="/help/admin">Help</a>
             <NotificationBell realm="admin" onNavigate={(url) => navigate(url)} />
             <button
               type="button"

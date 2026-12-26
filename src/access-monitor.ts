@@ -5,6 +5,7 @@ import {parseUtcTimestamp} from './auction-repository.js';
 
 type DB=Database.Database;
 export function publicProbeUrl() {
+  if(process.env.NEXTRADE_TUNNEL==='off') return null;
   try {
     const u=new URL(process.env.APP_BASE_URL || '');
     if(u.protocol!=='https:' || u.username || u.password || /^(localhost|127\.|\[::1\])/.test(u.hostname)) return null;

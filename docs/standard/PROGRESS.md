@@ -1,5 +1,29 @@
 # Standard progress
 
+Phase 6 accepted · Owner confirmed visual acceptance after the NEY3UZ review. Automated checks and UI acceptance complete on base bbc934b. Owner Git checkpoint pending. Live Ngrok and real mail remain unverified. Phase 7 requires separate approval.
+
+Phase 6 unified Help automated pass · Owner reported STANDARD_PHASE6_PASSED for standard-phase6-operations-NEY3UZ. Confirmed preflight, both fingerprints and standard-session passed with ten unchanged checks reused from 3ucuHK. Session log confirms all three portal guides, access isolation, logout and the final expiry and recovery checks. Package evidence remains in 3ucuHK. Owner visual review of NEY3UZ pending.
+
+Phase 6 · standard-phase6-operations-3ucuHK recorded 13 successful checks. All three Help and logout flows passed before Playwright lost its page context at standard-session.mjs:156 during the final expiry check. The test now requires the login redirect even if navigation interrupts focus dispatch, checks expiry of exactly one session, verifies HTTP 401 and checks that Sign Out is gone. Session-only retry pending. Package evidence remains in 3ucuHK.
+
+Phase 6 Help usability · Owner requested unified navigation and practical guidance after reviewing S2Qrw3. Shared questions now appear within each protected guide. Added topic filtering, numbered instructions, role-specific troubleshooting and in-place privacy navigation. Fresh owner build, tests and visual review pending. Previous pass applies only to S2Qrw3.
+
+Phase 6 Help access · Owner reported STANDARD_PHASE6_PASSED for standard-phase6-operations-S2Qrw3. Confirmed all 14 fresh checks exited 0 in results.txt. Reviewed standard-session.log and standard-operations.log. Owner visual acceptance of the corrected Help access remains pending.
+
+Phase 6 Help access correction · Owner flagged cross-portal Help navigation on rQEcHO. Buyer and Supplier guides were public and all three guides were bundled in public scripts. Moved role text to authenticated server endpoints, protected page routes, limited navigation and added session checks. Previous results apply to the earlier build only. Fresh Phase 6 verification and owner review pending.
+
+Phase 6 header update passed automated verification · Owner reported STANDARD_PHASE6_PASSED for standard-phase6-operations-rQEcHO. Seven fresh checks passed including the frontend build, operations and session checks. Seven unchanged checks reused from ATQtAQ. Final owner visual review of the updated headers is pending.
+
+Phase 6 header follow-up · Owner found plain navigation links during review of ATQtAQ and reported the rest looked good. Styled Help across three portals and grouped Supplier Hub account controls. Fresh frontend checks, operations package, session and header checks pending via node NexTrade-QA\run-standard-phase6.mjs ui standard-phase6-operations-ATQtAQ. Final visual approval pending.
+
+Phase 6 automated gate passed · Owner reported STANDARD_PHASE6_PASSED in standard-phase6-operations-ATQtAQ. Confirmed 14 successful checks in results.txt including 10 reused from rpQpNE. Preflight, both fingerprints and standard-operations ran again. Operations evidence and two Help screenshots verified present. Visual review pending with node NexTrade-QA\manual-phase6.mjs standard-phase6-operations-ATQtAQ on port 3017. No release approval or Phase 7 start.
+
+Phase 6 · standard-phase6-operations-rpQpNE passed preflight, both type checks, builds and fingerprints, session, register, scheduling, participation, HTTPS and report access. standard-operations exited 1. The harness terminated packaging at 90 seconds after RELEASE_RUNTIME_VERIFIED for 2,604 manifest files. Temporary ZIP creation is not evidence of final package verification. Increased packaging timeout to 10 minutes and operations timeout to 20 minutes. Focused operations retry pending in a fresh stage with matching sources, regression tests and compiled assets. No application changes.
+
+Phase 6 · standard-phase6-operations-G5DFPb passed preflight. Backend types exited 1 with TS2448 and TS2454 at public.routes.ts:66. Moved the Admin Help route below initialization of its existing authentication middleware. No later checks ran. Fresh owner verification pending.
+
+26 December 2026 · Phase 5 committed as bbc934b on feature/manual-billing. Phase 6 prepared for verification. Owner excluded Terms & Conditions. Help, privacy information, independent Windows operations and candidate packaging await owner tests and visual approval. Run node NexTrade-QA\run-standard-phase6.mjs in the Manual repository. Save the printed build directory and results.txt. Only after STANDARD_PHASE6_PASSED use manual-phase6.mjs with the passing folder name. No production or Advanced data is needed. Phase 7 remains pending.
+
 Phase 5 closed at owner direction after D03a. Owner ran node NexTrade-QA\run-standard-phase5.mjs on base 72b8fa7. NexTrade-QA/standard-phase5-register-TFgwgm recorded STANDARD_PHASE5_PASSED in the owner console and 14/14 exit 0 in results.txt. All seven changed application files matched the passing build by SHA-256. Owner reviewed the prior layout and requested the final default change. The corrected flow was checked by automation. Owner Git checkpoint pending. Phase 6 has not started.
 
 Phase 5 UI · STANDARD_PHASE5_PASSED in standard-phase5-register-6Kk5nS. Owner reused compiled files and ten checks from standard-phase5-register-7iSdvo after fixing the ambiguous Before selector for revision 5. Preflight, both fingerprints and standard-register passed, including mobile and restart checks. Owner visual acceptance pending.

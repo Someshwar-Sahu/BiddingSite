@@ -1,3 +1,4 @@
+import {portalGuides} from '../portal-guides.js';
 import {vendorReturnPath} from '../vendor-return-path.js';
 import {attendance,privateLots} from '../participation.js';
 import { resolveOnboardingType } from '../vendor-onboarding.js';
@@ -32,7 +33,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
 
   // Health check
   router.get('/health', (_req, res) => {
-    res.json({ status: 'healthy', timestamp: new Date().toISOString() });
+    res.json({ status: 'healthy', timestamp: new Date().toISOString(), instance:process.env.NEXTRADE_INSTANCE_ID });
   });
 
   // ==========================================
@@ -62,6 +63,14 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     res.redirect('/admin/auctions');
   };
 
+  router.get(['/help','/privacy'],sendLandingBundle);
+  function registerGuide(realm:keyof typeof portalGuides, guard:import('express').RequestHandler){
+    router.get('/help/'+realm,guard,sendLandingBundle);
+    router.get('/api/'+realm+'/help',guard,(_req,res)=>{
+      res.set('Cache-Control','private, no-store').json(portalGuides[realm]);
+    });
+  }
+
   router.get('/admin/setup', (req, res) => {
     if (getAdminCount(db) > 0) {
       return res.redirect('/admin/login');
@@ -84,6 +93,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   // Guard all admin page views with requireAdminAuth
   const adminAuth = requireAdminAuth(db);
 
+  registerGuide('admin',adminAuth);
   router.get('/admin', adminAuth, (_req, res) => res.redirect('/admin/auctions'));
   router.get('/admin/register', adminAuth, sendAdminBundle);
   router.get('/admin/auctions', adminAuth, sendAdminBundle);
@@ -110,6 +120,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   router.get('/customer/verify-email', sendCustomerBundle);
 
   const customerAuth = requireCustomerAuth(db);
+  registerGuide('customer',customerAuth);
 
   router.get('/customer', customerAuth, (_req, res) => res.redirect('/customer/dashboard'));
   router.get('/customer/dashboard', customerAuth, sendCustomerBundle);
@@ -216,6 +227,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
   });
 
   const vendorAuth = requireVendorAuth(db);
+  registerGuide('vendor',vendorAuth);
   router.get('/vendor', vendorAuth, (_req, res) => res.redirect('/vendor/dashboard'));
   router.get('/vendor/dashboard', vendorAuth, sendVendorBundle);
   router.get('/vendor/account',vendorAuth,(req,res)=>{

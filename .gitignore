@@ -34,6 +34,9 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 logs/
+backups/
+*.sqlite-shm
+*.sqlite-wal
 *.log
 
 # Release archives, QA artifacts & audit reports
