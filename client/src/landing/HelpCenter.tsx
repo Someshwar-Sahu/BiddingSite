@@ -22,9 +22,8 @@ const common=[
   ['Timing & access','Why does my link open an access error?',
     'Confirm the invitation is for your company and the correct auction. Open the newest link in the browser where you signed in. A different account may not have permission.',
     'If the invitation was removed or expired, ask the sender to confirm your access. Do not forward the entire link or use a colleague’s credentials.'],
-  ['Troubleshooting','Why is a PDF missing or failing to open?',
-    'Check the event status and sign in with the account that participated or owns the record. Return to the original portal and use its download button again.',
-    'Check browser downloads and open the saved file in a PDF viewer. If unavailable, give Operations the auction reference, document type and exact error.'],
+  ['Troubleshooting','How can I get an official auction document?',
+    'Contact NexTrade Operations with the auction reference, company name and document you need. Operations checks the recipient before sharing a copy.'],
   ['Troubleshooting','How do I report a problem without exposing private information?',
     'Contact the NexTrade Operations representative or organizer who arranged your access. Give your role, company, auction reference, IST time, action and exact error.',
     'For a screenshot, crop out credentials, verification codes, invitation URLs, personal information and confidential prices. For an active event, report it immediately.']

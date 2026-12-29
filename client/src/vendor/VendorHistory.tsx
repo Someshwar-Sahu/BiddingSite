@@ -33,19 +33,18 @@ function HistoryTable({query,total}:{query:string;total:number}) {
         </select>
       </label>
     </header>
+    <p className="text-sm text-slate-700">For an official copy, contact NexTrade Operations with the auction reference.</p>
     {error?<p role="alert">{error} <button type="button" className={actionClass} onClick={()=>setReload(value=>value+1)}>Retry</button></p>:
       !result?<p role="status">Loading auction history…</p>:
       result.rows.length===0?<p className="text-sm text-slate-700">{total?'No closed tenders match these filters.':'No concluded tender history yet.'}</p>:
         <div className="overflow-x-auto rounded-lg border border-slate-200" role="region" aria-label="Supplier auction history" tabIndex={0}>
           <table className="w-full min-w-[40rem] text-left text-sm">
-            <thead><tr>{['Auction','Status','Closed (IST)','Participation','Report'].map(label=><th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
+            <thead><tr>{['Auction','Status','Closed (IST)','Participation'].map(label=><th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
             <tbody>{result.rows.map(row=><tr key={row.auctionId} className="border-t border-slate-200">
               <th scope="row" className="p-3"><span className="block">{row.title}</span><span className="text-xs font-normal text-slate-700">{row.auctionId} · {row.customerName}</span></th>
               <td className="p-3"><AccountBadge tone={row.status==='cancelled'?'attention':'neutral'}>{row.status==='cancelled'?'Cancelled':'Concluded'}</AccountBadge></td>
               <td className="p-3 text-xs">{tenderTimeLabel(row.currentEnd)}</td>
               <td className="p-3 text-xs">{row.totalLots} lots{row.myL1Wins>0&&<p>L1 on {row.myL1Wins} lots, subject to buyer approval</p>}</td>
-              <td className="p-3"><a className={actionClass} href={'/api/vendor/reports/'+encodeURIComponent(row.auctionId)} download>
-                {row.status==='cancelled'?'Download Cancellation Notice (PDF)':'Download Supplier Certificate (PDF)'}</a></td>
             </tr>)}</tbody>
           </table>
         </div>}

@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 
 export const releaseKind='nextrade-standard-windows-x64-production';
-export const runtimeFiles=['package.json','package-lock.json','.env.example','start-nextrade.cmd','stop-nextrade.cmd','status-nextrade.cmd','backup-nextrade.cmd','restore-nextrade.cmd','verify-nextrade.cmd','scripts/windows-operations.mjs','scripts/windows-operations-config.mjs','scripts/release-integrity.mjs','scripts/build-fingerprint.mjs','scripts/restore-backup.mjs','START-HERE.txt','DEPENDENCY-LICENSES.txt'];
+export const runtimeFiles=['package.json','package-lock.json','.env.example','start-nextrade.cmd','stop-nextrade.cmd','status-nextrade.cmd','backup-nextrade.cmd','restore-nextrade.cmd','verify-nextrade.cmd','scripts/windows-operations.mjs','scripts/windows-operations-config.mjs','scripts/release-integrity.mjs','scripts/build-fingerprint.mjs','scripts/restore-backup.mjs','scripts/standard-host-check.mjs','START-HERE.txt','DEPENDENCY-LICENSES.txt'];
 export const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 export function regularFiles(directory,prefix='') {

@@ -1,3 +1,4 @@
+import {registerReportRoutes} from './admin-reports.js';
 import {finishVisits} from '../participation.js';
 function setVisibility(db:Database.Database,id:string,mode:unknown){
   if(mode===undefined) return;
@@ -15,7 +16,7 @@ import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { AuctionRepository, parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
 import { generateMagicToken, buildAccessUrl, buildWhatsAppShareUrl } from '../magic-link.js';
-import {downloadSettlement} from '../settlement-reports.js';
+import {downloadSettlement,reviseSettlements} from '../settlement-reports.js';
 import {createHash} from 'node:crypto';
 import { Server as SocketIOServer } from 'socket.io';
 import { persistNotification,publishNotification } from '../notifications.js';
@@ -45,7 +46,8 @@ export { auctionInviteExpiry } from '../auction-invitations.js';
  * links them to the corporate client in `company_vendors`,
  * and issues active Magic Link tokens in `auction_invites`.
  */
-export class SupplierSuspendedError extends Error {}
+export class SupplierEligibilityError extends Error {}
+export class SupplierSuspendedError extends SupplierEligibilityError {}
 
 export function processAuctionVendors(
   db: Database.Database,
@@ -93,7 +95,7 @@ export function processAuctionVendors(
         EXISTS(SELECT 1 FROM auction_invites WHERE auction_id = ? AND vendor_id = v.id AND role = 'vendor' AND is_revoked = 0) AS assigned
         FROM vendors v WHERE v.id = ?`).get(customerOrgId, auctionId, vendorId) as {status:string;in_pool:number;assigned:number} | undefined;
       if (!candidate || (!candidate.in_pool && !candidate.assigned && candidate.status !== 'approved')) {
-        throw new Error('Select a supplier from this company’s pool or the approved supplier directory.');
+        throw new SupplierEligibilityError('Select a supplier from this company’s pool or the approved supplier directory.');
       }
     }
     const { vendor, pendingInvite } = upsertAndLinkVendor(db, {
@@ -130,6 +132,7 @@ export function processAuctionVendors(
 
 export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRepository, io?: SocketIOServer): Router {
   const router = Router();
+  registerReportRoutes(router,db,io);
   accessControls(router,db);
 
   // 1. Overview
@@ -916,8 +919,9 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         if (isForce) {
           const affected = db.prepare('SELECT DISTINCT lot_id FROM bids WHERE vendor_id = ? UNION SELECT id FROM lots WHERE current_l1_vendor_id = ?').all(vendorId, vendorId) as {lot_id:string}[];
           const removed = db.prepare('DELETE FROM bids WHERE vendor_id = ?').run(vendorId);
-          db.prepare('INSERT INTO supplier_deletion_audit(vendor_id,admin_user_id,removed_bid_count,affected_lots_json) VALUES(?,?,?,?)')
+          const deletion=db.prepare('INSERT INTO supplier_deletion_audit(vendor_id,admin_user_id,removed_bid_count,affected_lots_json) VALUES(?,?,?,?)')
             .run(vendorId,(req as any).adminUser.userId,removed.changes,JSON.stringify(affected.map(row=>row.lot_id)));
+          reviseSettlements(db,deletion.lastInsertRowid);
           for (const {lot_id} of affected) {
             const next = db.prepare('SELECT vendor_id, amount FROM bids WHERE lot_id = ? ORDER BY amount ASC, id ASC LIMIT 1').get(lot_id) as {vendor_id:string; amount:number} | undefined;
             db.prepare('UPDATE lots SET current_l1_vendor_id = ?, current_lowest_bid = ? WHERE id = ?').run(next?.vendor_id ?? null, next?.amount ?? null, lot_id);

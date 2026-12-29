@@ -307,7 +307,6 @@ export const CustomerDashboard: React.FC = () => {
             filteredAuctions.map((auc) => {
               const isLive = auc.status === 'live' || auc.status === 'extended';
               const isScheduled = auc.status === 'scheduled';
-              const isEnded = auc.status === 'ended';
               const isHighlighted = targetAuctionId === auc.id;
 
               return (
@@ -372,16 +371,6 @@ export const CustomerDashboard: React.FC = () => {
                         >
                           <span>📝</span> Request Amendment
                         </button>
-                      )}
-                      {isEnded && (
-                        <a
-                          href={`/api/customer/auctions/${auc.id}/pdf`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 btn-slate"
-                        >
-                          <span>📄</span> Download Settlement PDF
-                        </a>
                       )}
                     </div>
 

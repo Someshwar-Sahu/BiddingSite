@@ -527,7 +527,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     res.json(attendance(db,auction,viewerRole==='admin'));
   });
 
-  // Authorized Settlement Audit PDF Download for Admin & Observer Rooms
+  // Legacy link for authenticated Admin sessions only.
   router.get('/api/auctions/:id/settlement-pdf', async (req, res) => {
     try {
       const auction = db
@@ -544,15 +544,10 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       const { viewerRole } = resolveRoomViewer(req, auction);
       if (!viewerRole) {
         return res.status(401).json({
-          error: 'Unauthorized: Valid session or observer invitation key required.',
+          error: 'Admin authentication required.',
         });
       }
-      if(viewerRole==='external') return res.status(403).json({error:'A company or Admin login is required.'});
-      if (viewerRole === 'vendor') {
-        return res.status(403).json({
-          error: 'Forbidden: Suppliers cannot download internal buyer settlement reports.',
-        });
-      }
+      if (viewerRole !== 'admin') return res.status(403).json({error:'Admin access required.'});
 
       if (auction.status === 'live' || auction.status === 'extended') {
         const now = new Date();

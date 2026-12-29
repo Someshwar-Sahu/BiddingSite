@@ -1,3 +1,4 @@
+import {ReportMenu} from './ReportMenu';
 import {useEffect,useState} from 'react';
 import {SearchInput,searchField} from '../../components/SearchInput';
 
@@ -206,7 +207,7 @@ function RecordView({row:r,back}:{row:Row;back:()=>void}){
   return <div className="space-y-4 text-sm text-slate-900">
     <div className="flex flex-wrap items-center justify-between gap-2">
     <button className={button} disabled={busy} onClick={()=>{if(discard())back();}}>← Back to register</button>
-      {r.status==='ended'&&<a className={button} href={'/api/admin/auctions/'+encodeURIComponent(r.id)+'/pdf'}>Settlement PDF</a>}
+      {(r.status==='ended'||r.status==='cancelled')&&<ReportMenu id={r.id} cancelled={r.status==='cancelled'}/>}
     </div>
     <header className="flex flex-wrap items-center gap-3">
       <div className="min-w-0 flex-1 break-words">

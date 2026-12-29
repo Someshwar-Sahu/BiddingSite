@@ -713,7 +713,7 @@ export const VendorBiddingApp: React.FC = () => {
         {currentStatus === 'cancelled' && <section className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950">
           <h2 className="font-bold">Auction cancelled by operations</h2>
           <p className="text-xs mt-2">No further bids are accepted. No winner or purchase order is implied. Contact the buyer for more information.</p>
-          <a href={`/api/vendor/reports/${encodeURIComponent(auctionId)}`} download className="inline-block mt-3 underline">Download Cancellation Notice (PDF)</a>
+          <p className="mt-3 text-sm">For an official copy, contact NexTrade Operations with the auction reference.</p>
         </section>}
 
         {/* B. POST-AUCTION SETTLEMENT SUMMARY SCREEN */}
@@ -725,16 +725,7 @@ export const VendorBiddingApp: React.FC = () => {
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
                 Bidding has closed. The buyer will decide whether to purchase.
               </p>
-              <div className="pt-2 flex items-center justify-center gap-3">
-                <a
-                  href={`/api/vendor/reports/${encodeURIComponent(auctionId)}`}
-                  download
-                  className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-md shadow-blue-600/20 transition-colors"
-                >
-                  <span>📄</span>
-                  <span>Download Supplier Certificate (PDF)</span>
-                </a>
-              </div>
+              <p className="text-sm text-slate-700">For an official copy, contact NexTrade Operations with the auction reference.</p>
             </div>
           </div>
         )}

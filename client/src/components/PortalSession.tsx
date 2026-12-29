@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 type Realm = 'admin' | 'customer' | 'vendor';
 const key = (realm: Realm) => 'nextrade:logout:' + realm;
+const logoutEvent = (realm: Realm) => key(realm) + ':pending';
 
 export function usePortalLogout(realm: Realm) {
   const [logoutPending, setPending] = useState(false);
@@ -10,6 +11,7 @@ export function usePortalLogout(realm: Realm) {
     if (logoutPending) return;
     setPending(true);
     setError('');
+    window.dispatchEvent(new CustomEvent(logoutEvent(realm), {detail: true}));
     try {
       const res = await fetch('/api/' + realm + '/logout', {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
@@ -21,6 +23,7 @@ export function usePortalLogout(realm: Realm) {
     } catch {
       setPending(false);
       setError('Unable to sign out. Please try again.');
+      window.dispatchEvent(new CustomEvent(logoutEvent(realm), {detail: false}));
     }
   };
   return {handleLogout, logoutPending, logoutError};
@@ -33,6 +36,7 @@ export function PortalSession({realm, children}: React.PropsWithChildren<{realm:
     let identity: string | undefined;
     let current: AbortController | undefined;
     let leaving = false;
+    let signingOut = false;
     const original = window.fetch;
     const leave = () => {
       if (leaving) return;
@@ -42,7 +46,7 @@ export function PortalSession({realm, children}: React.PropsWithChildren<{realm:
       window.location.replace('/' + realm + '/login');
     };
     const verify = async () => {
-      if (leaving) return;
+      if (leaving || signingOut) return;
       current?.abort();
       const check = current = new AbortController();
       try {
@@ -80,15 +84,24 @@ export function PortalSession({realm, children}: React.PropsWithChildren<{realm:
     const hide = () => { document.documentElement.style.visibility = 'hidden'; };
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) {
+        signingOut = false;
         setReady(false);
         document.documentElement.style.visibility = '';
         void verify();
       }
     };
     const visible = () => { if (!document.hidden) void verify(); };
+    // Logout revokes the cookie and disconnects the notification socket before
+    // the redirect. Avoid a redundant /me request against that revoked session.
+    const onLogout = (event: Event) => {
+      signingOut = (event as CustomEvent<boolean>).detail === true;
+      if (signingOut) current?.abort();
+      else void verify();
+    };
     const invalidated = () => { setReady(false); void verify(); };
     const timer = window.setInterval(visible, 30000);
     window.addEventListener('storage', storage);
+    window.addEventListener(logoutEvent(realm), onLogout);
     window.addEventListener('pagehide', hide);
     window.addEventListener('pageshow', restore);
     window.addEventListener('focus', verify);
@@ -102,6 +115,7 @@ export function PortalSession({realm, children}: React.PropsWithChildren<{realm:
       if (window.fetch === guardedFetch) window.fetch = original;
       window.clearInterval(timer);
       window.removeEventListener('storage', storage);
+      window.removeEventListener(logoutEvent(realm), onLogout);
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pageshow', restore);
       window.removeEventListener('focus', verify);

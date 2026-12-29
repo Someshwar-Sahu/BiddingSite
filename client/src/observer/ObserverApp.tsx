@@ -490,16 +490,6 @@ export const ObserverApp: React.FC = () => {
               Final bids are recorded. The buyer decides whether to purchase, including when the reserve is not met.
               </p>
             </div>
-            <a
-              href={`/api/auctions/${encodeURIComponent(auctionId)}/settlement-pdf`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors flex items-center gap-2 whitespace-nowrap btn-white flex-shrink-0"
-              style={{ color: '#ffffff' }}
-            >
-              <span>📄</span>
-              <span className="btn-white" style={{ color: '#ffffff' }}>Download Settlement Audit PDF</span>
-            </a>
           </div>
         )}
 

@@ -1,5 +1,15 @@
 # Standard Windows operations
 
+## Phase 7 release check
+
+From the Standard checkout in CMD run `node NexTrade-QA\run-standard-phase7.mjs` once. Preparation uses a fresh stage and pinned npm 11.21.3. It needs npm registry access for installation and audit. The runner copies deployment inputs and local tests, uses synthetic accounts and captured mail, and keeps Ngrok off. Preserve the pass records under NexTrade-QA. Review failures before the single allowed repair cycle. A failed build or missing evidence blocks release. Review development dependency findings separately and leave the Vite development server off.
+
+For an approved candidate on the target Windows PC, run `node scripts\standard-host-check.mjs` in the extracted installation after verification. It measures 400 authenticated loopback reads with 20 concurrent clients and an in-memory database. The reported latency is specific to that computer. It does not establish live bidding capacity or internet reliability.
+
+Use `call start-nextrade.cmd` after a terminal interruption. The launcher checks the previous owner, waits up to 15 seconds for process exit and verifies the ports before archiving stale state. Live processes, ambiguous IDs or occupied ports block a conflicting launch. Never delete the record to force a start. Normal shutdown remains preferable.
+
+## Installation
+
 Use Windows x64 and Node.js 24.12.0. Phase 6 prepares a candidate only. Keep the installation in its own private local folder outside NexTrade-QA and away from Advanced. Use a separate database, reports, credentials, port and tunnel. Never transfer synthetic records.
 
 1. Run `call package-nextrade.cmd` from a fresh compiled Standard stage only. The Phase 6 operations test already does this. Preserve its NexTrade-QA\NexTrade_Standard_Candidate.zip. Extract into an unused directory.

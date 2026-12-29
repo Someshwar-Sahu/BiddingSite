@@ -161,7 +161,6 @@ export const CustomerAuctionDetail: React.FC = () => {
 
   const matchedLeadLots = new Set<string>();
   const observerHref = auction.observerUrl || `/observer/${encodeURIComponent(auction.id)}`;
-  const pdfHref = `/api/customer/auctions/${encodeURIComponent(auction.id)}/pdf`;
 
   return (
     <div className="space-y-6">
@@ -207,14 +206,6 @@ export const CustomerAuctionDetail: React.FC = () => {
             >
               <span>👁️</span> Enter Live Spectator Console
             </a>
-            {auction.status === 'ended' && <a
-              href={pdfHref}
-              target="_blank"
-              rel="noreferrer"
-              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition-all flex items-center gap-2 shadow-xs"
-            >
-              <span>📄</span> Settlement PDF
-            </a>}
           </div>
         </div>
 
@@ -442,25 +433,12 @@ export const CustomerAuctionDetail: React.FC = () => {
         <div className="space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-              <span>📜</span> Official Settlement Package
+              Auction results
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed font-medium">
               {cancelled?'Cancelled auction. Bids remain in the audit history. No award was made.':'The report records bids and reserve results. The buyer decides whether to purchase.'}
             </p>
-            {auction.status === 'ended' && <a
-              href={pdfHref}
-              target="_blank"
-              rel="noreferrer"
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-xs transition-all flex items-center justify-center gap-2 shadow-xs"
-            >
-              <span>📥</span> Download Official Settlement PDF
-            </a>}
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex items-center gap-2.5">
-              <span className="text-base">🔒</span>
-              <span className="text-[10px] font-semibold text-slate-500">
-                Up to 8-page summary document formatted for ERP &amp; procurement board submission.
-              </span>
-            </div>
+            <p className="text-xs text-slate-700">For an official copy, contact NexTrade Operations with the auction reference.</p>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">

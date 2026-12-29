@@ -24,10 +24,26 @@ export function migrateResults(db:DB) {
       auction_id TEXT PRIMARY KEY REFERENCES auctions(id) ON DELETE CASCADE,
       attempts INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0,
       notify INTEGER NOT NULL DEFAULT 1, ready_at TEXT, pdf BLOB);
+    CREATE TABLE IF NOT EXISTS superseded_settlements(
+      auction_id TEXT NOT NULL, deletion_id INTEGER NOT NULL REFERENCES supplier_deletion_audit(id),
+      ready_at TEXT NOT NULL, pdf BLOB NOT NULL, PRIMARY KEY(auction_id,deletion_id));
     CREATE INDEX IF NOT EXISTS pending_reports ON settlement_reports(retry_at) WHERE ready_at IS NULL;
     CREATE TRIGGER IF NOT EXISTS queue_settlement AFTER UPDATE OF status ON auctions
     WHEN NEW.status='ended' AND OLD.status IN ('live','extended')
     BEGIN INSERT OR IGNORE INTO settlement_reports(auction_id) VALUES(NEW.id); END;`);
+}
+
+// Called inside the existing force-delete transaction. Keep the prior evidence
+// private and queue a corrected report without repeating a delivered notice.
+export function reviseSettlements(db:DB,deletionId:number|bigint) {
+  const affected = `SELECT DISTINCT l.auction_id FROM supplier_deletion_audit d,
+    json_each(d.affected_lots_json) item JOIN lots l ON l.id=item.value WHERE d.id=?`;
+  db.prepare(`INSERT INTO superseded_settlements(auction_id,deletion_id,ready_at,pdf)
+    SELECT auction_id,?,ready_at,pdf FROM settlement_reports
+    WHERE pdf IS NOT NULL AND auction_id IN (${affected})`).run(deletionId,deletionId);
+  db.prepare(`UPDATE settlement_reports SET pdf=NULL, attempts=0, retry_at=0,
+    notify=CASE WHEN ready_at IS NULL THEN notify ELSE 0 END, ready_at=NULL
+    WHERE auction_id IN (${affected})`).run(deletionId);
 }
 
 const active=new WeakMap<DB,Map<string,Promise<Buffer>>>();
@@ -39,6 +55,9 @@ async function render(db:DB,id:string,generate:typeof generateAuctionSettlementP
   db.prepare('INSERT OR IGNORE INTO settlement_reports(auction_id,notify) VALUES(?,0)').run(id);
   const saved=db.prepare('SELECT pdf FROM settlement_reports WHERE auction_id=?').pluck().get(id);
   if(Buffer.isBuffer(saved)) return saved;
+  const revision=db.prepare(`SELECT coalesce(max(d.id),0) FROM supplier_deletion_audit d,
+    json_each(d.affected_lots_json) item JOIN lots l ON l.id=item.value WHERE l.auction_id=?`).pluck();
+  const startedAtRevision=revision.get(id);
   const file=resolve('storage/reports',randomUUID()+'.pdf');
   try {
     await generate(db,auction,file);
@@ -46,6 +65,7 @@ async function render(db:DB,id:string,generate:typeof generateAuctionSettlementP
     if(!bytes.subarray(0,5).equals(Buffer.from('%PDF-')) || !bytes.subarray(-64).includes('%%EOF'))
       throw Error('Incomplete report');
     const notice=db.transaction(()=>{
+      if(revision.get(id)!==startedAtRevision) throw Error('Settlement changed during rendering');
       const row=db.prepare(`UPDATE settlement_reports SET pdf=?,ready_at=? WHERE auction_id=? AND ready_at IS NULL
         AND EXISTS(SELECT 1 FROM auctions WHERE id=? AND status='ended') RETURNING notify`)
         .get(bytes,new Date().toISOString(),id,id) as {notify:number}|undefined;
@@ -53,7 +73,7 @@ async function render(db:DB,id:string,generate:typeof generateAuctionSettlementP
       const target=responsibleRecipient(db,auction.customer_org_id,'auction',id);
       if(!target.recipient_user_ids.length) return null;
       return persistNotification(db,{...target,recipient_role:'customer',reference_id:id,type:'auction_concluded',
-        title:'Auction report ready: '+id,message:'Sign in to review the final bids and download the auction report.',
+        title:'Auction report ready: '+id,message:'Review the final bids in your portal. Contact NexTrade Operations for an official copy.',
         target_url:'/customer/auctions/'+encodeURIComponent(id),dedupeKey:JSON.stringify(['report',id])});
     }).immediate();
     publishNotification(channels.get(db)??null,notice);

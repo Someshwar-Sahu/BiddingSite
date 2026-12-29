@@ -1,3 +1,4 @@
+import {ReportMenu} from './ReportMenu';
 import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
 import {AccessPanel,type AccessState} from './AccessPanel';
 import { procurementNumber } from '../../types/procurement-numbers';
@@ -566,17 +567,7 @@ export const AuctionsManager: React.FC = () => {
                         onClick={() => setAuctionControl({id:auc.id,action:'cancel',reason:'',minutes:''})}
                         className="px-3 py-2 rounded-lg border border-red-300 text-red-700 bg-red-50 font-semibold">Cancel Auction</button>}
 
-                      {/* Official Settlement Audit PDF: ONLY available once auction is ended */}
-                      {isEnded && (
-                        <a
-                          href={`/api/admin/auctions/${auc.id}/pdf`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-3.5 py-2 rounded-xl border border-slate-200 transition-colors whitespace-nowrap flex-shrink-0 flex items-center gap-1 shadow-2xs btn-slate"
-                        >
-                          <span>📄</span> Official Audit PDF
-                        </a>
-                      )}
+                      {(isEnded || auc.status==='cancelled') && <ReportMenu id={auc.id} cancelled={auc.status==='cancelled'}/>}
 
                       {/* SPECTATOR / SETTLEMENT BUTTON */}
                       <a

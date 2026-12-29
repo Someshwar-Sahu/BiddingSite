@@ -194,7 +194,7 @@ export const LandingPage: React.FC = () => {
                   <span className="text-[11px] font-mono text-slate-400">Vetted Bidding Portal</span>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Complete legal KYC onboarding, set your confidential 6-digit access PIN, participate in decremental e-auctions, and download win certificates.
+                  Complete legal KYC onboarding, set your confidential 6-digit access PIN, participate in decremental e-auctions, and review your bidding history.
                 </p>
                 <ul className="text-xs text-slate-300 space-y-1.5 pt-2">
                   <li className="flex items-center gap-2">
@@ -290,9 +290,9 @@ export const LandingPage: React.FC = () => {
             </div>
             <div className="space-y-2">
               <span className="text-2xl">📄</span>
-              <h4 className="font-bold text-white text-sm">Audit-Certified PDFs</h4>
+              <h4 className="font-bold text-white text-sm">Auction reports</h4>
               <p className="text-xs text-slate-400">
-                Permanent cryptographic settlement certificates auto-generated upon tender completion.
+                Contact NexTrade Operations for an official copy after the auction closes.
               </p>
             </div>
           </div>

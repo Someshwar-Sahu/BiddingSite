@@ -54,7 +54,8 @@ export const portalGuides = {
       'Locate the closed or cancelled auction and choose Create Re-auction for a replacement. For recurring procurement use Duplicate on a concluded event.',
       'In Builder check the copied prices, lots, supplier eligibility and assignment. Choose a new start, publish and confirm the new reference. Previous bids and payments stay with the original.'],
     ['Results & register','Where do I get the result PDF?',
-      'In Auctions Desk → Completed & Settled find the correct reference and open Official Audit PDF. Check the result, lot quantities and bid history before sharing.',
+      'In Auctions Desk → Completed & Settled or Auction Register → Review, check the reference and select Download PDF. Choose Complete auction report or Auction cancellation notice.',
+      'For a supplier copy, open Vendor reports and search by name or ID. Verify the recipient and send only their certificate or cancellation notice. Never send the full ranking to a supplier.',
       'A reserve miss describes the bid outcome. Decide whether the service was successful separately in Auction Register.'],
     ['Results & register','How do I record service fees after closure?',
       'Open Auction Register, search by reference and select Review. If the event has just closed, use Refresh status. Select the assessment and enter the service fee in rupees.',
@@ -110,8 +111,8 @@ export const portalGuides = {
     ['Results & reports','How do I read L1, reserve not met and no bids?',
       'Open the auction and compare each lot’s lowest unit bid with the reserve. L1 is the lowest ranked valid offer. Reserve not met means the best offer exceeded the target. No bids means there is no valid offer for that lot.',
       'Check quantities and units before comparing totals. Review the outcome with your company before placing an order. A cancelled auction has no winner.'],
-    ['Results & reports','How do I download a settlement PDF or find a replacement?',
-      'Find the concluded auction by reference. Choose Download Settlement PDF or open its details and select Download Official Settlement PDF. Check the reference and closing time in the document.',
+    ['Results & reports','How do I request a settlement PDF or find a replacement?',
+      'Open the concluded auction to review the results. Give NexTrade Operations the auction reference and your company name to request an official copy.',
       'If an event was repeated, look for the new reference and schedule. The original retains its own results. Buyer printouts omit attendance.']
   ]},
   vendor:{title:'Supplier Help Center',intro:'Get ready for an auction, submit bids and find your records.',home:'/vendor/dashboard',items:[
@@ -159,7 +160,7 @@ export const portalGuides = {
       'Stay connected until the auction shows a final status. Recheck the current deadline after a reconnect.'],
     ['History & reports','Where are my participation certificate and cancellation notice?',
       'Open Supplier Hub → History. Clear the search or enter the auction reference and use History status to select Concluded or Cancelled.',
-      'Choose Download Supplier Certificate (PDF) for a completed event or Download Cancellation Notice (PDF) for a cancellation. Confirm the company and reference before sharing.'],
+      'Contact NexTrade Operations with your company name and reference for your own certificate or cancellation notice.'],
     ['History & reports','Does L1 guarantee an order? What happens after cancellation?',
       'L1 describes your rank on a lot. Wait for the buyer’s purchasing decision before arranging delivery. Follow the buyer’s confirmed instructions.',
       'A cancelled event has no winner. If invited to a replacement, check its new reference, commercial conditions and schedule. Your previous bids do not carry over.']

@@ -8,8 +8,7 @@ import { validAuctionLots, validSubmittedTenderLots, isTerminalAuction } from '.
 import { specificationPatch, tenderSchedule, tenderWorkflow, TenderWorkflowError } from '../tender-specifications.js';
 import { registerAmendmentRoutes } from './amendments.routes.js';
 import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-invitations.js';
-import { processAuctionVendors, SupplierSuspendedError } from './admin-auctions.routes.js';
-import {downloadSettlement} from '../settlement-reports.js';
+import { processAuctionVendors, SupplierEligibilityError } from './admin-auctions.routes.js';
 import { requireCustomerAuth, requireAdminAuth,validateSession } from '../auth.js';
 import { revokeEmployeeAccess } from '../employee-access.js';
 import { ProvisioningError } from '../customer-provisioning.js';
@@ -341,8 +340,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
       // 1. Fetch All Auctions for this Org
       const auctions = db.prepare(`
-        SELECT a.*, employee.full_name AS responsible_name,
-          (SELECT token FROM auction_invites WHERE auction_id = a.id AND role = 'customer_observer' AND is_revoked = 0 AND julianday(expires_at) > julianday('now') LIMIT 1) as observer_token
+        SELECT a.*, employee.full_name AS responsible_name
         FROM auctions a LEFT JOIN platform_users employee ON employee.id=a.responsible_user_id AND employee.organization_id=a.customer_org_id
         WHERE a.customer_org_id = ?
         ORDER BY a.created_at DESC
@@ -356,10 +354,6 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         if (['live','extended'].includes(auc.status) && parseUtcTimestamp(auc.current_end).getTime() <= Date.now()) {
           closeExpiredAuction(db, auc.id, io);
           auc.status = 'ended';
-        }
-        if (!isTerminalAuction(auc.status) && !auc.observer_token) {
-          const history = db.prepare("SELECT 1 FROM auction_invites WHERE auction_id=? AND role='customer_observer' LIMIT 1").get(auc.id);
-          if (!history) auc.observer_token = issueAuctionInvitation(db, auc.id, 'customer_observer', null).token;
         }
 
         const lots = db.prepare(`
@@ -558,39 +552,11 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
     }
   });
 
-  // 0.3 Download Official Settlement PDF for Corporate Buyer
-  router.get('/customer/auctions/:id/pdf', async (req, res) => {
-    try {
-      const orgId = (req as any).customerOrgId;
-      if (!orgId) return res.status(401).json({ error: 'Customer session required.' });
-
-      const auction = db.prepare(`
-        SELECT a.*, o.name as company_name, o.gstin 
-        FROM auctions a 
-        LEFT JOIN organizations o ON a.customer_org_id = o.id 
-        WHERE a.id = ? AND a.customer_org_id = ?
-      `).get(req.params.id, orgId) as any;
-
-      if (!auction) {
-        return res.status(404).json({ error: 'Auction not found or unauthorized for this corporate organization.' });
-      }
-
-      // Match the public buyer/observer PDF completion gate.
-      if ((auction.status === 'live' || auction.status === 'extended') &&
-          Date.now() >= parseUtcTimestamp(auction.current_end).getTime()) {
-        closeExpiredAuction(db, auction.id, io);
-        auction.status = 'ended';
-      }
-      if (auction.status !== 'ended') {
-        return res.status(400).json({
-          error: 'Settlement PDF is available only after the auction has concluded.',
-        });
-      }
-
-      return downloadSettlement(db,auction.id,res,'Settlement-Report');
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
+  router.get('/customer/auctions/:id/pdf', (req,res) => {
+    const owned=db.prepare('SELECT 1 FROM auctions WHERE id=? AND customer_org_id=?')
+      .get(req.params.id,(req as any).customerOrgId);
+    if (!owned) return res.status(404).json({error:'Auction not found.'});
+    res.status(403).json({error:'Contact NexTrade Operations for an official copy.'});
   });
 
   // Add a new delivery facility for the organization
@@ -1242,7 +1208,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         message: `Tender request converted to auction ${auctionId} with ${vendorInvites.length} supplier invites generated.`,
       });
     } catch (err: any) {
-      res.status(err instanceof TenderWorkflowError || err instanceof ProvisioningError ? err.status : err instanceof SupplierSuspendedError ? 409 : 500)
+      res.status(err instanceof TenderWorkflowError || err instanceof ProvisioningError ? err.status : err instanceof SupplierEligibilityError ? 409 : 500)
         .json({ error: err.message || 'Failed to convert tender request.' });
     }
   });

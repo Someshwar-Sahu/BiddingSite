@@ -43,19 +43,23 @@ async function archiveStaleRecord(currentPort) {
   const record=JSON.parse(fs.readFileSync(managedFile,'utf8'));
   if(!Number.isSafeInteger(record.pid)||record.pid<=0||!Number.isInteger(record.port)||record.port<1||record.port>65535)
     throw new Error('The previous ownership record is invalid. Inspect it before restarting.');
-  try {
-    process.kill(record.pid,0);
-    throw new Error('The previous supervisor PID is still in use. Run status-nextrade.cmd before restarting.');
-  } catch(error) {
-    if(error.code!=='ESRCH') throw error;
+  // The control pipe is held by this launcher. An orphan can still be
+  // closing sockets and flushing SQLite after its IPC channel disappeared.
+  const owners=[record.pid,record.appPid,record.tunnelPid].filter(pid=>pid!==undefined);
+  if(owners.some(pid=>!Number.isSafeInteger(pid)||pid<=0))
+    throw new Error('Invalid process ID in the previous ownership record.');
+  const inUse=pid=>{
+    if(pid===process.pid)return false; // Windows recycled the ID for this launcher.
+    try {process.kill(pid,0);return true;}
+    catch(error){if(error.code==='ESRCH')return false;throw error;}
+  };
+  const deadline=Date.now()+15000;
+  if(owners.some(inUse))note('Waiting up to 15 seconds for the previous instance to close.');
+  while(owners.some(inUse)){
+    if(Date.now()>=deadline)throw new Error('Previous process IDs still in use: '+owners.filter(inUse).join(', ')+'. Check the application and Ngrok. No process was terminated.');
+    await wait(250);
   }
-  if(record.port!==currentPort) await checkLocalPort(record.port);
-  for(const key of ['appPid','tunnelPid']){
-    const pid=record[key];
-    if(!Number.isSafeInteger(pid)||pid<=0)continue;
-    try {process.kill(pid,0);throw new Error('A previous child PID is still in use. Check the earlier application and tunnel before restarting.');}
-    catch(error){if(error.code!=='ESRCH')throw error;}
-  }
+  for(const port of new Set([record.port,currentPort]))await checkLocalPort(port);
   fs.renameSync(managedFile,path.join(logs,'nextrade-managed.stale-'+randomUUID()+'.json'));
   note('Recovered the stale ownership record from the previous shutdown.');
 }
@@ -230,10 +234,10 @@ async function start(config) {
       });
     });
     await listen(control,pipe);
-    await checkLocalPort(config.port);
     // Hold the Windows supervisor pipe throughout recovery so another launcher
     // cannot replace the record while this instance checks its former owner.
     if(process.platform==='win32'&&fs.existsSync(managedFile)) await archiveStaleRecord(config.port);
+    else await checkLocalPort(config.port);
     function recordOwner(){
       const temp=managedFile+'.'+randomUUID();
       fs.writeFileSync(temp,JSON.stringify({id,capability,pid:process.pid,local:config.local,base:config.base,

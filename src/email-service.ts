@@ -415,7 +415,7 @@ export async function sendKycApprovalEmail(
         <div style="color: #cbd5e1; font-size: 14px; line-height: 1.6; margin-bottom: 28px;">
           Congratulations! Your tax compliance credentials (GSTIN & PAN) have been successfully reviewed and approved by the <strong>NexTrade Operations Desk</strong>.
           <br/><br/>
-          You can now log in to the <strong>Supplier Procurement Hub</strong> to access scheduled tenders, enter live reverse bidding rooms, and download official outcome certificates.
+          You can now log in to the <strong>Supplier Procurement Hub</strong> to access scheduled tenders, enter live reverse bidding rooms, and review your bidding history.
         </div>
 
         <div style="text-align: center; margin-bottom: 28px;">

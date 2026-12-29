@@ -1,9 +1,7 @@
 import { randomInt, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
-import { requireVendorAuth, parseCookies, validateSession, hashPassword, createSession, sessionCookie } from '../auth.js';
-import { scopedReportPath } from '../pdf-storage.js';
-import { generateVendorCertificatePdf, type VendorCertificateData } from '../vendor-report-generator.js';
+import { requireVendorAuth, hashPassword, createSession, sessionCookie } from '../auth.js';
 import { validateGSTIN, validatePAN } from '../compliance-validator.js';
 import { sendEmail } from '../email-service.js';
 import {
@@ -12,7 +10,6 @@ import {
   resolveOnboardingType,
   isPlaceholderVendorEmail,
 } from '../vendor-onboarding.js';
-import { parseUtcTimestamp, closeExpiredAuction } from '../auction-repository.js';
 
 const SUPPLIER_EMAIL_REGEX = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
 function isValidSupplierEmail(value: string): boolean {
@@ -30,15 +27,6 @@ function emailInUse(db: Database.Database, email: string, vendorId: string): boo
 export function createVendorPortalRouter(db: Database.Database, getPresenceCheck?: (auctionId: string, vendorId: string) => boolean, io?: import('socket.io').Server): Router {
   const router = Router();
 
-  // Helper to extract authenticated vendorId from session
-  const getAuthenticatedVendor = (req: any): any => {
-    const cookies = parseCookies(req.headers.cookie);
-    const session = validateSession(db, cookies['nta_vendor_session'], 'vendor');
-    if (!session || session.role !== 'vendor') return null;
-
-    const vendor = db.prepare('SELECT * FROM vendors WHERE id = ?').get(session.organizationId || session.userId) as any;
-    return vendor || { id: session.organizationId, company_name: session.fullName, email: session.email };
-  };
 
   // 0a. Check Vendor Onboarding Info by Token
   router.get('/onboard-info', (req, res) => {
@@ -423,126 +411,9 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
     res.json({rows:rows.slice(0,20),more:rows.length>20});
   });
 
-  // 2. Download Confidential Supplier Outcome Certificate PDF
-  router.get('/reports/:auctionId', async (req, res) => {
-    try {
-      const auctionId = req.params.auctionId;
-
-      // Certificates are private documents, not bearer-link resources. An existing
-      // authorized supplier session is sufficient; URL tokens cannot change identity.
-      const vendor = getAuthenticatedVendor(req);
-      if (!vendor) {
-        return res.status(401).json({ error: 'Sign in to your supplier account to download this certificate.' });
-      }
-      const vendorId: string = vendor.id;
-      const invitation = db.prepare(`SELECT id FROM auction_invites
-        WHERE auction_id = ? AND vendor_id = ? AND role = 'vendor' AND is_revoked = 0 LIMIT 1`)
-        .get(auctionId, vendorId);
-      if (!invitation) {
-        return res.status(403).json({ error: 'Your company is not authorized for this auction.' });
-      }
-      if (!vendor || (vendor.status === 'blacklisted' || vendor.approval_revoked)) {
-        return res.status(403).json({ error: 'Supplier account is not eligible to download certificates.' });
-      }
-
-      const auction = db.prepare(`
-        SELECT a.*, o.name as customer_org_name 
-        FROM auctions a 
-        LEFT JOIN organizations o ON a.customer_org_id = o.id 
-        WHERE a.id = ?
-      `).get(auctionId) as any;
-
-      if (!auction) {
-        return res.status(404).json({ error: 'Tender record not found.' });
-      }
-
-      const currentEnd = parseUtcTimestamp(auction.current_end);
-      if ((auction.status === 'live' || auction.status === 'extended') && currentEnd && currentEnd <= new Date()) {
-        closeExpiredAuction(db, auction.id, io);
-        auction.status = 'ended';
-      }
-
-      if (auction.status === 'cancelled') {
-        // A cancellation is not an award. Provide a factual notice, not a winner certificate.
-        const PDFDocument = (await import('pdfkit')).default;
-        const pdf = new PDFDocument({ size: 'A4', margin: 55 });
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="Cancellation_${auction.id}.pdf"`);
-        pdf.pipe(res);
-        pdf.fontSize(19).text('NEXTRADE AUCTIONS - CANCELLATION NOTICE');
-        pdf.moveDown().fontSize(11).text(`Auction: ${auction.id}`);
-        pdf.text(`Tender: ${auction.title}`);
-        pdf.text(`Supplier: ${vendor.company_name}`);
-        pdf.text(`Buyer: ${auction.customer_org_name || 'Enterprise Client'}`);
-        pdf.moveDown().text('This auction was cancelled. No winning supplier or purchase order is implied by any recorded bids.');
-        pdf.moveDown().fontSize(9).text(`Generated: ${new Date().toISOString()}`);
-        pdf.end();
-        return;
-      }
-      if (auction.status !== 'ended') {
-        return res.status(400).json({ error: 'Outcome certificate is only available after the auction has concluded.' });
-      }
-
-      // Fetch lots and determine my wins and last bids
-      const lots = db.prepare(`
-        SELECT * FROM lots WHERE auction_id = ? ORDER BY lot_number ASC
-      `).all(auctionId) as any[];
-
-      const lotSummaries = lots.map((l) => {
-        const myLastBidRow = db.prepare(`
-          SELECT amount FROM bids WHERE lot_id = ? AND vendor_id = ? ORDER BY amount ASC LIMIT 1
-        `).get(l.id, vendorId) as any;
-
-        return {
-          lotNumber: l.lot_number,
-          productName: l.product_name,
-          quantity: l.quantity,
-          uom: l.uom,
-          // A supplier may see its own current L1 offer, not a rival's confidential price.
-          winningL1Bid: l.current_l1_vendor_id === vendorId ? (l.current_lowest_bid ?? null) : null,
-          hasBids: l.current_lowest_bid !== null,
-          isMyWin: l.current_l1_vendor_id === vendorId,
-          myLastBid: myLastBidRow?.amount ?? null,
-          status: l.status,
-        };
-      });
-
-      // Fetch all bids placed by this vendor in this auction
-      const myBidsHistory = db.prepare(`
-        SELECT b.amount, b.created_at as timestamp, l.lot_number as lotNumber, l.product_name as productName
-        FROM bids b
-        JOIN lots l ON b.lot_id = l.id
-        WHERE l.auction_id = ? AND b.vendor_id = ?
-        ORDER BY b.created_at DESC
-      `).all(auctionId, vendorId) as any[];
-
-      const certificateData: VendorCertificateData = {
-        auctionId: auction.id,
-        auctionTitle: auction.title,
-        customerOrgName: auction.customer_org_name || 'Enterprise Client',
-        vendorId: vendor.id,
-        vendorCompanyName: vendor.company_name,
-        vendorContactPerson: vendor.contact_person,
-        vendorEmail: vendor.email,
-        vendorGstin: vendor.gstin,
-        vendorPan: vendor.pan,
-        concludedAt: auction.current_end,
-        lots: lotSummaries,
-        myBidsHistory,
-      };
-
-      const fileSafe = (value: string) => String(value).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0,100);
-      const filename = `Supplier_Certificate_${fileSafe(auction.id)}_${fileSafe(vendor.id)}.pdf`;
-      const outputPath = scopedReportPath('data/reports', filename, auction.id, vendor.id);
-
-      await generateVendorCertificatePdf(certificateData, outputPath);
-
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      return res.sendFile(outputPath);
-    } catch (err: any) {
-      res.status(500).json({ error: err.message || 'Error generating vendor certificate' });
-    }
+  // Previously saved supplier links must never serve a document.
+  router.get('/reports/:auctionId', requireVendorAuth(db), (_req,res) => {
+    res.status(403).json({error:'Contact NexTrade Operations for an official copy.'});
   });
 
   // 3. Vendor Team Members API

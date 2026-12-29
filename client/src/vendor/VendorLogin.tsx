@@ -49,7 +49,7 @@ export const VendorLogin: React.FC = () => {
           </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">Supplier Procurement Hub</h1>
           <p className="text-sm text-slate-600">
-            Sign in with your verified company credentials to access active e-auctions, submit bids, and download outcome certificates.
+            Sign in with your verified company credentials to access active e-auctions, submit bids, and review auction history.
           </p>
         </div>
 
