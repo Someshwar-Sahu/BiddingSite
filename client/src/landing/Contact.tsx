@@ -9,7 +9,7 @@ const notices:Record<number,string>={
   503:'Online enquiries are currently closed.'
 };
 
-export function Contact(){
+export function Contact({preview=false}:{preview?:boolean}={}){
   const [config,setConfig]=useState<Availability|null>(null);
   const [failed,setFailed]=useState(false);
   const [attempt,setAttempt]=useState(0);
@@ -18,6 +18,7 @@ export function Contact(){
   const [error,setError]=useState('');
   const sending=useRef(false);
   useEffect(()=>{
+    if(preview)return;
     const controller=new AbortController();
     const timer=window.setTimeout(()=>controller.abort(),10000);
     let active=true;
@@ -30,7 +31,7 @@ export function Contact(){
         if(active)setConfig(data);
       }).catch(()=>{if(active)setFailed(true);}).finally(()=>clearTimeout(timer));
     return ()=>{active=false;clearTimeout(timer);controller.abort();};
-  },[attempt]);
+  },[attempt,preview]);
 
   async function submit(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -61,7 +62,9 @@ export function Contact(){
       <div className="nt-actions"><a href="/bid-example">See sample bids →</a><a href="/account-help">Account help</a></div>
     </div>
     <div className="nt-inquiry">
-      {failed?<><p role="alert">We could not load the enquiry form.</p><button className="nt-more" onClick={()=>setAttempt(a=>a+1)}>Try again</button></>:
+      {preview?<><h2>Website preview</h2><p>Demo requests and online enquiries are unavailable in this preview.</p>
+        <a className="nt-more" href="/brochure.pdf" download>Download the overview (PDF) ↓</a></>:
+        failed?<><p role="alert">We could not load the enquiry form.</p><button className="nt-more" onClick={()=>setAttempt(a=>a+1)}>Try again</button></>:
         !config?<p role="status">Checking enquiry availability…</p>:
         !config.enabled?<><h2>Online enquiries are currently closed</h2>
           <p>If you have an invitation, contact the organiser who sent it. You can still explore how competitive bidding works.</p>

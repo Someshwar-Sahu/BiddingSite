@@ -79,8 +79,14 @@ function Home(){
   </>;
 }
 
-function Content({path,search,portal}:{path:string;search:string;portal:string}){
+// null is the static preview. An empty string uses the integrated app's own routes.
+function Content({path,search,portal}:{path:string;search:string;portal:string|null}){
   if(path==='/services')return <Services standalone/>;
+  if(path==='/sign-in' && portal===null)return <div className="nt-wrap nt-section nt-access">
+    <p className="nt-caption">Website preview</p><h1>Sign in</h1>
+    <p className="nt-lede">Customer and bidder sign-in is unavailable in this preview. You can explore a sample auction without an account.</p>
+    <div className="nt-actions"><a className="nt-btn" href="/bid-example">See sample bids</a><a href="/account-help">Account help</a></div>
+  </div>;
   if(path==='/sign-in')return <div className="nt-wrap nt-section nt-access">
     <p className="nt-caption">NexTrade Auctions</p><h1>Sign in</h1>
     <p className="nt-lede">Choose how you’re participating in the auction.</p>
@@ -106,7 +112,7 @@ function Content({path,search,portal}:{path:string;search:string;portal:string})
       <a className="nt-more" href="/contact">Request a Demo →</a>
     </div><BidExample walkthrough initialSale={new URLSearchParams(search).get('type')==='sale'}/>
   </div>;
-  if(path==='/contact')return <Contact/>;
+  if(path==='/contact')return <Contact preview={portal===null}/>;
   const page=pages[path];
   if(!page)return <div className="nt-wrap nt-section"><h1>Page unavailable</h1><a className="nt-more" href="/">Return home →</a></div>;
   return <div className="nt-wrap nt-section nt-copy">
@@ -133,7 +139,7 @@ function Footer(){
   </footer>;
 }
 
-export function LandingPage({pathname=location.pathname,search=location.search,portal=''}:{pathname?:string;search?:string;portal?:string}={}){
+export function LandingPage({pathname=location.pathname,search=location.search,portal=''}:{pathname?:string;search?:string;portal?:string|null}={}){
   const route=pathname.replace(/\/+$/,'')||'/';
   const path=route==='/demo'?'/contact':route;
   useEffect(()=>{

@@ -31,7 +31,7 @@ const routes={
 
 // Build a single public entry without the portal build, public directory or local env files.
 await build({
-  configFile:false,root:'client',plugins:[react()],publicDir:false,envFile:false,
+  configFile:false,root:'client',plugins:[react()],publicDir:false,envDir:false,
   css:{postcss:{plugins:[tailwind({content:['./client/website.html','./client/src/landing/*.tsx','./client/src/components/SearchInput.tsx']})]}},
   build:{outDir,emptyOutDir:true,rollupOptions:{input:path.resolve('client/website.html')}}
 });
@@ -50,19 +50,19 @@ for(const [route,{title,intro}] of Object.entries(routes)){
     '<meta name="description" content="'+escape(intro)+'">',
     '<meta name="robots" content="'+(publish?'index,follow':'noindex,nofollow')+'">',
     '<link rel="icon" href="/favicon.svg">',
-    '<link rel="canonical" href="'+url+'">',
+    publish?'<link rel="canonical" href="'+url+'">':'',
     '<meta property="og:title" content="'+name+'">',
     '<meta property="og:type" content="website">',
-    '<meta property="og:url" content="'+url+'">',
+    publish?'<meta property="og:url" content="'+url+'">':'',
     '<meta property="og:description" content="'+escape(intro)+'">',
     '<meta property="og:image" content="'+origin+'/share.png">',
     '<meta property="og:image:alt" content="NexTrade Auctions — Purchase and Sale auctions">',
     '<meta name="twitter:card" content="summary_large_image">',
-    route==='/'?'<script type="application/ld+json">'+JSON.stringify(org)+'</script>':''
+    publish&&route==='/'?'<script type="application/ld+json">'+JSON.stringify(org)+'</script>':''
   ].join('\n');
   const body=renderToString(createElement(PublicPage,{path:route,portal}));
   write(route==='/'?'index.html':route.slice(1)+'.html',shell.replace('</head>',()=>head+'\n</head>')
-    .replace('<div id="root"></div>',()=>'<div id="root" data-path="'+route+'" data-portal="'+portal+'">'+body+'</div>'));
+    .replace('<div id="root"></div>',()=>'<div id="root" data-path="'+route+'" data-portal="'+(portal??'')+'">'+body+'</div>'));
 }
 const {sitemap,robots}=discovery(config,Object.keys(routes));
 write('sitemap.xml',sitemap);
