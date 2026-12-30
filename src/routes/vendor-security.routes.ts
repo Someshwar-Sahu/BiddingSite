@@ -217,11 +217,13 @@ export function createVendorSecurityRouter(db:Database.Database,io:Server,send=s
 
 export function startVendorSecurityNotices(db:Database.Database,send=sendEmail) {
   let running=false,stopped=false;
+  const pending=db.prepare('SELECT 1 FROM vendor_security_notices WHERE sent_at IS NULL AND next_attempt<=? AND attempts<5 LIMIT 1');
   const timer=setInterval(async()=>{
     if (running) return;
     running=true;
     try {
       const now=Date.now();
+      if(!pending.get(now)) return;
       const row=db.transaction(()=>{
         const next=db.prepare(`SELECT n.id,n.email,a.event FROM vendor_security_notices n JOIN vendor_security_audit a ON a.id=n.id
           WHERE n.sent_at IS NULL AND n.next_attempt<=? AND n.attempts<5 ORDER BY n.next_attempt,n.id LIMIT 1`).get(now) as

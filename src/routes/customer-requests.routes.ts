@@ -1020,7 +1020,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
       }).immediate();
       publishNotification(io??null,notice);
-      if (io) io.emit('requests_updated');
+      if (io) io.to('role:admin').emit('requests_updated');
       res.json({ success: true, message: 'Tender request declined.' });
     } catch (err: any) {
       res.status(err instanceof TenderWorkflowError?err.status:500).json({ error: err.message });
@@ -1035,7 +1035,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
       db.prepare('DELETE FROM tender_requests WHERE id = ?').run(existing.id);
 
-      if (io) io.emit('requests_updated');
+      if (io) io.to('role:admin').emit('requests_updated');
       res.json({ success: true, message: 'Tender request permanently removed from database.' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });

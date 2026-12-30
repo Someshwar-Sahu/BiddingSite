@@ -74,10 +74,25 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
     return ()=>controller.abort();
   }, [requestId,loadVersion]);
 
+  const savedStart=tenderStartIso(tenderStartInput(request?.target_date));
   useEffect(()=>{
-    const timer=window.setInterval(()=>setNow(Date.now()),1000);
-    return ()=>window.clearInterval(timer);
-  },[]);
+    if(!savedStart) return;
+    const target=Date.parse(savedStart);
+    if(!Number.isFinite(target)) return;
+    let timer=0;
+    function checkExpiry(){
+      window.clearTimeout(timer);
+      const current=Date.now();
+      if(current>=target) setNow(current);
+      else timer=window.setTimeout(checkExpiry,Math.min(target-current,2147483647));
+    }
+    checkExpiry();
+    document.addEventListener('visibilitychange',checkExpiry);
+    return ()=>{
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange',checkExpiry);
+    };
+  },[savedStart]);
 
   // Keyboard Esc listener
   useEffect(() => {
@@ -169,7 +184,6 @@ export const ReviewRequestModal: React.FC<Props> = ({ requestId, onClose, onSucc
   };
 
   const workflow=request?.workflow;
-  const savedStart=tenderStartIso(tenderStartInput(request?.target_date));
   const expired=workflow?.schedule_state==='expired' || (savedStart!==undefined && Date.parse(savedStart)<=now);
   const conversionBlock=stale?'Reload the current revision before converting.':
     hasEdited?'Save specification changes before converting.':

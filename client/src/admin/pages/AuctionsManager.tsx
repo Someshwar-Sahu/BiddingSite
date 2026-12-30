@@ -7,7 +7,8 @@ import { amendmentCategories, AmendmentStatus } from '../../components/Amendment
 import { tenderTimeLabel } from '../../types/tender-schedule';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { io as socketIo, Socket } from 'socket.io-client';
+import {adminAuctionsUpdated} from '../../hooks/useNotifications';
+import {visibleRefresh} from '../../hooks/visibleRefresh';
 import { Auction, TenderRequest, Amendment } from '../../types/procurement';
 import {AuctionBadge,type TypeFilter} from '../../components/AuctionType';
 import { SearchBar } from '../../components/SearchBar';
@@ -68,12 +69,15 @@ export const AuctionsManager: React.FC = () => {
     const params=new URLSearchParams(searchParams);params.delete('reviewRequest');params.set('reviewAmendment',id);setSearchParams(params);
   }
 
+  const version=React.useRef(0);
   const loadData = async () => {
+    const current=++version.current;
     try {
       // 1. Overview auctions & invites
       const res = await fetch('/api/admin/overview');
       if (res.ok) {
         const d = await res.json();
+        if(current!==version.current) return;
         setAuctions(d.auctions || []);
         setAccess(d.access);
         setInvites(d.invites || []);
@@ -83,6 +87,7 @@ export const AuctionsManager: React.FC = () => {
       const reqRes = await fetch('/api/admin/tender-requests');
       if (reqRes.ok) {
         const d = await reqRes.json();
+        if(current!==version.current) return;
         setRequests(d.requests || []);
       }
 
@@ -90,6 +95,7 @@ export const AuctionsManager: React.FC = () => {
       const amdRes = await fetch('/api/admin/amendments?status=pending_review');
       if (amdRes.ok) {
         const d = await amdRes.json();
+        if(current!==version.current) return;
         setAmendments((d.amendments || []).filter((a: any) => a.status === 'pending_review'));
       }
     } catch (e) {
@@ -98,26 +104,14 @@ export const AuctionsManager: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData();
-
-    // Connect WebSocket for IMMEDIATE live reactive updates
-    const socket: Socket = socketIo({auth: {realm: 'admin'}, query: {realm: 'admin'}});
-
-    socket.on('auction_status_changed', () => loadData());
-    socket.on('auctions_updated', () => loadData());
-    socket.on('requests_updated', () => loadData());
-    socket.on('new_notification', () => loadData());
-    socket.on('auction_started', () => loadData());
-    socket.on('auction_ended', () => loadData());
-
-    // 3-second heartbeat polling to guarantee clock and state synchronicity
-    const interval = setInterval(() => {
-      loadData();
-    }, 3000);
-
+    // Reuse the layout's authenticated notification socket.
+    const updates=visibleRefresh(loadData,60000);
+    window.addEventListener(adminAuctionsUpdated,updates.schedule);
+    updates.schedule();
     return () => {
-      clearInterval(interval);
-      socket.disconnect();
+      version.current++;
+      updates.stop();
+      window.removeEventListener(adminAuctionsUpdated,updates.schedule);
     };
   }, []);
 

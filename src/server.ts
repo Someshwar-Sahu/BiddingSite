@@ -145,7 +145,20 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
   });
 
   // HTML entry points must go through their own route handlers and session checks.
-  app.use('/assets',express.static('dist/client/assets', { index: false,redirect:false }));
+  app.use('/assets',express.static('dist/client/assets', {
+    index:false,redirect:false,
+    setHeaders(res,file){
+      // Vite fingerprints scripts. portal.css has a fixed name and must revalidate.
+      const name=path.basename(file);
+      const fingerprinted=/-[A-Za-z0-9_-]{8}\.js$/.test(name);
+      if(!fingerprinted && name!=='portal.css') return;
+      res.removeHeader('Pragma');
+      res.removeHeader('Expires');
+      res.setHeader('Cache-Control',fingerprinted
+        ? 'private, max-age=31536000, immutable'
+        : 'private, no-cache, must-revalidate');
+    },
+  }));
 
   const httpServer = http.createServer(app);
   const io = new SocketIOServer(httpServer, {

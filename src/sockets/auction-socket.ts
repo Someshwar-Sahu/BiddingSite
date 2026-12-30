@@ -6,6 +6,7 @@ import { AuctionRepository, parseUtcTimestamp } from '../auction-repository.js';
 import { verifyInviteToken, type InviteRecord } from '../magic-link.js';
 import { parseCookies, validateSession } from '../auth.js';
 import { registrationCookie } from '../customer-registration-auth.js';
+import {roomClock} from './clock-ticker.js';
 
 interface ActiveSeat {
   socketId: string;
@@ -126,6 +127,7 @@ export function registerAuctionSockets(
     // Release the previous room and seat before entering another auction.
     const leaveAuctionParticipation = (retainDisconnectGrace: boolean, notifySeatAvailable = true) => {
       const session = socket.data;
+      delete session.rankByLot;
       if (!session?.auctionId) return;
       const auctionId = session.auctionId as string;
       socket.leave(`auction:${auctionId}`);
@@ -185,21 +187,25 @@ export function registerAuctionSockets(
     const revalidateRealtimeAccess = () => {
       try {
         const notif = socket.data?.notificationAuth;
-        if (notif && !validateSession(db, notif.sessionId, notif.realm)) {
+        const notificationSession=notif && validateSession(db, notif.sessionId, notif.realm);
+        if (notif && !notificationSession) {
           leaveNotificationRooms();
           if (notif.realm === 'customer') socket.emit('customer_session_invalidated');
         }
         const room = socket.data?.roomAuth;
         if (!room || !socket.data?.auctionId) return;
+        // Reuse only within this synchronous check. Never cache authorization across events.
+        const roomSession=()=>notif && notif.sessionId===room.sessionId && notif.realm===room.realm
+          ? notificationSession : validateSession(db,room.sessionId,room.realm);
         let allowed = false;
         if (room.realm === 'admin' || room.realm === 'customer') {
-          const session = validateSession(db, room.sessionId, room.realm);
+          const session = roomSession();
           allowed = !!session && (room.realm === 'admin' ||
             (session.organizationId === room.organizationId && !!db.prepare(
               'SELECT id FROM auctions WHERE id = ? AND customer_org_id = ?'
             ).get(socket.data.auctionId, room.organizationId)));
         } else if (room.realm === 'vendor') {
-          const session = validateSession(db, room.sessionId, 'vendor');
+          const session = roomSession();
           const currentInvite = db.prepare(`SELECT i.is_revoked, i.expires_at, v.status, v.password_hash
             FROM auction_invites i JOIN vendors v ON v.id = i.vendor_id
             WHERE i.token = ? AND i.auction_id = ? AND i.vendor_id = ? AND i.role = 'vendor'`)
@@ -241,7 +247,7 @@ export function registerAuctionSockets(
         // still carries a stale key. A vendor may recover only their OWN old link.
         const buyerSession = validateSession(db, cookies['nta_customer_session'], 'customer');
         const adminSessionForRoom = validateSession(db, cookies['nta_admin_session'], 'admin');
-        const roomAuction = db.prepare('SELECT customer_org_id,status,auction_type FROM auctions WHERE id = ?').get(data.auctionId) as any;
+        const roomAuction = db.prepare('SELECT customer_org_id,status,auction_type,scheduled_start,current_end,reschedule_required FROM auctions WHERE id = ?').get(data.auctionId) as any;
         if (data.token && roomAuction &&
             (adminSessionForRoom || (buyerSession && buyerSession.organizationId === roomAuction.customer_org_id))) {
           data.token = undefined;
@@ -282,7 +288,7 @@ export function registerAuctionSockets(
                 roomAuth: {realm:'customer', sessionId:custSession.sessionId, organizationId:custSession.organizationId},
               };
               const lots = repo.getLotsForAuction(data.auctionId);
-              return socket.emit('room_joined', { auction_type:roomAuction.auction_type,
+              return socket.emit('room_joined', { auction_type:roomAuction.auction_type,clock:roomClock(auc),
                 role: 'customer_observer',
                 companyName: `${auc.org_name} (Observer)`,
                 lots,
@@ -302,7 +308,7 @@ export function registerAuctionSockets(
               roomAuth: {realm:'admin', sessionId:adminSession.sessionId},
             };
             const lots = repo.getLotsForAuction(data.auctionId);
-            return socket.emit('room_joined', { auction_type:roomAuction.auction_type,
+            return socket.emit('room_joined', { auction_type:roomAuction.auction_type,clock:roomClock(auc),
               role: 'customer_observer',
               companyName: 'NTA Operations (Spectator)',
               lots,
@@ -476,19 +482,16 @@ export function registerAuctionSockets(
           socket.join(`auction:${data.auctionId}:external`);
         }
 
-        const auction = db
-          .prepare('SELECT status, current_end FROM auctions WHERE id = ?')
-          .get(data.auctionId) as { status: string; current_end: string } | undefined;
-
         const rawLots = repo.getLotsForAuction(data.auctionId);
         const lots=privateLots(db,data.auctionId,rawLots,auth.role==='vendor'?invite.vendor_id:undefined);
+        if(auth.role==='vendor') socket.data.rankByLot=new Map(lots.map(lot=>[lot.id,lot.myRank]));
 
-        socket.emit('room_joined', { auction_type:roomAuction.auction_type,
+        socket.emit('room_joined', { auction_type:roomAuction.auction_type,clock:roomClock(roomAuction),
           auctionId: data.auctionId,
           role: auth.role,
           vendorId: invite.vendor_id,
           companyName: socket.data.companyName,
-          status: auction?.status || 'scheduled',
+          status: roomAuction.status,
           lots,
           isPrimaryBidder,
           activeBidderSeatHeld: auth.role === 'vendor' ? !isPrimaryBidder : false,
@@ -661,9 +664,11 @@ export function registerAuctionSockets(
         const roomName = `auction:${session.auctionId}`;
 
         // Do not broadcast buyer identities to revoked/logged-out sockets.
-        for (const peer of io.sockets.sockets.values()) {
-          if (typeof peer.data.revalidateRealtimeAccess === 'function') peer.data.revalidateRealtimeAccess();
+        const recipients=new Set(io.sockets.adapter.rooms.get(roomName));
+        if(previousL1VendorId && bidResult.leading && previousL1VendorId!==session.vendorId){
+          for(const id of io.sockets.adapter.rooms.get('vendor:'+previousL1VendorId)??[]) recipients.add(id);
         }
+        for(const id of recipients) io.sockets.sockets.get(id)?.data.revalidateRealtimeAccess?.();
 
         const publicBid = {
           lotId: data.lotId,
@@ -683,10 +688,21 @@ export function registerAuctionSockets(
         // Preserve L1 self-identification and sound/toast feedback for the winning supplier's team.
         if(!bidResult.blind) io.to(ownVendorRoom).emit('bid_placed', identifiedBid);
         for(const entry of standings(db,session.auctionId,data.lotId)){
-          io.to(roomName+':vendor:'+entry.vendor_id).emit('my_rank',{
-            lotId:data.lotId,auction_type:bidResult.auctionType,rank:entry.rank,own:entry.amount,
-            ...(entry.vendor_id===session.vendorId?{nextLimit:bidResult.nextLimit}:{}),accepted:entry.vendor_id===session.vendorId,blind:bidResult.blind
-          });
+          const accepted=entry.vendor_id===session.vendorId;
+          const team=io.sockets.adapter.rooms.get(roomName+':vendor:'+entry.vendor_id);
+          if(!team) continue;
+          for(const id of team){
+            const peer=io.sockets.sockets.get(id);
+            if(!peer) continue;
+            const ranks:Map<string,number|null>|undefined=peer.data.rankByLot;
+            // The submitter always needs confirmation, even when already first.
+            if(!accepted && ranks?.get(data.lotId)===entry.rank) continue;
+            peer.emit('my_rank',{
+              lotId:data.lotId,auction_type:bidResult.auctionType,rank:entry.rank,own:entry.amount,
+              ...(accepted?{nextLimit:bidResult.nextLimit}:{}),accepted,blind:bidResult.blind
+            });
+            ranks?.set(data.lotId,entry.rank);
+          }
         }
         // Preserve full buyer/admin audit detail, without exposing identity to competitors.
         io.to(observerRoom).emit('bid_placed', identifiedBid);
@@ -723,6 +739,7 @@ export function registerAuctionSockets(
 
         const {extension}=bidResult;
         if (extension.extended) io.to(roomName).emit('auction_extended',{
+          remainingMs:Math.max(0,extension.newEndTime.getTime()-Date.now()),
           newEndTime:extension.newEndTime.toISOString(),
           isHardStopReached:extension.isHardStopReached,
         });

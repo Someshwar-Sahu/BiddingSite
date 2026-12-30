@@ -12,7 +12,9 @@ export function migrateSchedule(db:DB) {
   for(const column of ['reschedule_required','edit_version']) {
     if(!columns.some(c=>c.name===column)) db.exec('ALTER TABLE auctions ADD COLUMN '+column+' INTEGER NOT NULL DEFAULT 0');
   }
-  db.exec(`CREATE TABLE IF NOT EXISTS schedule_history (
+  db.exec(`CREATE INDEX IF NOT EXISTS active_auction_clock ON auctions(status)
+      WHERE status IN ('live','extended','scheduled') AND coalesce(reschedule_required,0)=0;
+    CREATE TABLE IF NOT EXISTS schedule_history (
     id INTEGER PRIMARY KEY,auction_id TEXT NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL,
     previous_start TEXT NOT NULL, new_start TEXT NOT NULL, previous_end TEXT NOT NULL, new_end TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -107,11 +109,13 @@ export async function deliverSupplierUpdate(db:DB,send=sendEmail){
 }
 export function startSupplierUpdates(db:DB) {
   if(!(process.env.SMTP_USER && process.env.SMTP_PASS) && !process.env.RESEND_API_KEY) return ()=>{};
+  const pending=db.prepare('SELECT 1 FROM supplier_updates WHERE retired=0 AND delivered_at IS NULL AND retry_at<=? LIMIT 1');
   let busy=false;
   const timer=setInterval(()=>{
     if(!db.open || busy) return;
     busy=true;
-    void deliverSupplierUpdate(db).catch(()=>console.warn('Supplier notice delivery will retry.')).finally(()=>{busy=false;});
+    void Promise.resolve().then(()=>db.open && pending.get(Date.now()) ? deliverSupplierUpdate(db) : false)
+      .catch(()=>console.warn('Supplier notice delivery will retry.')).finally(()=>{busy=false;});
   },2000);
   timer.unref();
   return ()=>clearInterval(timer);

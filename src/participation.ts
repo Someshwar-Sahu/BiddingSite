@@ -53,15 +53,15 @@ export function standings(db:DB,id:string,lot?:string){
     SELECT b.vendor_id,b.lot_id,b.amount,b.id,v.company_name,l.product_name,
       row_number() OVER(PARTITION BY b.lot_id,b.vendor_id ORDER BY b.amount ${order},b.id) AS pick
     FROM bids b JOIN lots l ON l.id=b.lot_id JOIN vendors v ON v.id=b.vendor_id
-    WHERE l.auction_id=? AND (? IS NULL OR l.id=?))
+    WHERE l.auction_id=? ${lot==null?'':'AND b.lot_id=?'})
     SELECT vendor_id,lot_id,company_name,product_name,amount,
       row_number() OVER(PARTITION BY lot_id ORDER BY amount ${order},id) AS rank FROM best WHERE pick=1
-      ORDER BY lot_id,rank`).all(id,lot??null,lot??null) as {vendor_id:string;lot_id:string;amount:number;rank:number}[];
+      ORDER BY lot_id,rank`).all(id,...(lot==null?[]:[lot])) as {vendor_id:string;lot_id:string;amount:number;rank:number}[];
 }
 
 export function privateLots(db:DB,id:string,lots:LotRow[],vendor?:string){
   const blind=db.prepare("SELECT bid_visibility FROM auctions WHERE id=?").pluck().get(id)==='rank_only';
-  const mine=new Map(standings(db,id).filter(r=>r.vendor_id===vendor).map(r=>[r.lot_id,r]));
+  const mine=new Map((vendor?standings(db,id):[]).filter(r=>r.vendor_id===vendor).map(r=>[r.lot_id,r]));
   return lots.map(({reserve_price,current_l1_vendor_id,current_l1_vendor_name,current_lowest_bid,...rest})=>{
     const own=mine.get(rest.id);
     return {...rest,rankOnly:blind,myRank:own?.rank??null,myLastBid:own?.amount??null,
@@ -78,10 +78,22 @@ export function attendance(db:DB,auction:any,admin:boolean){
     JOIN vendors v ON v.id=i.vendor_id WHERE i.auction_id=? AND i.role='vendor' GROUP BY v.id ORDER BY v.company_name,v.id`).all(id) as any[];
   const counts=db.prepare(`SELECT b.vendor_id,l.lot_number,l.product_name,count(*) AS total FROM bids b JOIN lots l ON l.id=b.lot_id
     WHERE l.auction_id=? GROUP BY b.vendor_id,l.id ORDER BY l.lot_number`).all(id) as any[];
+  // Preserve SQL order within each bidder while scanning each list only once.
+  const byVendor=(items:any[],key:'vendor'|'vendor_id')=>{
+    const groups=new Map<string,any[]>();
+    for(const item of items){
+      const group=groups.get(item[key]);
+      if(group) group.push(item);
+      else groups.set(item[key],[item]);
+    }
+    return groups;
+  };
+  const histories=byVendor(visits,'vendor');
+  const bidCounts=byVendor(counts,'vendor_id');
   const rows=suppliers.map(v=>{
-    const history=visits.filter(t=>t.vendor===v.id);
+    const history=histories.get(v.id)??[];
     const last=history.at(-1),live=history.find(t=>t.live_since!=null);
-    const lots=counts.filter(c=>c.vendor_id===v.id);
+    const lots=bidCounts.get(v.id)??[];
     const bids=lots.reduce((n,l)=>n+l.total,0);
     const present=!!last||bids>0;
     return {name:v.company_name,invited:!!v.invited,present,waiting:history.some(t=>t.waiting),live:!!live||bids>0,

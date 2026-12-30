@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { NotificationItem } from '../types/procurement';
+import {visibleRefresh} from './visibleRefresh';
 
 export const customerAuctionsUpdated = 'nextrade:customer-auctions-updated';
+export const adminAuctionsUpdated = 'nextrade:admin-auctions-updated';
 export const customerSessionInvalidated = 'nextrade:customer-session-invalidated';
 
 export function useNotifications(realm: 'admin' | 'customer') {
@@ -30,17 +32,28 @@ export function useNotifications(realm: 'admin' | 'customer') {
   },[realm,clear]);
 
   useEffect(() => {
-    void refresh();
+    const feed=visibleRefresh(refresh);
+    feed.schedule();
+    const auctions=visibleRefresh(async ()=>{
+      window.dispatchEvent(new Event(realm==='admin'?adminAuctionsUpdated:customerAuctionsUpdated));
+    });
 
     // 2. Connect WebSocket with declared realm auth
     const socket: Socket = io({ auth: { realm }, query: { realm } });
-    const refreshAuctions = () => window.dispatchEvent(new Event(customerAuctionsUpdated));
+    let connected=false;
     socket.on('connect', () => {
-      socket.emit('authenticate_notifications', { realm });
-      void refresh();
-      if (realm === 'customer') refreshAuctions();
+      // The server authenticates the realm from the handshake.
+      if(connected){
+        feed.schedule();
+        auctions.schedule();
+      }
+      connected=true;
     });
-    if (realm === 'customer') socket.on('auctions_updated', refreshAuctions);
+    socket.on('auctions_updated',auctions.schedule);
+    if(realm==='admin'){
+      for(const event of ['auction_status_changed','requests_updated','auction_started','auction_ended'])
+        socket.on(event,auctions.schedule);
+    }
     if (realm === 'customer') socket.on('customer_session_invalidated', clear);
     socket.on('disconnect', reason => {
       if (reason === 'io server disconnect') clear();
@@ -51,11 +64,13 @@ export function useNotifications(realm: 'admin' | 'customer') {
       if (realm === 'admin' && notif.recipient_role !== 'admin' && notif.recipient_role !== 'all') return;
       if (realm === 'customer' && notif.recipient_role !== 'customer' && notif.recipient_role !== 'all') return;
 
-      if (realm === 'customer') refreshAuctions();
-      void refresh();
+      auctions.schedule();
+      feed.schedule();
     });
 
     return () => {
+      feed.stop();
+      auctions.stop();
       request.current?.abort();
       socket.disconnect();
     };

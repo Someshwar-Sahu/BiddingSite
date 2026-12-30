@@ -51,11 +51,13 @@ export async function deliverNextNotificationEmail(db:Database.Database, send:ty
 export function startNotificationEmails(db:Database.Database) {
   if (!(process.env.SMTP_USER && process.env.SMTP_PASS) && !process.env.RESEND_API_KEY) return () => {};
   let running=false;
+  const pending=db.prepare('SELECT 1 FROM notification_email_outbox WHERE sent_at IS NULL AND cancelled_at IS NULL AND next_attempt<=? LIMIT 1');
   const interval=setInterval(()=>{
     if (!db.open) {clearInterval(interval);return;}
     if (running) return;
     running=true;
-    void deliverNextNotificationEmail(db).catch(()=>console.warn('Notification email delivery will retry.'))
+    void Promise.resolve().then(()=>db.open && pending.get(Date.now()) ? deliverNextNotificationEmail(db) : false)
+      .catch(()=>console.warn('Notification email delivery will retry.'))
       .finally(()=>{running=false;});
   },5000);
   interval.unref();

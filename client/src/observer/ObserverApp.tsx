@@ -1,5 +1,6 @@
 import {Attendance} from './Attendance';
 import { AuctionCountdown } from '../components/AuctionCountdown';
+import {localDeadline} from '../types/room-clock';
 import { tenderTimeLabel } from '../types/tender-schedule';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
@@ -73,7 +74,7 @@ export const ObserverApp: React.FC = () => {
   const [auditFeed, setAuditFeed] = useState<AuditItem[]>([]);
   const [totalBidsCount, setTotalBidsCount] = useState<number>(0);
   const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled'>('scheduled');
-  const [clockSeconds, setClockSeconds] = useState<number | null>(null);
+  const [deadline, setDeadline] = useState<number | null>(null);
   const [clockStart, setClockStart] = useState<string>();
   const [revision,setRevision]=useState(0);
   const [extensionNotice, setExtensionNotice] = useState<string | null>(null);
@@ -159,7 +160,7 @@ export const ObserverApp: React.FC = () => {
 
     let connected=false;
     socket.on('schedule_changed',()=>{
-      setClockSeconds(null);
+      setDeadline(null);
       setRevision(v=>v+1);
     });
     socket.on('connect', () => {
@@ -169,6 +170,8 @@ export const ObserverApp: React.FC = () => {
     });
 
     socket.on('room_joined', (data: any) => {
+      setDeadline(localDeadline(data.clock));
+      setClockStart(data.clock?.scheduledStart);
       if (data.status) setCurrentStatus(data.status);
       if (Array.isArray(data.lots) && data.lots.length > 0) {
         setLots(data.lots);
@@ -176,11 +179,11 @@ export const ObserverApp: React.FC = () => {
     });
 
     socket.on('clock_tick', (data: { remainingSeconds: number; status: AuctionData['status']; scheduledStart?: string }) => {
-      setClockSeconds(data.remainingSeconds);
+      setDeadline(localDeadline(data));
       setClockStart(data.scheduledStart);
       setCurrentStatus(data.status);
     });
-    socket.on('disconnect', () => setClockSeconds(null));
+    socket.on('disconnect', () => setDeadline(null));
 
     socket.on('bid_placed', (data: { lotId: string; amount: number; leading?:boolean; vendorCompanyName: string; timestamp: string }) => {
       playBidChime(750, 0.15);
@@ -230,10 +233,11 @@ export const ObserverApp: React.FC = () => {
       });
     });
 
-    socket.on('auction_extended', () => {
+    socket.on('auction_extended', (data?:{manual?:boolean;remainingMs?:number}) => {
+      setDeadline(localDeadline(data));
       playExtensionAlert();
       setCurrentStatus('extended');
-      setExtensionNotice('⚡ Dynamic Anti-Sniping triggered: Tender clock extended by 3 minutes!');
+      setExtensionNotice(data?.manual?'Auction extended by operations.':'Anti-sniping extension applied.');
       setTimeout(() => setExtensionNotice(null), 8000);
     });
 
@@ -398,7 +402,7 @@ export const ObserverApp: React.FC = () => {
               {currentStatus === 'cancelled' ? '● CANCELLED' : isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : currentStatus}
             </span>
 
-            {currentStatus==='scheduled' && auction?.reschedule_required ? <strong role="status" className="rounded-lg bg-amber-100 p-2 text-amber-950">Awaiting a new start time</strong> : <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />}
+            {currentStatus==='scheduled' && auction?.reschedule_required ? <strong role="status" className="rounded-lg bg-amber-100 p-2 text-amber-950">Awaiting a new start time</strong> : <AuctionCountdown status={currentStatus} deadline={deadline} scheduledStart={clockStart ?? auction?.scheduled_start} />}
 
             {/* Audio Alert Toggle */}
             <button

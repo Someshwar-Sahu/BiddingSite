@@ -96,15 +96,17 @@ export function createSession(
   return sessionId;
 }
 
-/**
- * Validates a session token and retrieves user identity
- */
+// Reuse compiled SQL across socket and HTTP checks, never the result of a check.
+const sessionLookups=new WeakMap<Database.Database,Database.Statement>();
+const vendorLookups=new WeakMap<Database.Database,Database.Statement>();
+
 export function validateSession(db: Database.Database, sessionId?: string, expectedRole?: string): UserSession | null {
   if (!sessionId) return null;
 
   try {
-    const row = db
-      .prepare(`
+    let lookup=sessionLookups.get(db);
+    if(!lookup){
+      lookup=db.prepare(`
         SELECT s.session_id, s.user_id, s.role, s.organization_id, s.expires_at,
                u.email, u.full_name, u.managed_employee
         FROM user_sessions s
@@ -112,18 +114,24 @@ export function validateSession(db: Database.Database, sessionId?: string, expec
         WHERE s.session_id = ? AND datetime(s.expires_at) > datetime('now') AND u.role = s.role
           AND COALESCE(u.status, 'active') = 'active'
           AND (s.role <> 'customer' OR (u.status = 'active' AND s.organization_id = u.organization_id))
-      `)
-      .get(sessionId) as any;
+      `);
+      sessionLookups.set(db,lookup);
+    }
+    const row=lookup.get(sessionId) as any;
 
     if (!row) return null;
     if (expectedRole && row.role !== expectedRole) return null;
     // A supplier's PIN session must not remain an authorization credential
     // after operations revoke their KYC approval or deactivate the company.
     if (row.role === 'vendor') {
-      const eligible = row.organization_id && db.prepare(`SELECT 1 FROM vendors
-        WHERE id = ? AND status = 'approved' AND approval_revoked = 0 AND password_hash IS NOT NULL AND password_hash != ''`)
-        .get(row.organization_id);
-      if (!eligible) return null;
+      if(!row.organization_id) return null;
+      let eligible=vendorLookups.get(db);
+      if(!eligible){
+        eligible=db.prepare(`SELECT 1 FROM vendors
+          WHERE id = ? AND status = 'approved' AND approval_revoked = 0 AND password_hash IS NOT NULL AND password_hash != ''`);
+        vendorLookups.set(db,eligible);
+      }
+      if (!eligible.get(row.organization_id)) return null;
     }
 
     return {

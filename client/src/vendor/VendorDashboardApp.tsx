@@ -6,6 +6,7 @@ import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { io, Socket } from 'socket.io-client';
 import { SearchBar } from '../components/SearchBar';
 import { useVendorAudio } from './useVendorAudio';
+import {visibleRefresh} from '../hooks/visibleRefresh';
 
 interface TenderItem {
   auction_type:'forward'|'reverse';
@@ -63,21 +64,24 @@ export const VendorDashboardApp: React.FC = () => {
 
   const socketRef = useRef<Socket | null>(null);
 
+  const profileLoaded=useRef(false);
   // 1. Fetch Vendor Profile & Enrolled Tenders
   const loadDashboardData = useCallback(async () => {
     try {
-      setIsLoading(true);
+      if(!profileLoaded.current) setIsLoading(true);
       setError(null);
 
-      // Fetch Profile
-      const meRes = await fetch('/api/vendor/me');
-      if (meRes.status === 401) {
-        window.location.href = '/vendor/login';
-        return;
-      }
-      const meData = await meRes.json();
-      if (meData.authenticated && meData.vendor) {
-        setProfile(meData.vendor);
+      if(!profileLoaded.current){
+        const meRes = await fetch('/api/vendor/me');
+        if (meRes.status === 401) {
+          window.location.href = '/vendor/login';
+          return;
+        }
+        const meData = await meRes.json();
+        if (meData.authenticated && meData.vendor) {
+          setProfile(meData.vendor);
+          profileLoaded.current=true;
+        }
       }
 
       // Fetch Tenders
@@ -98,19 +102,19 @@ export const VendorDashboardApp: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => {
-    loadDashboardData();
-  }, [loadDashboardData]);
-
   // 2. Establish Real-Time Socket Connection for Company Realm & Unattended Alerts
   useEffect(() => {
+    const refresh=visibleRefresh(loadDashboardData);
+    refresh.schedule();
     const socket = io({
       auth: { realm: 'vendor' },
     });
     socketRef.current = socket;
 
+    let connected=false;
     socket.on('connect', () => {
-      socket.emit('authenticate_notifications', { realm: 'vendor' });
+      if(connected) refresh.schedule();
+      connected=true;
     });
 
     // Smart Presence Routing: Cross-auction unattended alert
@@ -121,19 +125,15 @@ export const VendorDashboardApp: React.FC = () => {
         id: `alert_${Date.now()}`,
       });
       // Refresh list to update L1 counts and status
-      loadDashboardData();
+      refresh.schedule();
     });
 
     // General status updates
-    socket.on('auction_status_changed', () => {
-      loadDashboardData();
-    });
-
-    socket.on('auctions_updated', () => {
-      loadDashboardData();
-    });
+    socket.on('auction_status_changed',refresh.schedule);
+    socket.on('auctions_updated',refresh.schedule);
 
     return () => {
+      refresh.stop();
       socket.disconnect();
     };
   }, [loadDashboardData, playOutbidWarning]);

@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {visibleRefresh} from '../hooks/visibleRefresh';
 
 type Visit={entered:number;departed:number|null;live_since:number|null;interrupted:number};
 type Supplier={vendor?:string;name:string;invited:boolean;waiting:boolean;present:boolean;live:boolean;connected:boolean;bids:number;
@@ -25,6 +26,8 @@ export function Attendance({id,closed}:{id:string;closed:boolean}){
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
     const controller=new AbortController();
+    setInfo(undefined);
+    setFailed(false);
     let timer=0;
     async function refresh(){
       try{
@@ -32,11 +35,16 @@ export function Attendance({id,closed}:{id:string;closed:boolean}){
         if(!response.ok) throw Error();
         const result=await response.json();
         if(!controller.signal.aborted){setInfo(result);setFailed(false);}
-      }catch{if(!controller.signal.aborted){setInfo(undefined);setFailed(true);}}
-      if(!controller.signal.aborted) timer=window.setTimeout(refresh,closed?30000:3000);
+      }catch{
+        if(!controller.signal.aborted){
+          setInfo(undefined);setFailed(true);
+          if(closed) timer=window.setTimeout(updates.schedule,30000);
+        }
+      }
     }
-    void refresh();
-    return ()=>{controller.abort();window.clearTimeout(timer)};
+    const updates=visibleRefresh(refresh,closed?0:15000);
+    updates.schedule();
+    return ()=>{updates.stop();controller.abort();window.clearTimeout(timer)};
   },[id,closed]);
   if(!info) return <p className="print:hidden">{failed?'Attendance unavailable. Retrying…':'Loading attendance…'}</p>;
   const metrics = [['Currently invited',info.invited],['Attended',info.present],['Joined live',info.live],['Placed bids',info.bidders]] as const;

@@ -1,6 +1,7 @@
 import { ProcurementNumberInput } from '../components/ProcurementNumberInput';
 import { procurementNumber, type NumericDraft } from '../types/procurement-numbers';
 import { AuctionCountdown } from '../components/AuctionCountdown';
+import {localDeadline} from '../types/room-clock';
 import { tenderTimeLabel } from '../types/tender-schedule';
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
@@ -82,7 +83,7 @@ export const VendorBiddingApp: React.FC = () => {
   const [myCompanyName, setMyCompanyName] = useState<string>('');
   const [myVendorId, setMyVendorId] = useState<string>('');
   const [currentStatus, setCurrentStatus] = useState<'scheduled' | 'live' | 'extended' | 'ended' | 'cancelled'>('scheduled');
-  const [clockSeconds, setClockSeconds] = useState<number | null>(null);
+  const [deadline, setDeadline] = useState<number | null>(null);
   const [clockStart, setClockStart] = useState<string>();
   const [flashingLotId, setFlashingLotId] = useState<string | null>(null);
   const [extensionNotice, setExtensionNotice] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export const VendorBiddingApp: React.FC = () => {
   // Concurrency & Seat Locking States
   const [isPrimaryBidder, setIsPrimaryBidder] = useState<boolean>(false);
   const [revision,setRevision]=useState(0);
-  const canBid=isPrimaryBidder && !isLoading && clockSeconds!==null && !authError;
+  const canBid=isPrimaryBidder && !isLoading && deadline!==null && !authError;
   const [isSeatAvailable, setIsSeatAvailable] = useState<boolean>(false);
   const [crossAuctionAlert, setCrossAuctionAlert] = useState<CrossAuctionAlertNotice | null>(null);
 
@@ -197,7 +198,7 @@ export const VendorBiddingApp: React.FC = () => {
 
     let connected=false;
     socket.on('schedule_changed',()=>{
-      setClockSeconds(null);
+      setDeadline(null);
       setRevision(v=>v+1);
     });
     socket.on('connect', () => {
@@ -216,9 +217,11 @@ export const VendorBiddingApp: React.FC = () => {
       setIsPrimaryBidder(false);
     });
 
-    socket.on('disconnect', () => setClockSeconds(null));
+    socket.on('disconnect', () => setDeadline(null));
 
     socket.on('room_joined', (data: any) => {
+      setDeadline(localDeadline(data.clock));
+      setClockStart(data.clock?.scheduledStart);
       // Auto-redirect corporate observers to dedicated executive spectator room
       if (data.role === 'customer_observer') {
         window.location.replace(`/observer/${auctionId}?key=${encodeURIComponent(token)}`);
@@ -266,7 +269,7 @@ export const VendorBiddingApp: React.FC = () => {
     });
 
     socket.on('clock_tick', (data: { remainingSeconds: number; status: string; scheduledStart?: string }) => {
-      setClockSeconds(data.remainingSeconds);
+      setDeadline(localDeadline(data));
       setClockStart(data.scheduledStart);
       if (data.status === 'cancelled' || data.status === 'ended') setIsPrimaryBidder(false);
       if (data.status && data.status !== currentStatusRef.current) {
@@ -346,7 +349,8 @@ export const VendorBiddingApp: React.FC = () => {
       );
     });
 
-    socket.on('auction_extended', (data?: {manual?: boolean; newEndTime?:string}) => {
+    socket.on('auction_extended', (data?: {manual?: boolean; newEndTime?:string; remainingMs?:number}) => {
+      setDeadline(localDeadline(data));
       playExtensionAlert();
       setCurrentStatus('extended');
       setExtensionNotice(data?.manual ? '⏱ NexTrade Operations has extended the auction.' : '⚡ Anti-sniping: auction time extended.');
@@ -558,7 +562,7 @@ export const VendorBiddingApp: React.FC = () => {
               {currentStatus === 'cancelled' ? '● CANCELLED' : isEnded ? '● CONCLUDED' : isLive ? '● LIVE BIDDING' : '⏳ UPCOMING'}
             </span>
 
-            {currentStatus==='scheduled' && auction?.reschedule_required ? <strong role="status" className="rounded-lg bg-amber-100 p-2 text-amber-950">Awaiting a new start time</strong> : <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />}
+            {currentStatus==='scheduled' && auction?.reschedule_required ? <strong role="status" className="rounded-lg bg-amber-100 p-2 text-amber-950">Awaiting a new start time</strong> : <AuctionCountdown status={currentStatus} deadline={deadline} scheduledStart={clockStart ?? auction?.scheduled_start} />}
 
             {/* Link to Bidder Hub */}
             <a

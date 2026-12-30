@@ -1,13 +1,34 @@
+import { useEffect, useState } from 'react';
+import { secondsLeft } from '../types/room-clock';
 import { tenderTimeLabel } from '../types/tender-schedule';
 
-export function AuctionCountdown({ status, seconds, scheduledStart }: {
+export function AuctionCountdown({ status, deadline, scheduledStart }: {
   status: string;
-  seconds: number | null;
+  deadline: number | null;
   scheduledStart?: string;
 }) {
   const scheduled = status === 'scheduled';
-  if (!scheduled && status !== 'live' && status !== 'extended') return null;
-  const remaining = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds ?? 0)) : null;
+  const active=scheduled || status==='live' || status==='extended';
+  const [, redraw]=useState(0);
+  useEffect(()=>{
+    if(!active || deadline===null) return;
+    let timer=0;
+    function update(){
+      window.clearTimeout(timer);
+      if(document.hidden) return;
+      redraw(n=>n+1);
+      const ms=deadline!-performance.now();
+      if(ms>0) timer=window.setTimeout(update,Math.ceil(ms%1000 || 1000));
+    }
+    update();
+    document.addEventListener('visibilitychange',update);
+    return ()=>{
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange',update);
+    };
+  },[deadline,active]);
+  if(!active) return null;
+  const remaining=secondsLeft(deadline);
   const time = remaining === null ? 'Synchronizing…' : remaining === 0 ?
     (scheduled ? 'Waiting for auction to start' : 'Awaiting auction closure') :
     `${Math.floor(remaining / 3600)}h ${String(Math.floor(remaining / 60) % 60).padStart(2, '0')}m ${String(remaining % 60).padStart(2, '0')}s`;

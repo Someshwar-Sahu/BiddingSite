@@ -242,7 +242,9 @@ export function createAdminAuctionsRouter(db: Database.Database, repo: AuctionRe
         emitScopedAuctionStatus(io, db, result.auctionId, result.customerOrgId, result.status);
         if (action === 'end') io.to(`auction:${result.auctionId}`).emit('auction_ended', {auctionId: result.auctionId});
         if (action === 'cancel') io.to(`auction:${result.auctionId}`).emit('auction_cancelled', {auctionId: result.auctionId});
-        if (action === 'extend') io.to(`auction:${result.auctionId}`).emit('auction_extended', {newEndTime: result.currentEnd, manual: true});
+        if (action === 'extend') io.to(`auction:${result.auctionId}`).emit('auction_extended', {
+          newEndTime: result.currentEnd, manual: true, remainingMs:Math.max(0,parseUtcTimestamp(result.currentEnd).getTime()-Date.now())
+        });
       }
       const {notification,...outcome}=result;
       publishNotification(io??null,notification);
