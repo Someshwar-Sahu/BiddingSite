@@ -21,13 +21,13 @@ function VendorRecoveryDialog({vendor,onClose}:{vendor:Vendor;onClose:()=>void})
     } catch {setError(true);setMessage('Could not send the recovery request.');}
     finally {setBusy(false);}
   }
-  return <AmendmentDialog title="Assist supplier PIN recovery" onClose={onClose} canClose={!busy}>
+  return <AmendmentDialog title="Assist bidder PIN recovery" onClose={onClose} canClose={!busy}>
     <p className="font-semibold">{vendor.company_name}</p><p className="break-words text-sm">{vendor.email} · {vendor.id}</p>
-    <p className="mt-2 text-sm">Send a one-time reset link to the supplier’s verified email. Existing sessions remain valid until the supplier completes the reset.</p>
+    <p className="mt-2 text-sm">Send a one-time reset link to the bidder’s verified email. Existing sessions remain valid until the bidder completes the reset.</p>
     <label className="mt-3 block text-sm font-medium">Recovery reason
       <select value={reason} disabled={busy} onChange={event=>setReason(event.target.value)} className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-2">
         <option value="">Select a reason</option><option value="forgotten_pin">Forgotten PIN</option>
-        <option value="suspected_compromise">Suspected compromise</option><option value="supplier_support">Supplier support request</option>
+        <option value="suspected_compromise">Suspected compromise</option><option value="supplier_support">Bidder support request</option>
       </select>
     </label>
     {message&&<p className="my-2 text-sm" role={error?'alert':'status'}>{message}</p>}
@@ -124,7 +124,7 @@ export const VendorsManager: React.FC = () => {
         const data = await res.json();
         setVendors(Array.isArray(data.vendors) ? data.vendors : []);
       } else {
-        showAlert('Failed to load vendors', 'error');
+        showAlert('Failed to load bidders', 'error');
       }
 
       const compRes = await fetch('/api/admin/companies');
@@ -133,7 +133,7 @@ export const VendorsManager: React.FC = () => {
         setCompanies(Array.isArray(compData) ? compData : []);
       }
     } catch (e: any) {
-      showAlert(e.message || 'Error fetching vendors data', 'error');
+      showAlert(e.message || 'Error fetching bidders data', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -150,9 +150,9 @@ export const VendorsManager: React.FC = () => {
         method: 'POST',
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to approve vendor KYC');
+      if (!res.ok) throw new Error(data.error || 'Failed to approve bidder KYC');
 
-      showAlert(data.message || 'Vendor KYC approved successfully! Supplier is now authorized.', 'success');
+      showAlert(data.message || 'Bidder KYC approved successfully! Bidder is now authorized.', 'success');
       setVendors((prev) =>
         prev.map((v) => (v.id === vendorId ? { ...v, status: 'approved', approval_revoked: 0 } : v))
       );
@@ -168,7 +168,7 @@ export const VendorsManager: React.FC = () => {
       const res = await fetch(`/api/admin/vendors/${vendorId}/revoke`, { method: 'POST' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to revoke approval');
-      showAlert('Supplier approval revoked. Status reset to Unregistered.', 'info');
+      showAlert('Bidder approval revoked. Status reset to Unregistered.', 'info');
       setVendors((prev) =>
         prev.map((v) => (v.id === vendorId ? { ...v, status: 'unregistered', approval_revoked: 1 } : v))
       );
@@ -186,7 +186,7 @@ export const VendorsManager: React.FC = () => {
       await navigator.clipboard.writeText(data.inviteUrl);
       setCopiedVendorId(vendorId);
       showAlert(
-        data.onboardingType === 'registered' ? 'Supplier login link copied.' : data.onboardingType === 'pin_only'
+        data.onboardingType === 'registered' ? 'Bidder login link copied.' : data.onboardingType === 'pin_only'
           ? '📋 PIN Setup link copied to clipboard!'
           : '📋 Full KYC Onboarding link copied to clipboard!',
         'success'
@@ -224,7 +224,7 @@ export const VendorsManager: React.FC = () => {
         return;
       }
 
-      if (!res.ok) throw new Error(data.error || 'Failed to delete vendor');
+      if (!res.ok) throw new Error(data.error || 'Failed to delete bidder');
 
       showAlert(data.message, 'success');
       setVendorToDelete(null);
@@ -261,10 +261,10 @@ export const VendorsManager: React.FC = () => {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to assign vendor');
+      if (!res.ok) throw new Error(data.error || 'Failed to assign bidder');
 
       const targetComp = companies.find((c) => c.id === selectedCompanyId);
-      showAlert(`Supplier successfully linked to ${targetComp?.name || 'corporate buyer'}!`, 'success');
+      showAlert(`Bidder successfully linked to ${targetComp?.name || 'corporate customer'}!`, 'success');
       handleCloseAssignModal();
       await loadData();
     } catch (err: any) {
@@ -296,7 +296,7 @@ export const VendorsManager: React.FC = () => {
   const handleSendInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteEmail.trim()) {
-      showAlert('Supplier email address is required.', 'error');
+      showAlert('Bidder email address is required.', 'error');
       return;
     }
 
@@ -323,7 +323,7 @@ export const VendorsManager: React.FC = () => {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create supplier invitation');
+      if (!res.ok) throw new Error(data.error || 'Failed to create bidder invitation');
 
       if (data.onboardingType === 'revoked') {
         showAlert(data.message, 'info');
@@ -401,13 +401,13 @@ export const VendorsManager: React.FC = () => {
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Master Vendor Directory & KYC</h1>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Master Bidder Directory & KYC</h1>
             <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2.5 py-0.5 rounded-full font-mono">
-              {totalCount} Suppliers
+              {totalCount} Bidders
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Invite suppliers, review incoming KYC applications, and manage permanent access links for reverse auctions.
+            Invite suppliers, review incoming KYC applications, and manage permanent access links for auctions.
           </p>
         </div>
 
@@ -438,7 +438,7 @@ export const VendorsManager: React.FC = () => {
             className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap w-full sm:w-auto justify-center"
           >
             <span>+</span>
-            <span>Invite / Onboard Supplier</span>
+            <span>Invite / Onboard Bidder</span>
           </button>
         </div>
       </div>
@@ -484,12 +484,12 @@ export const VendorsManager: React.FC = () => {
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/80 text-slate-700 font-bold border-b border-slate-200">
               <tr>
-                <th className="p-4">Supplier Company</th>
+                <th className="p-4">Bidder Company</th>
                 <th className="p-4">Contact Representative</th>
                 <th className="p-4">Email & Phone</th>
                 <th className="p-4">Tax Identification (GST/PAN)</th>
                 <th className="p-4">Compliance Status</th>
-                <th className="p-4">Assigned Corporate Buyers</th>
+                <th className="p-4">Assigned Corporate Customers</th>
                 <th className="p-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -498,18 +498,18 @@ export const VendorsManager: React.FC = () => {
                 <tr>
                   <td colSpan={7} className="p-12 text-center text-slate-400">
                     <div className="inline-block animate-spin text-xl mb-1">🔄</div>
-                    <p className="text-xs">Loading master vendor directory...</p>
+                    <p className="text-xs">Loading master bidder directory...</p>
                   </td>
                 </tr>
               ) : filteredVendors.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-12 text-center text-slate-400">
                     <span className="text-2xl block mb-1">👥</span>
-                    <p className="text-sm font-semibold text-slate-700">No vendors found</p>
+                    <p className="text-sm font-semibold text-slate-700">No bidders found</p>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {searchQuery
-                        ? `No suppliers match "${searchQuery}". Clear your search.`
-                        : 'No suppliers registered in this filter category.'}
+                        ? `No bidders match "${searchQuery}". Clear your search.`
+                        : 'No bidders registered in this filter category.'}
                     </p>
                   </td>
                 </tr>
@@ -597,7 +597,7 @@ export const VendorsManager: React.FC = () => {
                               type="button"
                               onClick={() => handleApproveKyc(v.id)}
                               disabled={approvingId === v.id}
-                              title="Authorize supplier and grant bidding access"
+                              title="Authorize bidder and grant bidding access"
                               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1.5 rounded-lg shadow-2xs text-xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap flex items-center gap-1"
                             >
                               <span>✓</span>
@@ -605,7 +605,7 @@ export const VendorsManager: React.FC = () => {
                             </button>
                           ) : (
                             <span
-                              title="Supplier has not submitted legal KYC profile (GSTIN & PAN) yet."
+                              title="Bidder has not submitted legal KYC profile (GSTIN & PAN) yet."
                               className="bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold px-2 py-1 rounded-md whitespace-nowrap cursor-help"
                             >
                               ⏳ Awaiting KYC
@@ -631,7 +631,7 @@ export const VendorsManager: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleRevokeKyc(v.id)}
-                            title="Revoke supplier approval and existing sessions"
+                            title="Revoke bidder approval and existing sessions"
                             className="bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold px-2 py-1.5 rounded-lg border border-amber-200 text-xs transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1"
                           >
                             <span>↩</span>
@@ -643,7 +643,7 @@ export const VendorsManager: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleInitiateDelete(v)}
-                          title="Delete supplier record"
+                          title="Delete bidder record"
                           className="bg-red-50 hover:bg-red-100 text-red-600 font-semibold p-1.5 rounded-lg text-xs transition-colors cursor-pointer flex items-center justify-center border border-red-200"
                         >
                           <span>🗑️</span>
@@ -664,7 +664,7 @@ export const VendorsManager: React.FC = () => {
           <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 animate-in fade-in duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Invite & Onboard Supplier</h3>
+                <h3 className="text-base font-bold text-slate-900">Invite & Onboard Bidder</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Generate an enterprise onboarding link for full self-registration or pre-filled PIN setup.
                 </p>
@@ -683,19 +683,19 @@ export const VendorsManager: React.FC = () => {
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs space-y-2">
                   <div className="flex items-center gap-2 text-emerald-800 font-bold">
                     <span>✅</span>
-                    <span>Supplier Invitation Generated Successfully!</span>
+                    <span>Bidder Invitation Generated Successfully!</span>
                   </div>
                   <p className="text-slate-600">
-                    {generatedInviteResult.onboardingType === 'registered' ? 'Supplier already registered. Share the login link; the existing credentials remain unchanged.' : generatedInviteResult.onboardingType === 'pin_only'
-                      ? 'Pre-verified company details saved. The supplier only needs to create their access PIN.'
-                      : 'Self-registration link created. The supplier will fill their legal KYC details and await your approval.'}
+                    {generatedInviteResult.onboardingType === 'registered' ? 'Bidder already registered. Share the login link; the existing credentials remain unchanged.' : generatedInviteResult.onboardingType === 'pin_only'
+                      ? 'Pre-verified company details saved. The bidder only needs to create their access PIN.'
+                      : 'Self-registration link created. The bidder will fill their legal KYC details and await your approval.'}
                   </p>
 
                   {/* Real-time Email Dispatch Status Indicator */}
                   {generatedInviteResult.emailSent ? (
                     <div className="flex items-center gap-2 p-2.5 rounded-lg bg-emerald-100/80 border border-emerald-300 text-emerald-900 text-[11px] font-semibold">
                       <span>✉️</span>
-                      <span>Live transactional email successfully dispatched to supplier mailbox!</span>
+                      <span>Live transactional email successfully dispatched to bidder mailbox!</span>
                     </div>
                   ) : generatedInviteResult.emailError ? (
                     <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] space-y-1">
@@ -769,7 +769,7 @@ export const VendorsManager: React.FC = () => {
                   >
                     Track A: Email-Only Invite
                     <span className="block text-[10px] font-normal text-slate-400 mt-0.5">
-                      Vendor fills KYC & awaits approval
+                      Bidder fills KYC & awaits approval
                     </span>
                   </button>
 
@@ -784,7 +784,7 @@ export const VendorsManager: React.FC = () => {
                   >
                     Track B: Pre-Filled Details
                     <span className="block text-[10px] font-normal text-slate-400 mt-0.5">
-                      Vendor only sets permanent PIN
+                      Bidder only sets permanent PIN
                     </span>
                   </button>
                 </div>
@@ -808,12 +808,12 @@ export const VendorsManager: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Supplier Email *</label>
+                    <label className="font-bold text-slate-700 block mb-1">Bidder Email *</label>
                     <input
                       type="email"
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="vendor@company.com"
+                      placeholder="bidder@company.com"
                       required
                       className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono text-slate-800"
                     />
@@ -933,7 +933,7 @@ export const VendorsManager: React.FC = () => {
                   Assign "{assignTargetVendor.company_name}"
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Authorize this supplier for a corporate client's tenders and procurement pool.
+                  Authorize this bidder for a corporate client's tenders and procurement pool.
                 </p>
               </div>
               <button
@@ -976,7 +976,7 @@ export const VendorsManager: React.FC = () => {
                 disabled={isAssigning || !selectedCompanyId}
                 className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
               >
-                {isAssigning ? 'Linking...' : 'Link Supplier'}
+                {isAssigning ? 'Linking...' : 'Link Bidder'}
               </button>
             </div>
           </div>
@@ -991,7 +991,7 @@ export const VendorsManager: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="text-xl">🗑️</span>
                 <h3 className="text-base font-bold text-slate-900">
-                  {conflictData ? 'Compliance Notice: Historical Bids' : 'Delete Supplier'}
+                  {conflictData ? 'Compliance Notice: Historical Bids' : 'Delete Bidder'}
                 </h3>
               </div>
               <button
@@ -1014,12 +1014,12 @@ export const VendorsManager: React.FC = () => {
                     <span>Tender Participation History Detected</span>
                   </div>
                   <p className="text-slate-700 leading-relaxed">
-                    Supplier <strong>"{vendorToDelete.company_name}"</strong> has placed{' '}
+                    Bidder <strong>"{vendorToDelete.company_name}"</strong> has placed{' '}
                     <strong className="text-amber-900 font-mono font-bold">{conflictData.bidCount} bids</strong> in{' '}
                     <strong className="text-amber-900 font-mono font-bold">{conflictData.auctionCount} tender events</strong>.
                   </p>
                   <p className="text-slate-600">
-                    Deleting this supplier directly will permanently remove their bids and alter historical auction certificates.
+                    Deleting this bidder directly will permanently remove their bids and alter historical auction certificates.
                   </p>
                 </div>
 
@@ -1046,7 +1046,7 @@ export const VendorsManager: React.FC = () => {
                       <span>🔥 Force Wipe (Delete All Bids & Records)</span>
                     </button>
                     <p className="text-[10px] text-red-500 text-center mt-1">
-                      Permanently deletes all historical bids, invitations, and supplier credentials.
+                      Permanently deletes all historical bids, invitations, and bidder credentials.
                     </p>
                   </div>
                 </div>
@@ -1054,12 +1054,12 @@ export const VendorsManager: React.FC = () => {
             ) : (
               <div className="space-y-4 text-xs">
                 <p className="text-slate-600 leading-relaxed">
-                  Are you sure you want to permanently delete supplier{' '}
+                  Are you sure you want to permanently delete bidder{' '}
                   <strong className="text-slate-900">{vendorToDelete.company_name}</strong>{' '}
                   (<span className="font-mono text-slate-700">{vendorToDelete.email}</span>)?
                 </p>
                 <p className="text-[11px] text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  This will remove their profile, unassign them from corporate buyers, cancel pending invitations, and delete their login credentials.
+                  This will remove their profile, unassign them from corporate customers, cancel pending invitations, and delete their login credentials.
                 </p>
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
@@ -1076,7 +1076,7 @@ export const VendorsManager: React.FC = () => {
                     onClick={() => handleConfirmDelete(false)}
                     className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                   >
-                    {isDeleting ? 'Deleting...' : 'Delete Supplier'}
+                    {isDeleting ? 'Deleting...' : 'Delete Bidder'}
                   </button>
                 </div>
               </div>

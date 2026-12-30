@@ -2,7 +2,8 @@ import { formatIst } from './ist-time.js';
 import {scopedReportPath, writePdfAtomically} from './pdf-storage.js';
 import PDFDocument from 'pdfkit';
 import Database from 'better-sqlite3';
-import { computeEventOutcome, type EventOutcomeReport, type LotSettlementInput } from './auction-outcome.js';
+import {reportOutcome,offerTotal} from './report-outcome.js';
+import {decimalProduct} from './auction-rules.js';
 import { parseUtcTimestamp } from './auction-repository.js';
 
 /**
@@ -22,8 +23,9 @@ const MUTED = '#475569';
 
 export interface ReportAuctionMetadata {
   auctionId: string;
+  auctionTitle?: string;
   companyName: string;
-  /** BUYER organization's GSTIN, never NexTrade's GSTIN. */
+  /** Host organization's GSTIN, never NexTrade's GSTIN. */
   gstin: string;
   scheduledStart: string;
   /** Existing field name retained for compatibility; represents configured/extended end. */
@@ -109,7 +111,7 @@ function cellText(doc: PDFKit.PDFDocument, text: unknown, x: number, y: number, 
 }
 
 function drawHeader(doc: PDFKit.PDFDocument, metadata: ReportAuctionMetadata): void {
-  cellText(doc, 'NexTrade Auctions Pvt Ltd', LEFT, 43, 320, 12, 1, true, NAVY);
+  cellText(doc, 'NexTrade Auctions', LEFT, 43, 320, 12, 1, true, NAVY);
   // Do not label the corporate buyer's GSTIN as NexTrade's GSTIN.
   cellText(doc, metadata.platformUrl, LEFT, 61, CONTENT_WIDTH, 8.5, 1, false, '#64748b');
   doc.moveTo(LEFT, 79).lineTo(LEFT + CONTENT_WIDTH, 79).strokeColor('#cbd5e1').stroke();
@@ -137,11 +139,11 @@ function sectionTitle(doc: PDFKit.PDFDocument, label: string): void {
 
 /**
  * Render a single table across at most maxPages allocated to this section.
- * Table cells have a fixed safe height; if a page budget is exhausted, we show
+ * Measure stacked offer cells before pagination. If a page budget is exhausted, we show
  * the omitted count instead of adding pages or drawing outside the page.
  */
 function table(doc: PDFKit.PDFDocument, metadata: ReportAuctionMetadata, title: string,
-  headings: string[], data: string[][], widths: number[], maxPages: number,
+  headings: string[], data: Array<Array<string|{name:string;price:string}>>, widths: number[], maxPages: number,
   rowHeight = 28, overallRowCount = data.length): { drawn: number; omitted: number } {
   if (widths.reduce((sum, w) => sum + w, 0) !== CONTENT_WIDTH) {
     throw new Error(`Incorrect report column widths for ${title}`);
@@ -160,21 +162,35 @@ function table(doc: PDFKit.PDFDocument, metadata: ReportAuctionMetadata, title: 
   };
   drawHeading();
   for (let idx = 0; idx < data.length; idx++) {
-    if (doc.y + rowHeight > TABLE_BOTTOM) {
+    const cells=data[idx];
+    doc.font('Helvetica-Bold').fontSize(8);
+    const nameLines=Math.max(0,...cells.map((c,i)=>typeof c==='string'?0:fitted(doc,c.name,widths[i]-10,3).length));
+    const height=nameLines?Math.max(rowHeight,23+nameLines*10):rowHeight;
+    if (doc.y + height > TABLE_BOTTOM) {
       if (pagesUsed >= maxPages) break;
       page(doc, metadata, `${title} (continued)`);
       pagesUsed++;
       drawHeading();
     }
     const y = doc.y;
-    if (drawn % 2 === 1) doc.rect(LEFT, y, CONTENT_WIDTH, rowHeight).fill('#f8fafc');
-    doc.rect(LEFT, y, CONTENT_WIDTH, rowHeight).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+    if (drawn % 2 === 1) doc.rect(LEFT, y, CONTENT_WIDTH, height).fill('#f8fafc');
+    doc.rect(LEFT, y, CONTENT_WIDTH, height).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
     let x = LEFT;
-    data[idx].forEach((c, i) => {
-      cellText(doc, c, x + 5, y + 5, widths[i] - 10, 7.75, 2, false, MUTED);
+    cells.forEach((c, i) => {
+      const width=widths[i]-10;
+      if(typeof c!=='string'){
+        cellText(doc,c.name,x+5,y+5,width,8,3,true,DARK);
+        doc.font('Helvetica-Bold').fontSize(8.5);
+        const size=Math.min(8.5,8.5*(width-1)/doc.widthOfString(c.price));
+        cellText(doc,c.price,x+5,y+7+nameLines*10,width,size,1,true,'#174c8c');
+      }else{
+        const status=c==='Reserve met'?'#006448':c==='Reserve not met'?'#904100':undefined;
+        const emphasis=!!status||headings[i]==='Bidder'||headings[i]==='Rank'||headings[i]==='Lot / product';
+        cellText(doc,c,x+5,y+5,width,7.75,2,emphasis,status||(emphasis?DARK:MUTED));
+      }
       x += widths[i];
     });
-    doc.y = y + rowHeight;
+    doc.y = y + height;
     drawn++;
   }
   const omitted = Math.max(0, overallRowCount - drawn);
@@ -195,7 +211,7 @@ function cards(doc: PDFKit.PDFDocument, stats: Array<[string, string]>): void {
   doc.y = y + 62;
 }
 
-function drawTerms(doc: PDFKit.PDFDocument, details: AuctionReportDetails, optionalOmissions = ''): void {
+function drawTerms(doc: PDFKit.PDFDocument, details: AuctionReportDetails, sale:boolean, optionalOmissions = ''): void {
   if (optionalOmissions) {
     note(doc, optionalOmissions, doc.y, true);
     doc.y += 6;
@@ -219,9 +235,9 @@ function drawTerms(doc: PDFKit.PDFDocument, details: AuctionReportDetails, optio
   sectionTitle(doc, 'Commercial and tax interpretation');
   for (const line of [
     'Bids are shown before taxes unless the auction-specific conditions state otherwise.',
-    'Applicable taxes and duties follow the final purchase order and governing law.',
-    'L1 is the lowest eligible offer, not a confirmed award. Buyer confirmation is required.',
-    'L2 is a standby offer only; no automatic award or fixed 48-hour rule is implied.',
+    'Applicable taxes and duties follow the final agreement and governing law.',
+    sale?'H1 is the highest offer. Seller confirmation is required before award.':'L1 is the lowest offer. Buyer confirmation is required before award.',
+    (sale?'H2':'L2')+' is a standby offer only. No automatic award is implied.',
     'EMD transactions are not tracked in this report; no wallet release or conversion is claimed.',
   ]) {
     cellText(doc, `- ${line}`, LEFT + 5, doc.y, CONTENT_WIDTH - 10, 8.1, 2);
@@ -230,32 +246,43 @@ function drawTerms(doc: PDFKit.PDFDocument, details: AuctionReportDetails, optio
   doc.y += 9;
   sectionTitle(doc, 'Platform disclaimer');
   cellText(doc,
-    'System-generated buyer-side auction summary. NexTrade Auctions is a digital auction facilitator. ' +
-    'Indicated savings are estimates against the reserve benchmark, not realized contractual savings. ' +
-    'Final award, taxes, delivery and settlement require buyer confirmation.',
+    'NexTrade Auctions is a digital auction facilitator. ' +
+    (sale?'Highest offers include lots below reserve and do not represent confirmed proceeds. Final award requires seller confirmation.':
+      'Indicated savings are estimates against the reserve benchmark. Final award requires buyer confirmation.'),
     LEFT, doc.y, CONTENT_WIDTH, 8.5, 4, false, MUTED);
 }
 
 /** Public generator kept compatible with existing callers and tests. */
+// PDFKit serializes this ASCII-only value as a literal PDF info string.
+export function settlementReference(id:string,type:'forward'|'reverse'){
+  return 'NexTradeSettlement-v1-'+type+'-'+Buffer.from(id,'utf8').toString('hex');
+}
+
 export function generateAuctionReportPdf(
   metadata: ReportAuctionMetadata,
-  outcome: EventOutcomeReport,
+  outcome: ReturnType<typeof reportOutcome>['outcome'],
   outputFilePath: string,
   details: AuctionReportDetails = {}
 ): Promise<string> {
+  if (metadata.auctionId!==outcome.auctionId) throw Error('Report auction mismatch');
+  const sale=outcome.auctionType==='forward';
+  const host=sale?'Seller':'Buyer';
+  const heading=sale?'Auction Outcome & Highest Offers':'Auction Outcome & Indicative Savings';
   const doc = new PDFDocument({ size: 'A4', autoFirstPage: false, bufferPages: true,
     margins: { top: 40, right: 40, bottom: 24, left: 40 } });
+  doc.info.Subject=settlementReference(outcome.auctionId,outcome.auctionType);
   return writePdfAtomically(doc, outputFilePath, () => {
       // 1: cover
       doc.addPage();
       doc.rect(0, 0, doc.page.width, 144).fill(NAVY);
       cellText(doc, 'NEXTRADE AUCTIONS', LEFT, 47, CONTENT_WIDTH, 27, 1, true, '#ffffff');
       cellText(doc, 'Digital Procurement & Asset Auction Platform', LEFT, 92, CONTENT_WIDTH, 11, 1, false, '#e2e8f0');
-      cellText(doc, 'AUCTION REPORT', LEFT, 261, CONTENT_WIDTH, 32, 1, true, NAVY);
+      cellText(doc, sale?'SALE AUCTION REPORT':'PURCHASE AUCTION REPORT', LEFT, 261, CONTENT_WIDTH, 26, 1, true, NAVY);
+      if(metadata.auctionTitle) cellText(doc,metadata.auctionTitle,LEFT,298,CONTENT_WIDTH,10,2,true,DARK);
       cellText(doc, `Auction ID: ${metadata.auctionId}`, LEFT, 327, CONTENT_WIDTH, 17, 1, true, DARK);
-      cellText(doc, `Host buyer: ${metadata.companyName}`, LEFT, 359, CONTENT_WIDTH, 12, 2);
+      cellText(doc, `Host ${host.toLowerCase()}: ${metadata.companyName}`, LEFT, 359, CONTENT_WIDTH, 12, 2);
       cellText(doc, `Generated: ${formatIst(new Date())}`, LEFT, 417, CONTENT_WIDTH, 11);
-      cellText(doc, 'Condensed buyer settlement and bidding-audit summary', LEFT, 473, CONTENT_WIDTH, 11);
+      cellText(doc, 'Condensed settlement and bidding-audit summary', LEFT, 473, CONTENT_WIDTH, 11);
       cellText(doc, `Maximum ${MAX_AUCTION_REPORT_PAGES} pages. Older bid-history lines may be omitted; no database bids are deleted.`,
         LEFT, 512, CONTENT_WIDTH, 9, 2);
 
@@ -263,12 +290,12 @@ export function generateAuctionReportPdf(
       page(doc, metadata, 'Executive Auction Result Summary');
       const summary = [
         ['Auction ID', metadata.auctionId],
-        ['Buyer company', metadata.companyName],
-        ['Buyer GSTIN', metadata.gstin?.trim() && metadata.gstin !== 'Not Provided' ? metadata.gstin : 'Not supplied'],
+        [host+' company', metadata.companyName],
+        [host+' GSTIN', metadata.gstin?.trim() && metadata.gstin !== 'Not Provided' ? metadata.gstin : 'Not supplied'],
         ['Auction start (IST)', metadata.scheduledStart],
         ['Bidding closed (IST)', metadata.actualEnd],
         ['Auction type / method', `${metadata.auctionType} / ${metadata.auctionMethod || 'Online'}`],
-        ['Currency / category', `${metadata.currency} / ${metadata.auctionCategory || 'General Procurement'}`],
+        ['Currency / category', `${metadata.currency} / ${metadata.auctionCategory || 'General'}`],
         ['Platform', metadata.platformUrl],
       ];
       const sy = doc.y;
@@ -292,14 +319,14 @@ export function generateAuctionReportPdf(
         return [
           String(d?.lotNumber ?? i + 1), l.productName, `${l.quantity} ${l.uom}`,
           d ? money(d.startPrice) : 'N/A', money(l.reservePrice),
-          d ? money(d.decrement) : 'N/A', l.l1Winner ? money(l.l1Winner.amount) : 'No bids',
+          d ? money(d.decrement) : 'N/A', l.leader ? money(l.leader.amount) : 'No bids',
         ];
       });
-      table(doc, metadata, 'List of Auction Items', ['Lot', 'Product', 'Quantity', 'Ceiling', 'Reserve', 'Step', 'Lowest bid'],
-        itemRows, [31, 142, 65, 67, 67, 52, 75], outcome.lots.length > 25 ? 3 : 2, 27);
+      table(doc, metadata, 'List of Auction Items', ['Lot', 'Product', 'Quantity', sale?'Floor':'Ceiling', 'Reserve', sale?'Increment':'Decrement', sale?'Highest bid':'Lowest bid'],
+        itemRows, [31, 128, 65, 67, 67, 66, 75], outcome.lots.length > 25 ? 3 : 2, 27);
 
       // 3-5: outcome and financial summaries (up to 2 pages)
-      page(doc, metadata, 'Auction Outcome & Indicative Savings');
+      page(doc, metadata, heading);
       cards(doc, [
         ['Reserve met', String(outcome.reserveMetCount)],
         ['Reserve not met', String(outcome.reserveNotMetCount)],
@@ -308,45 +335,43 @@ export function generateAuctionReportPdf(
       ]);
       const totalReserve = outcome.lots.filter(l => l.reserveMet)
         .reduce((sum, l) => sum + l.reservePrice * l.quantity, 0);
-      const totalSavings = outcome.totalEventSavings;
+      const totalSavings = sale?0:outcome.totalImprovement;
       const percent = totalReserve > 0 ? `${(100 * totalSavings / totalReserve).toFixed(2)}%` : 'N/A';
-      note(doc, `Indicative savings vs reserve: ${money(totalSavings)} (${percent} on reserve-met lots). Not an awarded spend.`, doc.y);
+      note(doc, sale?`Highest offer total: ${money(offerTotal(outcome.lots))} including below-reserve lots. No award implied.`:`Indicative savings vs reserve: ${money(totalSavings)} (${percent} on reserve-met lots). Not an awarded spend.`, doc.y);
       doc.y += 10;
+      const offerCell=(bid:{vendorName:string;amount:number}|null)=>
+        bid ? {name:bid.vendorName,price:money(bid.amount)} : 'None';
       const outcomeRows = outcome.lots.map((l, i) => [
         `${detailsByLot.get(l.lotId)?.lotNumber ?? i + 1}. ${l.productName}`,
         l.status === 'reserve_met' ? 'Reserve met' : l.status === 'reserve_not_met' ? 'Reserve not met' : 'No bids',
-        l.l1Winner ? `${l.l1Winner.vendorName} ${money(l.l1Winner.amount)}` : 'None',
-        l.l2Standby ? `${l.l2Standby.vendorName} (+${money(l.l2PriceDelta ?? 0)})` : 'None',
-        `${money(l.unitSavings)}/unit; ${money(l.totalSavings)} total`,
+        offerCell(l.leader),
+        offerCell(l.runnerUp),
+        sale?(l.leader?money(decimalProduct(l.leader.amount,l.quantity)):'No bids'):
+          {name:money(l.unitImprovement)+'/unit',price:money(l.totalImprovement)+' total'},
       ]);
-      table(doc, metadata, 'Auction Outcome & Indicative Savings',
-        ['Lot / product', 'Result', 'L1 lowest offer', 'L2 standby offer', 'Indicative savings'],
+      table(doc, metadata, heading,
+        ['Lot / product', 'Result', sale?'H1 highest offer':'L1 lowest offer', sale?'H2 standby offer':'L2 standby offer', sale?'Offer total':'Indicative savings'],
         outcomeRows, [104, 83, 116, 108, 88], outcome.lots.length > 25 ? 3 : 2, 30);
 
-      // Ranked offers: a bidder's lowest individual offer appears once per lot.
+      // Ranked offers: a bidder's best individual offer appears once per lot.
       const rankingRows: string[][] = [];
       outcome.lots.forEach((l, i) => {
-        const ranks = [
-          ...(l.l1Winner ? [{ vendorId: l.l1Winner.vendorId, vendorName: l.l1Winner.vendorName,
-            bestBid: l.l1Winner.amount }] : []),
-          ...l.outbidVendors,
-        ];
-        ranks.forEach((r, n) => rankingRows.push([
+        l.ranks.forEach(({bid:r,rank}, n) => rankingRows.push([
           String(detailsByLot.get(l.lotId)?.lotNumber ?? i + 1),
-          l.productName, `L${n + 1}`, r.vendorName, money(r.bestBid),
-          n === 0 ? (l.reserveMet ? 'Lowest; reserve met' : 'Lowest; reserve NOT met') : 'Outbid',
+          l.productName, rank, r.vendorName, money(r.amount),
+          n === 0 ? ((sale?'Highest':'Lowest')+(l.reserveMet?' - reserve met':' - reserve NOT met')) : 'Outbid',
         ]));
       });
       const hasSpaceForOptionalPage = () => doc.bufferedPageRange().count < MAX_AUCTION_REPORT_PAGES - 1;
       let omittedRankings = 0;
       let omittedHistory = 0;
       if (rankingRows.length && hasSpaceForOptionalPage()) {
-        page(doc, metadata, 'Ranked Supplier Offers (Best Bid per Supplier)');
-        cellText(doc, 'All suppliers are ranked by their best offer for each lot; repeat offers are excluded here.',
+        page(doc, metadata, 'Ranked Bidder Offers (Best Bid per Bidder)');
+        cellText(doc, 'All bidders are ranked by their best offer for each lot; repeat offers are excluded here.',
           LEFT, doc.y, CONTENT_WIDTH, 9, 2);
         doc.y += 28;
-        const ranked = table(doc, metadata, 'Ranked Supplier Offers',
-          ['Lot', 'Product', 'Rank', 'Supplier', 'Best bid', 'Status'], rankingRows,
+        const ranked = table(doc, metadata, 'Ranked Bidder Offers',
+          ['Lot', 'Product', 'Rank', 'Bidder', 'Best bid', 'Status'], rankingRows,
           [34, 125, 42, 124, 85, 89], 1, 27);
         omittedRankings = ranked.omitted;
       } else omittedRankings = rankingRows.length;
@@ -363,7 +388,7 @@ export function generateAuctionReportPdf(
           String(i + 1), b.lotName, b.vendorName, money(b.amount), formatIst(b.timestamp),
         ]);
         const history = table(doc, metadata, 'Recent Bid Activity',
-          ['#', 'Product', 'Supplier', 'Bid amount', 'Time (IST)'],
+          ['#', 'Product', 'Bidder', 'Bid amount', 'Time (IST)'],
           recentRows, [32, 129, 134, 95, 109], 1, 26, bidTotal);
         omittedHistory = history.omitted;
       } else omittedHistory = bidTotal;
@@ -374,7 +399,7 @@ export function generateAuctionReportPdf(
         omittedRankings === rankingRows.length && omittedRankings ? `${omittedRankings} ranked offers` : '',
         omittedHistory === bidTotal && omittedHistory ? `${omittedHistory} detailed bid records` : '',
       ].filter(Boolean);
-      drawTerms(doc, details, skipped.length ?
+      drawTerms(doc, details, sale, skipped.length ?
         `Page cap: skipped optional ${skipped.join(' and ')} to prioritize lot outcomes. Full data remains stored.` : '');
 
       const pageRange = doc.bufferedPageRange();
@@ -384,7 +409,7 @@ export function generateAuctionReportPdf(
       for (let i = pageRange.start; i < pageRange.start + pageRange.count; i++) {
         doc.switchToPage(i);
         doc.moveTo(LEFT, 787).lineTo(LEFT + CONTENT_WIDTH, 787).strokeColor('#e2e8f0').stroke();
-        cellText(doc, `${metadata.auctionId} | Buyer-side report | ${i + 1} of ${pageRange.count}`,
+        cellText(doc, `${metadata.auctionId} | ${sale?'Sale':'Purchase'} report | ${i + 1} of ${pageRange.count}`,
           LEFT, 798, CONTENT_WIDTH, 8, 1, false, '#64748b');
       }
   });
@@ -398,7 +423,7 @@ export function generateAuctionReportPdf(
 export async function generateAuctionSettlementPdfFromDb(
   db: Database.Database,
   auction: {
-    id: string; company_name?: string | null; gstin?: string | null;
+    id: string; title?:string; company_name?: string | null; gstin?: string | null;
     scheduled_start: string; current_end: string; actual_start?:string|null;
     category?: string | null; payment_terms?: string | null;
     delivery_location?: string | null; delivery_timeline?: string | null;
@@ -406,22 +431,8 @@ export async function generateAuctionSettlementPdfFromDb(
   },
   outputFilePath: string = scopedReportPath('storage/reports', `Auction-Report-${String(auction.id).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0,100)}.pdf`, auction.id)
 ): Promise<string> {
-  const lots = db.prepare('SELECT * FROM lots WHERE auction_id = ? ORDER BY lot_number ASC').all(auction.id) as any[];
-  const lotInputs: LotSettlementInput[] = lots.map(l => {
-    const bids = db.prepare(`
-      SELECT b.vendor_id as vendorId, v.company_name as vendorName,
-             b.amount, b.created_at as timestamp
-      FROM bids b LEFT JOIN vendors v ON b.vendor_id = v.id
-      WHERE b.lot_id = ? ORDER BY b.amount ASC, b.created_at ASC, b.id ASC
-    `).all(l.id) as any[];
-    return {
-      lotId: l.id, productName: l.product_name, quantity: l.quantity, uom: l.uom,
-      reservePrice: l.reserve_price,
-      bids: bids.map(b => ({ ...b, vendorName: b.vendorName || 'Unknown supplier',
-        timestamp: parseUtcTimestamp(b.timestamp) })),
-    };
-  });
-  const outcome = computeEventOutcome(auction.id, lotInputs);
+  const {lots,outcome}=reportOutcome(db,auction.id);
+  const sale=outcome.auctionType==='forward';
   const recent = db.prepare(`
     SELECT l.product_name as lotName, v.company_name as vendorName, b.amount, b.created_at as timestamp
     FROM bids b JOIN lots l ON l.id = b.lot_id
@@ -432,18 +443,18 @@ export async function generateAuctionSettlementPdfFromDb(
   const platform = (process.env.APP_BASE_URL?.trim() || 'NexTrade Auctions Portal')
     .replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   return generateAuctionReportPdf({
-    auctionId: auction.id,
-    companyName: auction.company_name || 'Corporate Buyer',
+    auctionId: auction.id, auctionTitle:auction.title,
+    companyName: auction.company_name || (sale?'Corporate Seller':'Corporate Buyer'),
     gstin: auction.gstin?.trim() || 'Not Provided',
     scheduledStart: auction.actual_start ? formatIst(parseUtcTimestamp(auction.actual_start)) : formatIst(parseUtcTimestamp(auction.scheduled_start))+' (configured)',
     actualEnd: formatIst(parseUtcTimestamp(auction.current_end)),
-    auctionType: 'Reverse Auction', currency: 'INR', platformUrl: platform,
+    auctionType: sale?'Sale (Forward Auction)':'Purchase (Reverse Auction)', currency: 'INR', platformUrl: platform,
     auctionMethod: 'Online', auctionCategory: auction.category || undefined,
   }, outcome, outputFilePath, {
     lots: lots.map(l => ({ lotId: l.id, lotNumber: l.lot_number,
-      startPrice: l.start_price, decrement: l.bid_decrement })),
+      startPrice: l.start_price, decrement: l.bid_step })),
     recentBids: recent.map(b => ({ lotName: b.lotName,
-      vendorName: b.vendorName || 'Unknown supplier', amount: b.amount,
+      vendorName: b.vendorName || 'Unknown bidder', amount: b.amount,
       timestamp: parseUtcTimestamp(b.timestamp) })),
     paymentTerms: auction.payment_terms,
     deliveryLocation: auction.delivery_location,

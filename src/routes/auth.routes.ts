@@ -1,4 +1,6 @@
 import {vendorReturnPath} from '../vendor-return-path.js';
+import {passwordIssue} from '../customer-password.js';
+import {logOperation} from '../operations-log.js';
 import {releaseDisconnectedVendorSeats} from '../sockets/auction-socket.js';
 import { Router } from 'express';
 import { clearRegistrationSession, registrationCookie, registrationLogin } from '../customer-registration-auth.js';
@@ -47,16 +49,33 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
   const attempts = new Map<string, { count: number; reset: number }>();
   const windowMs = 15 * 60_000;
   const maxFailures = 10;
-  function blocked(realm: string, email: string): boolean {
+  const maxTracked=10000;
+  let sweepAt=0;
+  type Realm='admin'|'customer'|'vendor';
+  function blocked(realm: Realm, email: string): boolean {
+    const now=Date.now();
+    if(now>=sweepAt){
+      for(const [key,value] of attempts)if(now>=value.reset)attempts.delete(key);
+      sweepAt=now+60000;
+    }
     const k = `${realm}:${email}`;
     const v = attempts.get(k);
     if (!v || Date.now() >= v.reset) { attempts.delete(k); return false; }
-    return v.count >= maxFailures;
+    if(v.count<maxFailures)return false;
+    logOperation({event:'login',realm,status:'throttled'});
+    return true;
   }
-  function failed(realm: string, email: string) {
+  function failed(realm: Realm, email: string) {
+    logOperation({event:'login',realm,status:'failed'});
     const k = `${realm}:${email}`;
     const v = attempts.get(k);
-    if (!v || Date.now() >= v.reset) attempts.set(k, {count: 1, reset: Date.now() + windowMs});
+    if (!v || Date.now() >= v.reset) {
+      if(attempts.size>=maxTracked){
+        const oldest=attempts.keys().next().value;
+        if(oldest!==undefined)attempts.delete(oldest);
+      }
+      attempts.set(k, {count: 1, reset: Date.now() + windowMs});
+    }
     else v.count++;
   }
   function succeeded(realm: string, email: string) { attempts.delete(`${realm}:${email}`); }
@@ -113,7 +132,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
     try {
       const { email, password } = req.body;
 
-      if (!email || !password) {
+      if (typeof email!=='string'||email.length>254||!email.trim()||typeof password!=='string'||!password) {
         return res.status(400).json({ error: 'Please enter both admin email and password.' });
       }
 
@@ -183,7 +202,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
     try {
       const { email, password } = req.body;
 
-      if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
+      if (typeof email !== 'string' || typeof password !== 'string' || email.length>254 || !email.trim() || !password) {
         return res.status(400).json({ error: 'Please provide your corporate email and password.' });
       }
 
@@ -192,7 +211,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       const user = db.prepare('SELECT * FROM platform_users WHERE LOWER(email) = ? AND role = ?')
         .get(cleanEmail, 'customer') as any;
 
-      if ((!user || user.status==='pending_registration') && password.length<=128) {
+      if ((!user || user.status==='pending_registration') && password.length<=256 && Array.from(password).length<=128) {
         const scoped=registrationLogin(db,cleanEmail,password,req.headers.cookie);
         if (scoped) {
           succeeded('customer',cleanEmail);
@@ -378,9 +397,8 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       if (!cleanToken || !password) {
         return res.status(400).json({ error: 'Activation token and password are required.' });
       }
-      if (String(password).length < 8) {
-        return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
-      }
+      const issue=passwordIssue(password);
+      if(issue)return res.status(400).json({error:issue});
 
       const resolved = resolveCustomerSetupToken(cleanToken);
       if (resolved.kind === 'expired') {
@@ -395,8 +413,11 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
         return res.status(400).json({ error: 'This corporate account is already activated. Please log in.' });
       }
 
-      const pwdHash = hashPassword(String(password));
       const cleanFullName = String(full_name || resolved.fullName || resolved.companyName).trim();
+      const identity={email:resolved.email,company:resolved.companyName,name:cleanFullName};
+      const personalIssue=passwordIssue(password,identity)||passwordIssue(password,{name:resolved.fullName});
+      if(personalIssue)return res.status(400).json({error:personalIssue});
+      const pwdHash = hashPassword(password);
 
       const activateTx = db.transaction(() => {
         const current = resolveCustomerSetupToken(cleanToken);
@@ -488,7 +509,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       const { email, pin, password } = req.body;
       const cred = pin || password;
 
-      if (!email || !cred) {
+      if (typeof email!=='string'||email.length>254||!email.trim()||!cred||!['string','number'].includes(typeof cred)) {
         return res.status(400).json({ error: 'Please enter your registered supplier email and permanent PIN/Password.' });
       }
 
@@ -502,7 +523,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
 
       if (!vendor) {
         failed('vendor', cleanEmail);
-        return res.status(401).json({ error: 'Unrecognized supplier email. Please contact the procurement desk.' });
+        return res.status(401).json({ error: 'Invalid bidder email or PIN/password.' });
       }
 
       // 2. Validate supplier status & KYC compliance
@@ -534,7 +555,7 @@ export function createAuthRouter(db: Database.Database, io?: SocketIOServer): Ro
       // 3. Verify PIN/Password
       if (!verifyPassword(String(cred), vendor.password_hash)) {
         failed('vendor', cleanEmail);
-        return res.status(401).json({ error: 'Invalid supplier PIN / Access Password.' });
+        return res.status(401).json({ error: 'Invalid bidder email or PIN/password.' });
       }
       succeeded('vendor', cleanEmail);
       if (isLegacyPasswordHash(vendor.password_hash)) {

@@ -139,7 +139,7 @@ export function RegistrationManager() {
   const employee=params.get('mode')==='employee';
   return <div className="space-y-4 text-sm">
     <header className={`${panel} space-y-4`}>
-      <div><h1 className="text-xl font-bold text-slate-900">{employee?'Company membership':'Corporate registrations'}</h1><p className="mt-1 text-slate-600">{employee?'Link an employee to a specific corporate buyer.':'Verify company membership and decide incoming buyer requests.'}</p></div>
+      <div><h1 className="text-xl font-bold text-slate-900">{employee?'Company membership':'Corporate registrations'}</h1><p className="mt-1 text-slate-600">{employee?'Link an employee to a specific corporate customer.':'Verify company membership and decide incoming buyer requests.'}</p></div>
       <nav aria-label="Corporate registration" className="flex flex-wrap gap-2">
         <Link className={secondary} to="/admin/clients">Client Directory</Link>
         <Link className={employee?primary:secondary} aria-current={employee?'page':undefined} to="/admin/registrations?mode=employee">Add Employee to Existing Company</Link>

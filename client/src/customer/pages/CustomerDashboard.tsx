@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Auction, TenderRequest, Facility, Vendor, Organization } from '../../types/procurement';
 import { customerAuctionsUpdated } from '../../hooks/useNotifications';
+import {AuctionBadge,type TypeFilter} from '../../components/AuctionType';
 import { SearchBar } from '../../components/SearchBar';
 import { InspectRequestModal } from './InspectRequestModal';
 import { CustomerEditRequestModal } from './CustomerEditRequestModal';
@@ -25,6 +26,7 @@ export const CustomerDashboard: React.FC = () => {
 
   // Search states for all sections
   const [statusFilter, setStatusFilter] = useState<'all' | 'live' | 'scheduled' | 'ended'>('all');
+  const [typeFilter,setTypeFilter]=useState<TypeFilter>('');
   const [auctionSearch, setAuctionSearch] = useState('');
   const [facilitySearch, setFacilitySearch] = useState('');
   const [supplierSearch, setSupplierSearch] = useState('');
@@ -109,12 +111,17 @@ export const CustomerDashboard: React.FC = () => {
 
   // 1. Filtered Auctions
   const allAuctions = [...activeAuctions, ...concludedAuctions];
+  const query=auctionSearch.trim().toLowerCase();
+  const pending=tenderRequests.filter(r=>r.status==='pending_review' && (activeTab!=='auctions' ||
+    ((!typeFilter || r.auction_type===typeFilter) && (!query || [r.title,r.category,r.delivery_location,r.request_number,r.id]
+      .some(field=>field?.toLowerCase().includes(query))))));
   const filteredAuctions = allAuctions.filter((a) => {
+    if(typeFilter && a.auction_type!==typeFilter) return false;
     if (statusFilter === 'live' && a.status !== 'live' && a.status !== 'extended') return false;
     if (statusFilter === 'scheduled' && a.status !== 'scheduled') return false;
     if (statusFilter === 'ended' && a.status !== 'ended' && a.status !== 'cancelled') return false;
     if (auctionSearch.trim()) {
-      const q = auctionSearch.toLowerCase();
+      const q = query;
       const matchId = a.id.toLowerCase().includes(q);
       const matchTitle = (a.title || '').toLowerCase().includes(q);
       const matchLoc = (a.delivery_location || '').toLowerCase().includes(q);
@@ -154,19 +161,19 @@ export const CustomerDashboard: React.FC = () => {
       {/* 1. KPI Spend Overview */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Lowest bid total</span>
+          <span className="text-[10px] uppercase font-bold text-slate-400 block">Purchase · Lowest bid total</span>
           <span className="text-xl font-black text-slate-900 mt-1 block">
             ₹{Number(kpis.totalCommittedSpend || 0).toLocaleString('en-IN')}
           </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Cost Savings</span>
+          <span className="text-[10px] uppercase font-bold text-slate-400 block">Purchase · Total Cost Savings</span>
           <span className="text-xl font-black text-emerald-600 mt-1 block">
             ₹{Number(kpis.totalSavings || 0).toLocaleString('en-IN')}
           </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Active Reverse Tenders</span>
+          <span className="text-[10px] uppercase font-bold text-slate-400 block">Active Tenders</span>
           <span className="text-xl font-black text-blue-600 mt-1 block">{kpis.activeCount || 0}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
@@ -175,8 +182,38 @@ export const CustomerDashboard: React.FC = () => {
         </div>
       </div>
 
+      {activeTab==='auctions' && <>
+          {/* Filter & Search Bar */}
+          <div className="flex flex-col xl:flex-row items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 text-xs">
+            <div className="flex items-center gap-2 w-full overflow-x-auto xl:w-auto">
+              <span className="text-slate-400 font-bold text-xs">Status:</span>
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+                {(['all', 'live', 'scheduled', 'ended'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`px-3 py-1 rounded-md font-bold uppercase text-[10px] transition-colors cursor-pointer ${
+                      statusFilter === st ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {st === 'all' ? 'All' : st === 'ended' ? 'Concluded' : st}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <SearchBar
+              value={auctionSearch}
+              auctionFilter={{value:typeFilter,onChange:setTypeFilter,reset:()=>{setTypeFilter('');setAuctionSearch('');setStatusFilter('all');}}}
+              onChange={setAuctionSearch}
+              placeholder="Search by tender ID, title, category, destination..."
+              className="w-full xl:max-w-lg"
+            />
+          </div>
+        <p role="status" className="text-xs text-slate-600">{filteredAuctions.length} matching auctions · {pending.length} pending requests</p>
+      </>}
       {/* 2. Pending Requests Notification Banner */}
-      {tenderRequests.filter((r) => r.status === 'pending_review').length > 0 && (
+      {pending.length > 0 && (
         <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 shadow-xs space-y-2">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
@@ -187,8 +224,7 @@ export const CustomerDashboard: React.FC = () => {
             </Link>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-            {tenderRequests
-              .filter((r) => r.status === 'pending_review')
+            {pending
               .map((r) => {
                 const needsApproval = !r.workflow?.buyer_approved;
                 return (
@@ -208,10 +244,10 @@ export const CustomerDashboard: React.FC = () => {
                               : 'bg-blue-50 text-blue-800'
                           }`}
                         >
-                          {needsApproval?'Buyer approval required':r.workflow?.admin_reviewed?'Admin review complete':'Buyer approved · Admin review pending'}
+                          {needsApproval?'Customer approval required':r.workflow?.admin_reviewed?'Admin review complete':'Customer approved · Admin review pending'}
                         </span>
                       </div>
-                      <strong className="block text-slate-900 text-xs mt-1.5">{r.title}</strong>
+                      <strong className="block text-slate-900 text-xs mt-1.5"><AuctionBadge type={r.auction_type}/>{r.title}</strong>
                       <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
                         {r.lots?.length || 0} Lots • {r.delivery_location || 'Customer Facility'}
                         <span className="block">Responsible: {r.responsible_name || 'Unassigned'}</span>
@@ -247,9 +283,9 @@ export const CustomerDashboard: React.FC = () => {
       {/* 3. Navigation Tabs */}
       <div className="grid grid-cols-2 gap-x-2 border-b border-slate-200 text-xs font-bold sm:flex sm:flex-wrap sm:items-center">
         {[
-          { key: 'auctions', label: `Active & Scheduled Tenders (${activeAuctions.length})` },
+          { key: 'auctions', label: `Auctions & Tenders (${allAuctions.length})` },
           { key: 'facilities', label: `Delivery Plants (${facilities.length})` },
-          { key: 'suppliers', label: `Authorized Suppliers (${suppliers.length})` },
+          { key: 'suppliers', label: `Authorized Bidders (${suppliers.length})` },
           { key: 'amendments', label: `Amendments History (${kpis.amendmentsCount||0})` },
         ].map((t) => (
           <button
@@ -272,33 +308,6 @@ export const CustomerDashboard: React.FC = () => {
       {/* TAB 1: AUCTIONS */}
       {activeTab === 'auctions' && (
         <div className="space-y-4">
-          {/* Filter & Search Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 text-xs">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <span className="text-slate-400 font-bold text-xs">Status:</span>
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-                {(['all', 'live', 'scheduled', 'ended'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStatusFilter(st)}
-                    className={`px-3 py-1 rounded-md font-bold uppercase text-[10px] transition-colors cursor-pointer ${
-                      statusFilter === st ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {st === 'all' ? 'All' : st === 'ended' ? 'Concluded' : st}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <SearchBar
-              value={auctionSearch}
-              onChange={setAuctionSearch}
-              placeholder="Search by tender ID, title, category, destination..."
-              className="w-full sm:w-80"
-            />
-          </div>
-
           {filteredAuctions.length === 0 ? (
             <div className="text-center py-10 border border-dashed border-slate-200 rounded-xl bg-white text-xs text-slate-400">
               No auctions match your current filters.
@@ -333,7 +342,7 @@ export const CustomerDashboard: React.FC = () => {
                         </span>
                       </div>
                       <a href={`/customer/auctions/${auc.id}`} className="text-sm font-bold text-slate-900 hover:text-blue-600 mt-0.5 block">
-                        {auc.title} &rarr;
+                        <AuctionBadge type={auc.auction_type}/>{auc.title} &rarr;
                       </a>
                       <p className="mt-1 text-xs text-slate-600">{isScheduled && auc.reschedule_required?'Awaiting a new start time':'Scheduled start · '+tenderTimeLabel(auc.scheduled_start)}</p>
                       <p className="text-xs text-slate-600">Responsible: {auc.responsible_name || 'Unassigned'}</p>
@@ -353,7 +362,7 @@ export const CustomerDashboard: React.FC = () => {
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">Scope</span>
-                      <strong>{auc.lots?.length || 0} Procurement Lots</strong>
+                      <strong>{auc.lots?.length || 0} Lots</strong>
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">Category</span>
@@ -455,14 +464,14 @@ export const CustomerDashboard: React.FC = () => {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200">
             <div>
-              <h3 className="font-bold text-slate-800 text-xs">Vetted Supplier Network ({suppliers.length})</h3>
-              <p className="text-[11px] text-slate-400">Suppliers authorized to receive tender invitations from your corporate pool.</p>
+              <h3 className="font-bold text-slate-800 text-xs">Vetted Bidder Network ({suppliers.length})</h3>
+              <p className="text-[11px] text-slate-400">Bidders authorized to receive tender invitations from your corporate pool.</p>
             </div>
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <SearchBar
                 value={supplierSearch}
                 onChange={setSupplierSearch}
-                placeholder="Search vendors by name, email, contact..."
+                placeholder="Search bidders by name, email, contact..."
                 className="w-full sm:w-64"
               />
               <button
@@ -472,14 +481,14 @@ export const CustomerDashboard: React.FC = () => {
                 title={manageDirectory?undefined:'Company account required'}
                 className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-xs"
               >
-                <span>+</span> Add Supplier
+                <span>+</span> Add Bidder
               </button>
             </div>
           </div>
 
           {filteredSuppliers.length === 0 ? (
             <div className="text-center py-10 border border-dashed border-slate-200 rounded-xl bg-white text-xs text-slate-400">
-              No suppliers found matching your search.
+              No bidders found matching your search.
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -587,11 +596,11 @@ export const CustomerDashboard: React.FC = () => {
             <div className="flex items-center gap-3 text-red-600">
               <span className="text-xl">⚠️</span>
               <h3 className="text-sm font-bold text-slate-900">
-                Remove {confirmDelete.type === 'facility' ? 'Delivery Plant' : 'Supplier'}?
+                Remove {confirmDelete.type === 'facility' ? 'Delivery Plant' : 'Bidder'}?
               </h3>
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Are you sure you want to remove <strong>"{confirmDelete.name}"</strong> from your corporate {confirmDelete.type === 'facility' ? 'directory' : 'vetted supplier pool'}?
+              Are you sure you want to remove <strong>"{confirmDelete.name}"</strong> from your corporate {confirmDelete.type === 'facility' ? 'directory' : 'vetted bidder pool'}?
             </p>
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button

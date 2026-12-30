@@ -1,5 +1,6 @@
 import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
-import { lotInputError, lotPayload, type LotDraft } from '../../types/procurement-numbers';
+import {AuctionTypeField} from '../../components/AuctionTypeField';
+import { lotInputError, submissionLot, type LotDraft } from '../../types/procurement-numbers';
 import { tenderStartInput, tenderStartIso, tenderTimeLabel } from '../../types/tender-schedule';
 import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useRef, useState } from 'react';
@@ -28,6 +29,8 @@ export const TenderCreationWizard: React.FC = () => {
   const [vendorPool, setVendorPool] = useState<Vendor[]>([]);
 
   // Step 1: Scope & Plant
+  const [auctionType,setAuctionType] = useState<'reverse'|'forward'>('reverse');
+  const sale = auctionType === 'forward';
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Packaging & Pallets');
   const [availableCategories, setAvailableCategories] = useState<string[]>([]);
@@ -156,7 +159,7 @@ export const TenderCreationWizard: React.FC = () => {
   // CSV Template Download
   const handleDownloadCsvTemplate = () => {
     const csvContent =
-      'data:text/csv;charset=utf-8,Product Name,Quantity,UOM,Reserve Price,Bid Decrement\n' +
+      `data:text/csv;charset=utf-8,Product Name,Quantity,UOM,Reserve Price,Bid ${sale?'Increment':'Decrement'}\n` +
       'Chemical Drums HDPE 200L,2000,Nos,1200,10\n' +
       'Industrial Solvent Grade-A,100,MT,45000,100\n';
     const encodedUri = encodeURI(csvContent);
@@ -179,7 +182,7 @@ export const TenderCreationWizard: React.FC = () => {
     setCsvPending(true);
     setCsvError('');
     try {
-      const parsed = parseTenderCsv(await file.text());
+      const parsed = parseTenderCsv(await file.text(),auctionType);
       if (sequence === uploadSequence.current) {
         setLots(parsed);
         setErrorMessage(null);
@@ -263,7 +266,7 @@ export const TenderCreationWizard: React.FC = () => {
           setErrorMessage(`Product description is required for Lot #${i + 1}.`);
           return false;
         }
-        const error = lotInputError(lots[i], i);
+        const error = lotInputError(lots[i], i,false,sale);
         if (error) { setErrorMessage(error); return false; }
       }
     }
@@ -371,7 +374,7 @@ export const TenderCreationWizard: React.FC = () => {
       delivery_timeline: deliveryTimeline,
       compliance_requirements: certifications.join(', '),
       special_instructions: specialInstructions.trim(),
-      lots: lots.map(lotPayload),
+      auction_type: auctionType, lots: lots.map(submissionLot),
       suggested_vendors: suggestedVendors,
     };
 
@@ -399,7 +402,7 @@ export const TenderCreationWizard: React.FC = () => {
   const stepsList = [
     { num: 1, label: 'Scope & Plant' },
     { num: 2, label: 'Lot Specifications' },
-    { num: 3, label: 'Supplier Pool' },
+    { num: 3, label: 'Bidder Pool' },
     { num: 4, label: 'Commercial Terms' },
     { num: 5, label: 'Executive Review' },
   ];
@@ -427,19 +430,19 @@ export const TenderCreationWizard: React.FC = () => {
 
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-left space-y-1.5 text-[11px]">
               <div className="flex justify-between">
-                <span className="text-slate-500">Corporate Buyer:</span>
+                <span className="text-slate-500">Corporate Customer:</span>
                 <strong className="text-slate-800">{org?.name}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Combined Budget Ceiling:</span>
+                <span className="text-slate-500">{sale?'Sale reserve total':'Combined Budget Ceiling'}:</span>
                 <strong className="text-slate-900 font-mono">
                   ₹{totalBudgetCeiling.toLocaleString('en-IN')}
                 </strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Invited Suppliers:</span>
+                <span className="text-slate-500">Invited Bidders:</span>
                 <strong className="text-blue-600">
-                  {selectedVendorIds.length + customVendors.filter((v) => v.company_name).length} Vendors
+                  {selectedVendorIds.length + customVendors.filter((v) => v.company_name).length} Bidders
                 </strong>
               </div>
             </div>
@@ -456,7 +459,7 @@ export const TenderCreationWizard: React.FC = () => {
                 onClick={() => {
                   setCreatedRequest(null);
                   setCurrentStep(1);
-                  setTitle('');
+                  setTitle(''); setAuctionType('reverse');
                   setLots([
                     {
                       product_name: 'Procurement Item 01',
@@ -572,6 +575,7 @@ export const TenderCreationWizard: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <AuctionTypeField value={auctionType} onChange={value=>{setAuctionType(value);setConfirmedAuth(false);}} />
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Tender Event Title *</label>
                 <input
@@ -755,9 +759,9 @@ export const TenderCreationWizard: React.FC = () => {
           <div className="space-y-4 animate-fadeIn">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Step 2: Procurement Lots & Reserve Ceilings</h2>
+                <h2 className="text-sm font-bold text-slate-900">Step 2: Lots & Reserve Prices</h2>
                 <p className="text-[11px] text-slate-500">
-                  Define lot line items, reserve price ceilings, and minimum decrement steps.
+                  {sale?'Buyers bid upward. The reserve is your minimum acceptable price.':'Bidders bid downward. The reserve is your maximum acceptable price.'}
                 </p>
               </div>
 
@@ -792,8 +796,9 @@ export const TenderCreationWizard: React.FC = () => {
                     <th className="p-2.5">Product Description / Lot *</th>
                     <th className="p-2.5">Quantity *</th>
                     <th className="p-2.5">UOM</th>
-                    <th className="p-2.5 font-mono">Reserve Ceiling (₹) *</th>
-                    <th className="p-2.5 font-mono">Min Decr (₹)</th>
+                    <th className="p-2.5 font-mono">Reserve Price (₹) *</th>
+                        <th className="p-2.5 font-mono">Start (₹) · Optional</th>
+                    <th className="p-2.5 font-mono">{sale?'Min Incr':'Min Decr'} (₹)</th>
                     <th className="p-2.5 font-mono text-right">Extended Value (₹)</th>
                     <th className="p-2.5 text-center">Action</th>
                   </tr>
@@ -804,6 +809,12 @@ export const TenderCreationWizard: React.FC = () => {
                     return (
                       <tr key={idx} className="hover:bg-slate-50/60">
                         <td className="p-2.5 font-mono text-slate-400 font-bold">{idx + 1}</td>
+                        <td className="p-2.5">
+                          <ProcurementNumberInput step="any" value={l.start_price ?? ''} placeholder="Reserve"
+                            aria-label={`Starting price for lot ${idx+1}`}
+                            onValueChange={value=>handleLotChange(idx,'start_price',value)}
+                            className="w-24 border border-slate-300 p-1.5 rounded-lg font-mono" />
+                        </td>
                         <td className="p-2.5">
                           <input
                             type="text"
@@ -874,7 +885,7 @@ export const TenderCreationWizard: React.FC = () => {
             </div>
 
             <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50">
-              <h3 className="font-semibold text-slate-800 text-xs">Detailed Lot Specifications (visible to invited suppliers)</h3>
+              <h3 className="font-semibold text-slate-800 text-xs">Detailed Lot Specifications (visible to invited bidders)</h3>
               {lots.map((lot, idx) => <div key={idx}>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">Lot {idx + 1}: {lot.product_name || 'New item'}</label>
                 <textarea rows={2} maxLength={10000} value={lot.specifications || ''}
@@ -892,7 +903,7 @@ export const TenderCreationWizard: React.FC = () => {
               </div>
               <div className="text-right">
                 <span className="text-[10px] text-slate-400 font-bold uppercase block">
-                  Combined Reserve Budget Ceiling
+                  Combined Reserve Value
                 </span>
                 <span className="text-base font-black text-emerald-700 font-mono">
                   ₹{totalBudgetCeiling.toLocaleString('en-IN')}
@@ -910,7 +921,7 @@ export const TenderCreationWizard: React.FC = () => {
             <div className="border-b border-slate-100 pb-3">
               <h2 className="text-sm font-bold text-slate-900">Step 3: Supplier Pool Allocation</h2>
               <p className="text-[11px] text-slate-500">
-                Authorize vetted vendors from your corporate pool to receive tokenized bidding invites.
+                Authorize vetted bidders from your corporate pool to receive tokenized bidding invites.
               </p>
             </div>
 
@@ -942,14 +953,14 @@ export const TenderCreationWizard: React.FC = () => {
                 <SearchBar
                   value={vendorSearch}
                   onChange={setVendorSearch}
-                  placeholder="Search suppliers by company, email, contact..."
+                  placeholder="Search bidders by company, email, contact..."
                   className="w-full"
                 />
               )}
 
               {vendorPool.length === 0 ? (
                 <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center text-slate-400">
-                  No pre-approved suppliers registered. Add external suppliers below.
+                  No pre-approved bidders registered. Add external bidders below.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto p-1">
@@ -1008,7 +1019,7 @@ export const TenderCreationWizard: React.FC = () => {
             <div className="space-y-3 pt-3 border-t border-slate-100">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="font-bold text-slate-800">Invite Additional External Suppliers</h3>
+                  <h3 className="font-bold text-slate-800">Invite Additional External Bidders</h3>
                   <p className="text-[11px] text-slate-400">
                     Desk will vet and dispatch tokenized magic links to these participants.
                   </p>
@@ -1018,13 +1029,13 @@ export const TenderCreationWizard: React.FC = () => {
                   onClick={handleAddCustomVendor}
                   className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
                 >
-                  <span>+</span> Add Supplier
+                  <span>+</span> Add Bidder
                 </button>
               </div>
 
               {customVendors.length === 0 ? (
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center text-slate-400 text-[11px]">
-                  No external suppliers added. Click "+ Add Supplier" above if needed.
+                  No external bidders added. Click "+ Add Bidder" above if needed.
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -1159,7 +1170,7 @@ export const TenderCreationWizard: React.FC = () => {
               </label>
               <textarea
                 rows={3}
-                placeholder="e.g. Unloading at plant to be managed by supplier. All drivers must wear safety PPE."
+                placeholder="e.g. Unloading at plant to be managed by bidder. All drivers must wear safety PPE."
                 value={specialInstructions}
                 onChange={(e) => setSpecialInstructions(e.target.value)}
                 className="w-full border border-slate-300 p-2.5 rounded-xl text-xs"
@@ -1203,7 +1214,7 @@ export const TenderCreationWizard: React.FC = () => {
                 </strong>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Budget Ceiling</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Reserve Value</span>
                 <span className="text-base font-black text-emerald-700 font-mono block mt-0.5">
                   ₹{totalBudgetCeiling.toLocaleString('en-IN')}
                 </span>
@@ -1221,9 +1232,10 @@ export const TenderCreationWizard: React.FC = () => {
                       <th className="p-2">#</th>
                       <th className="p-2">Product Description</th>
                       <th className="p-2">Quantity</th>
-                      <th className="p-2 font-mono">Reserve Ceiling</th>
-                      <th className="p-2 font-mono">Min Decr</th>
-                      <th className="p-2 font-mono text-right">Extended Budget</th>
+                      <th className="p-2 font-mono">Reserve Price</th>
+                      <th className="p-2 font-mono">Starting price</th>
+                      <th className="p-2 font-mono">{sale?'Min Incr':'Min Decr'}</th>
+                      <th className="p-2 font-mono text-right">Extended Value</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
@@ -1234,6 +1246,7 @@ export const TenderCreationWizard: React.FC = () => {
                         <td className="p-2">
                           {l.quantity} {l.uom}
                         </td>
+                        <td className="p-2 font-mono">₹{l.start_price || l.reserve_price}</td>
                         <td className="p-2 font-mono text-slate-800">
                           ₹{Number(l.reserve_price).toLocaleString('en-IN')}
                         </td>
@@ -1250,9 +1263,9 @@ export const TenderCreationWizard: React.FC = () => {
 
             {/* Suppliers Summary */}
             <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Invited Supplier Count</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">Invited Bidder Count</span>
               <strong className="text-slate-800 text-xs">
-                {selectedVendorIds.length + customVendors.filter((v) => v.company_name).length} Suppliers Selected
+                {selectedVendorIds.length + customVendors.filter((v) => v.company_name).length} Bidders Selected
               </strong>
             </div>
 
@@ -1266,7 +1279,7 @@ export const TenderCreationWizard: React.FC = () => {
                   className="mt-0.5 rounded"
                 />
                 <span className="text-[11px] text-blue-950 font-semibold leading-relaxed">
-                  I approve these specifications on behalf of <strong>{org?.name}</strong> by submitting this tender.
+                  I approve these {sale?'Sale':'Purchase'} specifications on behalf of <strong>{org?.name}</strong> by submitting this tender.
                   NexTrade Operations must complete its review before the tender can be converted to a scheduled auction.
                 </span>
               </label>

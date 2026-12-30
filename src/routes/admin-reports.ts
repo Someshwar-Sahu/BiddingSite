@@ -2,11 +2,13 @@ import type {Router,Response} from 'express';
 import type Database from 'better-sqlite3';
 import type {Server} from 'socket.io';
 import {parseUtcTimestamp,closeExpiredAuction} from '../auction-repository.js';
+import {reportOutcome} from '../report-outcome.js';
+import type {AuctionType} from '../auction-rules.js';
 import {scopedReportPath} from '../pdf-storage.js';
 import {generateVendorCertificatePdf,type VendorCertificateData} from '../vendor-report-generator.js';
 
 type Supplier = {id:string; company_name:string; email:string; contact_person:string; gstin:string; pan:string};
-type EventRow = {id:string; title:string; customer_org_name:string; current_end:string; status:string};
+type EventRow = {id:string; auction_type:AuctionType; title:string; customer_org_name:string; current_end:string; status:string};
 const fileSafe = (value:string) => value.replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,100);
 
 async function cancellation(res:Response, auction:EventRow, vendor?:Supplier) {
@@ -17,10 +19,11 @@ async function cancellation(res:Response, auction:EventRow, vendor?:Supplier) {
   pdf.pipe(res);
   pdf.fontSize(19).text('NEXTRADE AUCTIONS - CANCELLATION NOTICE');
   pdf.moveDown().fontSize(11).text(`Auction: ${auction.id}`);
+  pdf.text(auction.auction_type==='forward'?'Sale (Forward Auction)':'Purchase (Reverse Auction)');
   pdf.text(`Tender: ${auction.title}`);
-  if (vendor) pdf.text(`Supplier: ${vendor.company_name}`);
-  pdf.text(`Buyer: ${auction.customer_org_name || 'Enterprise Client'}`);
-  pdf.moveDown().text('This auction was cancelled. No winning supplier or purchase order is implied by any recorded bids.');
+  if (vendor) pdf.text(`Bidder: ${vendor.company_name}`);
+  pdf.text(`${auction.auction_type==='forward'?'Seller':'Buyer'}: ${auction.customer_org_name || 'Enterprise Client'}`);
+  pdf.moveDown().text('This auction was cancelled. No award was made.');
   pdf.moveDown().fontSize(9).text(`Generated: ${new Date().toISOString()}`);
   pdf.end();
 }
@@ -33,7 +36,7 @@ export function registerReportRoutes(router:Router, db:Database.Database, io?:Se
       AND i.role='vendor' AND i.is_revoked=0)`;
   function closed(id:string,res:Response) {
     res.set('Cache-Control','private, no-store');
-    const auction=db.prepare(`SELECT a.id,a.title,a.current_end,a.status,o.name AS customer_org_name
+    const auction=db.prepare(`SELECT a.id,a.auction_type,a.title,a.current_end,a.status,o.name AS customer_org_name
       FROM auctions a LEFT JOIN organizations o ON o.id=a.customer_org_id WHERE a.id=?`).get(id) as EventRow|undefined;
     if (!auction) {res.status(404).json({error:'Auction not found.'});return;}
     if (['live','extended'].includes(auction.status) && parseUtcTimestamp(auction.current_end).getTime()<=Date.now()) {
@@ -66,27 +69,13 @@ export function registerReportRoutes(router:Router, db:Database.Database, io?:Se
       .get(auctionId,vendorId) as Supplier|undefined;
     if (!vendor) return res.status(404).json({error:'No eligible supplier for this auction.'});
     if (auction.status==='cancelled') return cancellation(res,auction,vendor);
-    // Fetch lots and determine my wins and last bids
-    const lots = db.prepare(`
-      SELECT * FROM lots WHERE auction_id = ? ORDER BY lot_number ASC
-    `).all(auctionId) as any[];
-
-    const lotSummaries = lots.map((l) => {
-      const myLastBidRow = db.prepare(`
-        SELECT amount FROM bids WHERE lot_id = ? AND vendor_id = ? ORDER BY amount ASC LIMIT 1
-      `).get(l.id, vendorId) as any;
-
+    const {lots,outcome}=reportOutcome(db,auctionId);
+    const lotSummaries=outcome.lots.map((lot,i)=>{
+      const own=lot.ranks.find(r=>r.bid.vendorId===vendorId);
       return {
-        lotNumber: l.lot_number,
-        productName: l.product_name,
-        quantity: l.quantity,
-        uom: l.uom,
-        // A supplier may see its own current L1 offer, not a rival's confidential price.
-        winningL1Bid: l.current_l1_vendor_id === vendorId ? (l.current_lowest_bid ?? null) : null,
-        hasBids: l.current_lowest_bid !== null,
-        isMyWin: l.current_l1_vendor_id === vendorId,
-        myLastBid: myLastBidRow?.amount ?? null,
-        status: l.status,
+        lotNumber:lots[i].lot_number, productName:lot.productName,
+        quantity:lot.quantity, uom:lot.uom, hasBids:!!lot.leader,
+        leading:lot.leader?.vendorId===vendorId, myBest:own?.bid.amount??null
       };
     });
 
@@ -96,11 +85,11 @@ export function registerReportRoutes(router:Router, db:Database.Database, io?:Se
       FROM bids b
       JOIN lots l ON b.lot_id = l.id
       WHERE l.auction_id = ? AND b.vendor_id = ?
-      ORDER BY b.created_at DESC
+      ORDER BY b.created_at DESC,b.id DESC
     `).all(auctionId, vendorId) as any[];
 
     const certificateData: VendorCertificateData = {
-      auctionId: auction.id,
+      auctionId: auction.id, auctionType:outcome.auctionType,
       auctionTitle: auction.title,
       customerOrgName: auction.customer_org_name || 'Enterprise Client',
       vendorId: vendor.id,
@@ -114,7 +103,7 @@ export function registerReportRoutes(router:Router, db:Database.Database, io?:Se
       myBidsHistory,
     };
 
-    const filename = `Supplier_Certificate_${fileSafe(auction.id)}_${fileSafe(vendor.id)}.pdf`;
+    const filename = `${auction.auction_type==='forward'?'Sale':'Purchase'}_Bidder_Certificate_${fileSafe(auction.id)}_${fileSafe(vendor.id)}.pdf`;
     const outputPath = scopedReportPath('data/reports', filename, auction.id, vendor.id);
 
     await generateVendorCertificatePdf(certificateData, outputPath);

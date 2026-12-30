@@ -5,6 +5,7 @@ import PDFDocument from 'pdfkit';
 
 export interface VendorCertificateData {
   auctionId: string;
+  auctionType:'reverse'|'forward';
   auctionTitle: string;
   customerOrgName: string;
   vendorId: string;
@@ -19,12 +20,9 @@ export interface VendorCertificateData {
     productName: string;
     quantity: number;
     uom: string;
-    winningL1Bid: number | null;
-    hasBids?: boolean;
-    /** L1 position is not the same as buyer-confirmed award. */
-    isMyWin: boolean;
-    myLastBid: number | null;
-    status: string;
+    hasBids:boolean;
+    leading:boolean;
+    myBest:number|null;
   }>;
   myBidsHistory: Array<{
     lotNumber: number;
@@ -34,11 +32,13 @@ export interface VendorCertificateData {
   }>;
 }
 
-/** Bounded, confidential supplier-specific outcome report.
+/** Bounded, confidential bidder-specific outcome report.
  * Large auctions omit older history/overflow rows from the DOCUMENT ONLY.
  * The database's complete bid history is never changed here.
  */
 export function generateVendorCertificatePdf(data: VendorCertificateData, outputFilePath: string): Promise<string> {
+  const sale=data.auctionType==='forward';
+  const rank=sale?'H1':'L1';
   const doc = new PDFDocument({ size: 'A4', margins: {top: 45,bottom: 65,left: 43,right: 43},
     autoFirstPage: false, bufferPages: true });
   return writePdfAtomically(doc, outputFilePath, () => {
@@ -56,7 +56,7 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
         doc.addPage(); page++;
         doc.rect(0,0,pageWidth,74).fill('#0f172a');
         oneLine('NEXTRADE AUCTIONS',x,19,340,17,true,'#e2f1fe');
-        oneLine('SUPPLIER PARTICIPATION & TENDER OUTCOME',x,45,470,9,true,'#7dd3fc');
+        oneLine((sale?'SALE':'PURCHASE')+' - BIDDER PARTICIPATION & TENDER OUTCOME',x,45,470,9,true,'#7dd3fc');
         y=93; return true;
       };
       const space = (height: number, reserve=0) =>
@@ -67,9 +67,17 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
         oneLine(name,x+9,y+5,width-18,10,true,'#162338');y+=29;return true;
       };
       const line = (label:string, value:unknown) => {
-        if (!space(19,22)) return false;
+        if (!space(label==='Bidder company'?39:19,22)) return false;
         oneLine(label,x+9,y,137,8,true,'#64748b');
-        oneLine(value,x+148,y,width-157,8,false,'#0f172a');y+=19;return true;
+        if(label==='Bidder company'){
+          const w=width-157;
+          doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a')
+            .text(String(value),x+148,y,{width:w,height:33,ellipsis:true});
+          y+=39;
+        }else{
+          oneLine(value,x+148,y,width-157,8,false,'#0f172a');y+=19;
+        }
+        return true;
       };
       const header = (names: string[], widths: number[]) => {
         if (!space(23,28)) return false;
@@ -82,35 +90,37 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
         if(!space(22,27))return false;
         doc.rect(x,y,width,22).fillAndStroke(shaded?'#f1f5f9':'#ffffff','#e2e8f0');
         let cx=x;
-        for(let i=0;i<cells.length;i++){oneLine(cells[i],cx+5,y+6,widths[i]-10,7.5,i===0,'#26354b');cx+=widths[i];}
+        for(let i=0;i<cells.length;i++){
+          const amount=cells[i].startsWith('INR ');
+          oneLine(cells[i],cx+5,y+6,widths[i]-10,7.5,i===0||amount,amount?'#174c8c':'#26354b');
+          cx+=widths[i];
+        }
         y+=22;return true;
       };
       nextPage();
-      section('1. Auction & Supplier Identity');
+      section('1. Auction & Bidder Identity');
       line('Auction reference',data.auctionId);
-      line('Procurement tender',data.auctionTitle);
-      line('Corporate buyer',data.customerOrgName);
-      line('Supplier company',data.vendorCompanyName);
+      line(sale?'Sale auction':'Purchase auction',data.auctionTitle);
+      line(sale?'Corporate seller':'Corporate buyer',data.customerOrgName);
+      line('Bidder company',data.vendorCompanyName);
       line('Contact person',data.vendorContactPerson||'Authorized representative');
-      line('Supplier email',data.vendorEmail);
+      line('Bidder email',data.vendorEmail);
       line('GSTIN / PAN',`${data.vendorGstin || 'N/A'} / ${data.vendorPan || 'N/A'}`);
       line('Recorded auction end',data.concludedAt ? formatIst(parseUtcTimestamp(data.concludedAt), 'Not recorded') : 'Not recorded');
-      const l1count=data.lots.filter(v=>v.isMyWin).length;
+      const leadCount=data.lots.filter(v=>v.leading).length;
       const ownBidCount=data.myBidsHistory.length;
-      line('Participation',`${data.lots.length} lots | ${ownBidCount} submitted bids | L1 on ${l1count} lots`);
-      line('Award clarification','L1 is a price ranking, not a purchase order or confirmed award.');
+      line('Participation',`${data.lots.length} lots | ${ownBidCount} submitted bids | ${rank} on ${leadCount} lots`);
+      line('Award clarification',rank+' indicates the leading offer. No award is confirmed.');
 
-      section('2. Lot Summary (Supplier-Confidential)');
+      section('2. Lot Summary (Bidder-Confidential)');
       const lotWidths=[38,192,74,78,71,56];
-      header(['Lot','Product / specification','Quantity','L1 price','Your best','Position'],lotWidths);
+      header(['Lot','Product / specification','Quantity',rank+' price','Your best','Position'],lotWidths);
       let includedLots=0;
       for(const lot of data.lots){
-        const ownL1 = lot.isMyWin;
-        const l1= ownL1 && lot.winningL1Bid!==null ? money(lot.winningL1Bid)
-          : lot.hasBids ? 'Redacted' : 'No bids';
-        const position=ownL1?'L1*':lot.myLastBid!=null?'Outbid':'No bid';
-        const amount = lot.myLastBid!=null ? money(lot.myLastBid) : 'N/A';
-        if (!row([String(lot.lotNumber),lot.productName,`${lot.quantity} ${lot.uom}`,l1,amount,position],lotWidths,includedLots%2===1)) break;
+        const amount=lot.myBest==null?'N/A':money(lot.myBest);
+        const best=lot.leading?amount:lot.hasBids?'Redacted':'No bids';
+        const position=lot.leading?rank+'*':lot.myBest!=null?'Outbid':'No bid';
+        if (!row([String(lot.lotNumber),lot.productName,`${lot.quantity} ${lot.uom}`,best,amount,position],lotWidths,includedLots%2===1)) break;
         includedLots++;
       }
       if(includedLots<data.lots.length){
@@ -119,7 +129,7 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
         }
       }
       if (includedLots===data.lots.length){
-        if(space(22)) {oneLine('*L1 is the lowest current offer, pending buyer approval; rival prices are not published.',x+3,y+5,width-6,7.5,false,'#64748b');y+=22;}
+        if(space(22)) {oneLine(sale?'*H1 is the highest offer, pending seller approval. Rival prices are private.':'*L1 is the lowest offer, pending buyer approval. Rival prices are private.',x+3,y+5,width-6,7.5,false,'#64748b');y+=22;}
       }
 
       // More recent entries are more useful for customer dispute resolution and audit.
@@ -133,7 +143,7 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
             if(!row([time,`Lot ${bid.lotNumber}: ${bid.productName}`,money(bid.amount)],bidWidths,shown%2===1))break;
             shown++;
           }
-          if(!recent.length && space(20)) {oneLine('No bids submitted by this supplier.',x+5,y+4,width-10,9);y+=20;}
+          if(!recent.length && space(20)) {oneLine('No bids submitted by this bidder.',x+5,y+4,width-10,9);y+=20;}
         }
       }
       const excluded=data.myBidsHistory.length-shown;
@@ -141,9 +151,9 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
         oneLine(`${excluded} older bid entries not printed. Complete bid records remain in the auction database.`,x+3,y+5,width-6,8,true,'#92400e');y+=25;
       }
       if(section('4. Document Status')) {
-        line('Nature of document','System-generated supplier participation record, not a signed contract.');
-        line('Bid confidentiality','No competing supplier names or individual competing bids are disclosed.');
-        line('Final award','Subject to the corporate buyer’s procurement and contract approval.');
+        line('Nature of document','System-generated bidder participation record, not a signed contract.');
+        line('Bid confidentiality','No competing bidder names or individual competing bids are disclosed.');
+        line('Final award',sale?'Subject to seller approval.':'Subject to buyer approval.');
       }
 
       // Always disclose omissions on the last page, even when a huge lot table
@@ -156,7 +166,7 @@ export function generateVendorCertificatePdf(data: VendorCertificateData, output
         doc.switchToPage(i);
         const fy=785;
         doc.moveTo(x,fy).lineTo(x+width,fy).strokeColor('#cbd5e1').stroke();
-        oneLine('NexTrade Auctions | Confidential supplier record | System-generated, not digitally signed',x,fy+7,width-92,7,false,'#64748b');
+        oneLine('NexTrade Auctions | Confidential bidder record | System-generated, not digitally signed',x,fy+7,width-92,7,false,'#64748b');
         oneLine(`Page ${i+1} / ${buffered.count}`,x+width-88,fy+7,88,7,true,'#334155');
       }
   });

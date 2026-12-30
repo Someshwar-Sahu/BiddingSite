@@ -1,3 +1,4 @@
+import {AuctionBadge,type TypeFilter} from '../components/AuctionType';
 import {VendorHistory} from './VendorHistory';
 import { tenderTimeLabel } from '../types/tender-schedule';
 import { usePortalLogout } from '../components/PortalSession';
@@ -7,6 +8,7 @@ import { SearchBar } from '../components/SearchBar';
 import { useVendorAudio } from './useVendorAudio';
 
 interface TenderItem {
+  auction_type:'forward'|'reverse';
   auctionId: string;
   title: string;
   category: string;
@@ -51,6 +53,8 @@ export const VendorDashboardApp: React.FC = () => {
   const [upcomingTenders, setUpcomingTenders] = useState<TenderItem[]>([]);
   const [updates,setUpdates]=useState<Array<{id:number;auction_id:string;message:string;created_at:string}>>([]);
   const [historyTotal,setHistoryTotal]=useState(0);
+  const [typeFilter,setTypeFilter]=useState<TypeFilter>('');
+  const [historyReset,resetHistory]=useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +83,7 @@ export const VendorDashboardApp: React.FC = () => {
       // Fetch Tenders
       const tendersRes = await fetch('/api/vendor/tenders?history=separate');
       if (!tendersRes.ok) {
-        throw new Error('Failed to load supplier tender portfolio');
+        throw new Error('Failed to load bidder tender portfolio');
       }
       const tendersData = await tendersRes.json();
 
@@ -138,6 +142,7 @@ export const VendorDashboardApp: React.FC = () => {
 
   // Filter tenders based on search query
   const matchesSearch = (t: TenderItem) => {
+    if (typeFilter && t.auction_type!==typeFilter) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
     return (
@@ -149,8 +154,8 @@ export const VendorDashboardApp: React.FC = () => {
     );
   };
 
-  const filteredLive = useMemo(() => liveTenders.filter(matchesSearch), [liveTenders, searchQuery]);
-  const filteredUpcoming = useMemo(() => upcomingTenders.filter(matchesSearch), [upcomingTenders, searchQuery]);
+  const filteredLive = useMemo(() => liveTenders.filter(matchesSearch), [liveTenders, searchQuery,typeFilter]);
+  const filteredUpcoming = useMemo(() => upcomingTenders.filter(matchesSearch), [upcomingTenders, searchQuery,typeFilter]);
 
 
   const totalLeadingLots = useMemo(() => {
@@ -175,7 +180,7 @@ export const VendorDashboardApp: React.FC = () => {
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 font-medium">
-                {profile?.companyName || 'Verified Supplier'}
+                {profile?.companyName || 'Verified Bidder'}
               </p>
             </div>
           </div>
@@ -240,7 +245,7 @@ export const VendorDashboardApp: React.FC = () => {
               👑
             </div>
             <div>
-              <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Leading L1 Lots</div>
+              <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Lots Leading</div>
               <div className="text-xl font-black text-slate-900">{totalLeadingLots} Active Leads</div>
             </div>
           </div>
@@ -269,12 +274,15 @@ export const VendorDashboardApp: React.FC = () => {
         </div>
 
         {/* SEARCH & FILTER BAR */}
-        <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="w-full md:w-96">
+        <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-col xl:flex-row items-center justify-between gap-4">
+          <div className="w-full min-w-0 xl:max-w-lg">
             <SearchBar
               value={searchQuery}
+              auctionFilter={{value:typeFilter,onChange:setTypeFilter,reset:()=>{
+                setTypeFilter('');setSearchQuery('');setActiveTab('all');resetHistory(n=>n+1);
+              }}}
               onChange={setSearchQuery}
-              placeholder="Search by tender ID, commodity, buyer or location..."
+              placeholder="Search by tender ID, commodity, company or location..."
             />
           </div>
 
@@ -288,7 +296,7 @@ export const VendorDashboardApp: React.FC = () => {
                   : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
               }`}
             >
-              All Tenders ({liveTenders.length + upcomingTenders.length + historyTotal})
+              All Tenders{!typeFilter&&!searchQuery.trim() && ` (${liveTenders.length+upcomingTenders.length+historyTotal})`}
             </button>
             <button
               type="button"
@@ -300,7 +308,7 @@ export const VendorDashboardApp: React.FC = () => {
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-red-400 "></span>
-              Live ({liveTenders.length})
+              Live ({filteredLive.length})
             </button>
             <button
               type="button"
@@ -311,7 +319,7 @@ export const VendorDashboardApp: React.FC = () => {
                   : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
               }`}
             >
-              Upcoming ({upcomingTenders.length})
+              Upcoming ({filteredUpcoming.length})
             </button>
             <button
               type="button"
@@ -322,7 +330,7 @@ export const VendorDashboardApp: React.FC = () => {
                   : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
               }`}
             >
-              History ({historyTotal})
+              History{!typeFilter&&!searchQuery.trim() && ` (${historyTotal})`}
             </button>
           </div>
         </div>
@@ -357,13 +365,13 @@ export const VendorDashboardApp: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-red-800 flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
-                    <span>Live Reverse Bidding Auctions ({filteredLive.length})</span>
+                    <span>Live Auctions ({filteredLive.length})</span>
                   </h2>
                 </div>
 
                 {filteredLive.length === 0 ? (
                   <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
-                    No active live auctions right now.
+                    {typeFilter||searchQuery.trim()?'No live auctions match your filters.':'No active live auctions right now.'}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3">
@@ -393,16 +401,16 @@ export const VendorDashboardApp: React.FC = () => {
                             )}
                           </div>
                           <h3 className="text-sm font-bold text-slate-900 hover:text-blue-800 transition-colors">
-                            {tender.title}
+                            <AuctionBadge type={tender.auction_type}/>{tender.title}
                           </h3>
                           <div className="text-xs text-slate-600 flex flex-wrap items-center gap-3">
-                            <span>Buyer: <strong className="text-slate-900">{tender.customerName}</strong></span>
+                            <span>{tender.auction_type==='forward'?'Seller':'Buyer'}: <strong className="text-slate-900">{tender.customerName}</strong></span>
                             <span>•</span>
                             <span>Plant: {tender.deliveryLocation}</span>
                             <span>•</span>
                             <span>Total Lots: <strong className="text-slate-900">{tender.totalLots}</strong></span>
                             <span>•</span>
-                            <span className="text-emerald-800 font-bold">👑 L1 on {tender.myL1Wins} lots</span>
+                            <span className="text-emerald-800 font-bold">👑 {tender.auction_type==='forward'?'H1':'L1'} on {tender.myL1Wins} lots</span>
                           </div>
                         </div>
 
@@ -434,7 +442,7 @@ export const VendorDashboardApp: React.FC = () => {
 
                 {filteredUpcoming.length === 0 ? (
                   <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
-                    No upcoming scheduled auctions enrolled.
+                    {typeFilter||searchQuery.trim()?'No upcoming auctions match your filters.':'No upcoming scheduled auctions enrolled.'}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3">
@@ -453,9 +461,9 @@ export const VendorDashboardApp: React.FC = () => {
                               {tender.category}
                             </span>
                           </div>
-                          <h3 className="text-sm font-bold text-slate-900">{tender.title}</h3>
+                          <h3 className="text-sm font-bold text-slate-900"><AuctionBadge type={tender.auction_type}/>{tender.title}</h3>
                           <div className="text-xs text-slate-600 flex flex-wrap items-center gap-3">
-                            <span>Buyer: <strong className="text-slate-900">{tender.customerName}</strong></span>
+                            <span>{tender.auction_type==='forward'?'Seller':'Buyer'}: <strong className="text-slate-900">{tender.customerName}</strong></span>
                             <span>•</span>
                             <span><strong className="text-amber-800 font-mono">{tender.postponed?'Awaiting a new start time':'Starts: '+tenderTimeLabel(tender.scheduledStart)}</strong></span>
                             <span>•</span>
@@ -482,11 +490,12 @@ export const VendorDashboardApp: React.FC = () => {
             )}
 
             {/* SECTION C: CONCLUDED TENDERS & CONTRACT CERTIFICATES */}
-          {(activeTab==='all'||activeTab==='concluded')&&<VendorHistory search={searchQuery} total={historyTotal}/>}
+          {(activeTab==='all'||activeTab==='concluded')&&<VendorHistory key={historyReset} typeFilter={typeFilter} search={searchQuery} total={historyTotal}/>}
           </div>
         )}
       </main>
     </div>
   );
 };
+
 

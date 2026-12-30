@@ -28,7 +28,7 @@ export function loadEnv(filePath: string = '.env'): void {
       }
     }
   } catch (err) {
-    console.warn('Notice loading .env file:', err);
+    console.warn('Unable to read the environment file.');
   }
 }
 

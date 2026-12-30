@@ -1,5 +1,6 @@
 import {ReportMenu} from './ReportMenu';
 import {useEffect,useState} from 'react';
+import {AuctionBadge,AuctionTypeSelect,type TypeFilter} from '../../components/AuctionType';
 import {SearchInput,searchField} from '../../components/SearchInput';
 
 const endpoint='/api/admin/register';
@@ -24,7 +25,7 @@ async function request(url:string,body?:object){
   return data;
 }
 type Entry={version:number;assessment:string;fee:string;received:string;outstanding:string;payment:string;remarks:string};
-type Row=Entry & {id:string;title:string;company:string;org:string;responsible:string;scheduled:string;original:string;started:string;plannedEnd:string;deadline:string;
+type Row=Entry & {auction_type:'forward'|'reverse';id:string;title:string;company:string;org:string;responsible:string;scheduled:string;original:string;started:string;plannedEnd:string;deadline:string;
   tender:string;category:string;status:string;result:string;invited:number;present:number;complete:number;lots:number;bids:number};
 type List={rows:Row[];companies:string[][];employees:string[][];total:number;pages:number;page:number;fee:string;received:string;outstanding:string};
 
@@ -95,13 +96,14 @@ export function AuctionRegister(){
       </div>
       <div id="additional-filters" hidden={!expanded}>
         <div className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={labelStyle}>Auction type<AuctionTypeSelect value={(filters.auction_type||'') as TypeFilter} onChange={value=>change('auction_type',value)}/></div>
           {people('employee')}
           {['from','to'].map(k=><label className={labelStyle} key={k}>Scheduled {k} (IST)<input className={field} type="date" value={filters[k]||''} onChange={e=>change(k,e.target.value)}/></label>)}
           {dropdown('status')}{dropdown('attendance')}{dropdown('result')}{dropdown('assessment')}
         </div>
       </div>
       {active&&<div className="mt-3 flex flex-wrap items-center gap-2">
-        {!expanded&&more.map(k=><button key={k} className="rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-800" onClick={()=>change(k,'')}>{k} · {filters[k]} ×</button>)}
+        {!expanded&&more.map(k=><button key={k} className="rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-800" onClick={()=>change(k,'')}>{k==='auction_type'?'Auction type':k} · {k==='auction_type'?(filters[k]==='forward'?'Sale':'Purchase'):filters[k]} ×</button>)}
         <button className="text-xs font-semibold text-blue-700 hover:underline" onClick={()=>setFilters({})}>Clear filters</button>
       </div>}
     </section>
@@ -115,7 +117,7 @@ export function AuctionRegister(){
         {list.rows.map(r=><article key={r.id} className={rowLayout+' grid p-4 hover:bg-slate-50'}>
           <div className="min-w-0 break-words">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">{r.id}{statusTag(r.status)}</div>
-            <h2 className="my-1 font-bold">{r.title}</h2>
+            <h2 className="my-1 font-bold"><AuctionBadge type={r.auction_type}/>{r.title}</h2>
             <p className="text-xs text-slate-600">{r.company} · {r.responsible||'Unassigned'}<br/>{r.scheduled}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 lg:block">
@@ -212,7 +214,7 @@ function RecordView({row:r,back}:{row:Row;back:()=>void}){
     <header className="flex flex-wrap items-center gap-3">
       <div className="min-w-0 flex-1 break-words">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">{r.id}{statusTag(r.status)}{r.status!=='cancelled'&&r.result}</div>
-        <h1 className="my-1 text-2xl font-bold tracking-tight">{r.title}</h1>
+        <h1 className="my-1 text-2xl font-bold tracking-tight"><AuctionBadge type={r.auction_type}/>{r.title}</h1>
         <p className="text-slate-600">{r.company} ({r.org}) · {r.responsible||'Unassigned'} · {r.category} · {r.tender||'No linked tender'}</p>
       </div>
     </header>
@@ -281,7 +283,7 @@ function RecordView({row:r,back}:{row:Row;back:()=>void}){
       </section>
       <section className={panel}><h2 className="font-bold">Auction evidence</h2>
         {facts('Lots',data.lots)}{facts('Bids (₹)',data.bids)}{facts('Invitations',data.invites)}
-        {facts('Supplier participation',data.attendance.rows.map((v:any)=>({supplier:v.name,present:v.present?'Yes':r.complete?'No':'Unknown',live:v.live?'Yes':r.complete?'No':'Unknown',bids:v.bids,reconnects:v.reconnects})))}
+        {facts('Bidder participation',data.attendance.rows.map((v:any)=>({bidder:v.name,present:v.present?'Yes':r.complete?'No':'Unknown',live:v.live?'Yes':r.complete?'No':'Unknown',bids:v.bids,reconnects:v.reconnects})))}
         {facts('Schedule and edits',data.schedule)}{facts('Amendments',data.amendments)}{facts('Deadline extensions',data.extensions)}{facts('Admin actions',data.actions)}{facts('Related auctions',data.repeats)}
       </section>
     </>}

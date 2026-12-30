@@ -1,321 +1,154 @@
-import React from 'react';
+import React,{useEffect,useState} from 'react';
+import {BidExample} from './BidExample';
+import {Contact} from './Contact';
+import {pages} from './site';
 
-export const LandingPage: React.FC = () => {
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
-      {/* TOP INSTITUTIONAL BAR */}
-      <header className="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-black text-sm tracking-wider shadow-lg shadow-blue-600/30">
-              NTA
-            </div>
-            <div>
-              <span className="text-base font-black tracking-tight text-white block">NexTrade Auctions</span>
-              <span className="text-[10px] text-blue-400 font-mono tracking-wider block -mt-0.5">
-                INSTITUTIONAL REVERSE E-PROCUREMENT
-              </span>
-            </div>
-          </div>
+function Brand(){
+  return <a className="nt-brand" aria-label="NexTrade Auctions home" href="/">
+    <svg width="40" height="40" aria-hidden="true" viewBox="0 0 40 40">
+      <rect width="40" height="40" rx="10" fill="#204ed6"/>
+      <path d="M10 30V10L30 30V10" fill="none" stroke="white" strokeWidth="4.5" strokeLinejoin="round"/>
+      <path d="M21 10H30V19" stroke="#71efcf" fill="none" strokeWidth="4.5"/>
+    </svg>
+    <span>NexTrade <small>Auctions</small></span>
+  </a>;
+}
 
-          <nav className="flex items-center gap-2 sm:gap-3 text-xs font-semibold">
-            <a
-              href="/customer/login"
-              className="text-slate-300 hover:text-white px-3 py-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-            >
-              Corporate Buyer
-            </a>
-            <a
-              href="/vendor/login"
-              className="text-slate-300 hover:text-white px-3 py-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-            >
-              Supplier Hub
-            </a>
-            <a
-              href="/admin/login"
-              className="bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-1.5 rounded-lg font-bold shadow-md shadow-blue-600/20 transition-all flex items-center gap-1.5"
-            >
-              <span>⚙️</span> Operations Desk
-            </a>
-          </nav>
-        </div>
-      </header>
-
-      {/* HERO SECTION */}
-      <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28 border-b border-slate-800">
-        {/* Ambient Glow */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-blue-600/15 blur-[120px] rounded-full pointer-events-none -z-10" />
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            
-            {/* Left Column: Mission & Value Proposition */}
-            <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-950/70 border border-blue-800/60 text-blue-300 text-xs font-bold tracking-wide">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Live Reverse E-Auction Platform &middot; Decremental Bidding Engine
-              </div>
-
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight sm:leading-none">
-                Transforming Enterprise <br />
-                <span className="bg-gradient-to-r from-blue-400 via-sky-300 to-emerald-400 bg-clip-text text-transparent">
-                  Reverse Procurement
-                </span>
-              </h1>
-
-              <p className="text-slate-400 text-sm sm:text-base leading-relaxed max-w-2xl mx-auto lg:mx-0">
-                NexTrade Auctions is an enterprise reverse auction infrastructure connecting Fortune 500 corporate buyers 
-                with pre-vetted suppliers for transparent, decremental, and audit-compliant contract awards.
-              </p>
-
-              {/* KPI Quick Badges */}
-              <div className="grid grid-cols-3 gap-3 pt-2 max-w-lg mx-auto lg:mx-0">
-                <div className="bg-slate-900/90 border border-slate-800 p-3 rounded-xl text-center">
-                  <span className="text-lg sm:text-2xl font-black text-white font-mono block">100%</span>
-                  <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Tax Verified KYC</span>
-                </div>
-                <div className="bg-slate-900/90 border border-slate-800 p-3 rounded-xl text-center">
-                  <span className="text-lg sm:text-2xl font-black text-emerald-400 font-mono block">&lt; 100ms</span>
-                  <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Real-Time Tick</span>
-                </div>
-                <div className="bg-slate-900/90 border border-slate-800 p-3 rounded-xl text-center">
-                  <span className="text-lg sm:text-2xl font-black text-blue-400 font-mono block">Auto PDF</span>
-                  <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Settlement Audit</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Architecture & Protocol Overview Panel */}
-            <div className="lg:col-span-5 relative">
-              <div className="relative rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl shadow-blue-900/20 bg-gradient-to-br from-slate-900 via-[#0e1529] to-slate-950 p-6 space-y-5">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                  <span className="font-mono text-xs font-bold text-blue-400 tracking-wider">REVERSE AUCTION ENGINE</span>
-                  <span className="bg-emerald-500/15 text-emerald-300 font-bold px-2.5 py-0.5 rounded text-[10px] border border-emerald-500/30 font-mono">
-                    SEALED RESERVE MODE
-                  </span>
-                </div>
-
-                <div className="space-y-3 text-xs">
-                  <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-mono uppercase text-slate-500 block">Step 1 · Intake</span>
-                      <strong className="text-slate-200">Buyer Lot & Ceiling Spec</strong>
-                    </div>
-                    <span className="text-blue-400 font-mono text-[11px] font-bold">Confidential</span>
-                  </div>
-                  <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-mono uppercase text-slate-500 block">Step 2 · Execution</span>
-                      <strong className="text-slate-200">Decremental Live Bidding</strong>
-                    </div>
-                    <span className="text-emerald-400 font-mono text-[11px] font-bold">Anti-Sniping</span>
-                  </div>
-                  <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-mono uppercase text-slate-500 block">Step 3 · Settlement</span>
-                      <strong className="text-slate-200">L1 / L2 Audit Report PDF</strong>
-                    </div>
-                    <span className="text-sky-400 font-mono text-[11px] font-bold">4-Page Audit</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* 3-DOOR WORKSPACE GATEWAY */}
-      <section className="py-16 sm:py-24 bg-slate-900/50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center space-y-3 mb-14">
-            <span className="text-blue-400 font-mono text-xs font-bold uppercase tracking-widest">
-              Access Gateways
-            </span>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Select Your Procurement Realm
-            </h2>
-            <p className="text-slate-400 text-xs sm:text-sm max-w-xl mx-auto">
-              Choose your authorized gateway to access corporate workspaces, live supplier rooms, or compliance desk controls.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-
-            {/* GATEWAY 1: Corporate Buyer */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 flex flex-col justify-between hover:border-blue-500/50 hover:shadow-xl hover:shadow-blue-900/10 transition-all group">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-blue-600/10 border border-blue-500/30 text-blue-400 flex items-center justify-center text-2xl group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                  🏢
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white group-hover:text-blue-400 transition-colors">
-                    Corporate Buyer Workspace
-                  </h3>
-                  <span className="text-[11px] font-mono text-slate-400">Enterprise Tenant Isolation</span>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Configure procurement tenders, set reserve ceilings, manage regional delivery plants, and observe real-time decremental pricing.
-                </p>
-                <ul className="text-xs text-slate-300 space-y-1.5 pt-2">
-                  <li className="flex items-center gap-2">
-                    <span className="text-blue-400">✓</span> Multi-lot specification wizard
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="text-blue-400">✓</span> Private vetted supplier allocation
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="text-blue-400">✓</span> Executive live observer room
-                  </li>
-                </ul>
-              </div>
-
-              <div className="pt-6 mt-6 border-t border-slate-800">
-                <a
-                  href="/customer/login"
-                  className="w-full bg-slate-800 hover:bg-blue-600 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-                >
-                  <span>Sign In as Corporate Buyer</span>
-                  <span>&rarr;</span>
-                </a>
-              </div>
-            </div>
-
-            {/* GATEWAY 2: Supplier / Bidder */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 flex flex-col justify-between hover:border-emerald-500/50 hover:shadow-xl hover:shadow-emerald-900/10 transition-all group">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-emerald-600/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-2xl group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                  🤝
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white group-hover:text-emerald-400 transition-colors">
-                    Supplier Procurement Hub
-                  </h3>
-                  <span className="text-[11px] font-mono text-slate-400">Vetted Bidding Portal</span>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Complete legal KYC onboarding, set your confidential 6-digit access PIN, participate in decremental e-auctions, and review your bidding history.
-                </p>
-                <ul className="text-xs text-slate-300 space-y-1.5 pt-2">
-                  <li className="flex items-center gap-2">
-                    <span className="text-emerald-400">✓</span> GSTIN & PAN tax compliance
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="text-emerald-400">✓</span> Sub-second live bidding rooms
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="text-emerald-400">✓</span> Multi-employee team access
-                  </li>
-                </ul>
-              </div>
-
-              <div className="pt-6 mt-6 border-t border-slate-800">
-                <a
-                  href="/vendor/login"
-                  className="w-full bg-slate-800 hover:bg-emerald-600 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-                >
-                  <span>Enter Supplier Hub</span>
-                  <span>&rarr;</span>
-                </a>
-              </div>
-            </div>
-
-            {/* GATEWAY 3: Operations & Compliance Desk */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 flex flex-col justify-between hover:border-sky-500/50 hover:shadow-xl hover:shadow-sky-900/10 transition-all group">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-sky-600/10 border border-sky-500/30 text-sky-400 flex items-center justify-center text-2xl group-hover:bg-sky-600 group-hover:text-white transition-colors">
-                  ⚙️
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white group-hover:text-sky-400 transition-colors">
-                    Operations & Compliance Desk
-                  </h3>
-                  <span className="text-[11px] font-mono text-slate-400">Administrative Governance</span>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Review incoming vendor KYC applications, govern schedule amendments, manage enterprise buyer pools, and download chartered audit PDFs.
-                </p>
-                <ul className="text-xs text-slate-300 space-y-1.5 pt-2">
-                  <li className="flex items-center gap-2">
-                    <span className="text-sky-400">✓</span> 1-Click KYC approval & revocation
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="text-sky-400">✓</span> Audit-safe deletion & compliance checks
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="text-sky-400">✓</span> Transactional email & magic links
-                  </li>
-                </ul>
-              </div>
-
-              <div className="pt-6 mt-6 border-t border-slate-800">
-                <a
-                  href="/admin/login"
-                  className="w-full bg-slate-800 hover:bg-sky-600 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-                >
-                  <span>Access Operations Desk</span>
-                  <span>&rarr;</span>
-                </a>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* ENTERPRISE TRUST & COMPLIANCE FEATURES */}
-      <section className="py-16 border-t border-slate-800 bg-slate-950">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 text-center sm:text-left">
-            <div className="space-y-2">
-              <span className="text-2xl">🛡️</span>
-              <h4 className="font-bold text-white text-sm">Strict Dual-Track KYC</h4>
-              <p className="text-xs text-slate-400">
-                Suppliers cannot participate in live auctions without verified GSTIN, PAN, and Admin approval.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <span className="text-2xl">⚡</span>
-              <h4 className="font-bold text-white text-sm">Anti-Sniping Engine</h4>
-              <p className="text-xs text-slate-400">
-                Auctions automatically extend by buffer increments if bids arrive in the final minutes.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <span className="text-2xl">🔒</span>
-              <h4 className="font-bold text-white text-sm">Tenant Isolation</h4>
-              <p className="text-xs text-slate-400">
-                Corporate plant directories and private supplier rosters remain completely segregated.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <span className="text-2xl">📄</span>
-              <h4 className="font-bold text-white text-sm">Auction reports</h4>
-              <p className="text-xs text-slate-400">
-                Contact NexTrade Operations for an official copy after the auction closes.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* FOOTER */}
-      <footer className="border-t border-slate-800/80 bg-slate-950 py-8 text-slate-500 text-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="bg-blue-600 text-white font-black text-[10px] px-2 py-0.5 rounded">NTA</span>
-            <span>&copy; {new Date().getFullYear()} NexTrade Auctions &middot; Digital Reverse E-Procurement Engine</span>
-          </div>
-          <div className="flex items-center gap-4 text-[11px]">
-            <a className="text-blue-200 underline" href="/help">Help Center</a>
-            <span>&middot;</span>
-            <a className="text-blue-200 underline" href="/privacy">Privacy</a>
-            <span>&middot;</span>
-            <span>End-to-End Audit Logs</span>
-          </div>
-        </div>
-      </footer>
+const links=[['/','Home'],['/services','Services'],['/how-it-works','How it works'],['/about','About'],['/contact','Contact']];
+function Header({path}:{path:string}){
+  const [open,setOpen]=useState(false);
+  return <header className="nt-header" onKeyDown={e=>{
+    if(open&&e.key==='Escape'){setOpen(false);document.getElementById('nt-menu')?.focus();}
+  }}>
+    <div className="nt-wrap nt-between">
+      <Brand/>
+      <button type="button" className="nt-menu" id="nt-menu" aria-expanded={open} aria-controls="nt-nav" onClick={()=>setOpen(!open)}>{open?'Close ×':'Menu ☰'}</button>
+      <nav aria-label="Main" id="nt-nav" className={open?'nt-open':''} onClick={()=>setOpen(false)}>
+        {links.map(([url,label])=><a key={url} aria-current={path===url?'page':undefined} href={url}>{label}</a>)}
+        <a href="/sign-in" aria-current={path==='/sign-in'?'page':undefined}>Sign in</a>
+        {path!=='/contact'&&<a className="nt-btn" href="/contact">Request a Demo <span aria-hidden="true">→</span></a>}
+      </nav>
     </div>
-  );
-};
+  </header>;
+}
 
+function Services({standalone=false}:{standalone?:boolean}){
+  const Heading=standalone?'h1':'h2';
+  return <section className="nt-wrap nt-section" id="services">
+    <p className="nt-caption">Our services</p>
+    <Heading>Which way should bids move?</Heading>
+    <div className="nt-pair">
+      {['Purchase','Sale'].map((name,i)=><a className={'nt-service'+(i?' nt-sale':'')} key={name} href={i?'/sale-auctions':'/purchase-auctions'}>
+        <div className="nt-between"><span className="nt-caption">{i?'Forward auction':'Reverse auction'}</span>
+          <svg width="72" height="40" aria-hidden="true" viewBox="0 0 72 40"><path d="M4 32L24 14L39 24L66 5M49 5H66V22" transform={i?undefined:'translate(0 40) scale(1 -1)'} stroke="currentColor" fill="none" strokeWidth="3.5"/></svg>
+        </div>
+        <h3>{name} auctions</h3>
+        <p>{i?'See how competing offers from invited buyers can establish the highest bid for a lot.':'Compare supplier quotes on the same specification as bidders compete to offer a lower price.'}</p>
+        <strong>Explore {name.toLowerCase()} auctions →</strong>
+      </a>)}
+    </div>
+  </section>;
+}
+
+function Home(){
+  return <>
+    <section className="nt-hero"><div className="nt-wrap nt-grid">
+      <div>
+        <p className="nt-caption">Business auctions</p>
+        <h1>Buy and sell<br/>with <em>competitive bidding.</em></h1>
+        <p className="nt-lede">Invite bidders, compare prices in real time and review the leading offer for every lot before you decide.</p>
+        <div className="nt-actions"><a className="nt-btn" href="/contact">Request a Demo <span aria-hidden="true">→</span></a><a href="/how-it-works">How it works</a></div>
+      </div>
+      <BidExample/>
+    </div></section>
+    <Services/>
+    <section className="nt-wrap nt-overview">
+      <div><p className="nt-caption">Company overview</p>
+        <h2>Share the process with your team</h2>
+        <p>A one-page guide to bid direction, lot preparation and results.</p>
+      </div>
+      <a className="nt-btn" href="/brochure.pdf" download>Download overview (PDF) ↓</a>
+    </section>
+    <section className="nt-dark"><div className="nt-wrap nt-section">
+      <p className="nt-caption">How it works</p><h2>From invitation to decision</h2>
+      <div className="nt-steps">{pages['/how-it-works'].items.map(([title,text],i)=><article key={title}>
+        <span>0{i+1}</span><h3>{title}</h3><p>{text}</p>
+      </article>)}</div>
+      <a className="nt-more" href="/features">See platform features →</a>
+    </div></section>
+  </>;
+}
+
+function Content({path,search,portal}:{path:string;search:string;portal:string}){
+  if(path==='/services')return <Services standalone/>;
+  if(path==='/sign-in')return <div className="nt-wrap nt-section nt-access">
+    <p className="nt-caption">NexTrade Auctions</p><h1>Sign in</h1>
+    <p className="nt-lede">Choose how you’re participating in the auction.</p>
+    <div className="nt-pair">
+      <a href={portal+'/customer/login'}><strong>Customer sign in ↗</strong><span>Organise a purchase or sale and review results.</span></a>
+      <a href={portal+'/vendor/login'}><strong>Bidder sign in ↗</strong><span>Open invitations and submit bids.</span></a>
+    </div>
+    <a className="nt-more" href="/account-help">Need help signing in?</a>
+  </div>;
+  if(path==='/account-help')return <div className="nt-wrap nt-section nt-copy">
+    <p className="nt-caption">Account access</p><h1>Account help</h1>
+    <p className="nt-lede">Use the email address your organisation registered or the one that received the invitation.</p>
+    <article><h2>I can’t find my invitation</h2><p>Check spam and your company’s email quarantine. Ask the organiser to confirm the address and resend the invitation if it expired. Open the newest link.</p></article>
+    <article><h2>I forgot my bidder PIN</h2><p>Choose Bidder sign in, then Forgot your PIN? Follow the instructions sent to your recovery email. Never share your PIN or reset link.</p></article>
+    <article><h2>I can’t access my customer account</h2><p>Complete the email verification and password setup steps in your latest activation message. If you’re still waiting for approval, sign in to check your registration status. For an existing account, contact the person who arranged access for your company.</p></article>
+    <div className="nt-actions"><a className="nt-btn" href="/sign-in">Choose sign-in</a><a href="/help">Auction help</a></div>
+  </div>;
+  const sale=path==='/sale-auctions';
+  if(path==='/bid-example')return <div className="nt-wrap nt-section nt-grid">
+    <div><p className="nt-caption">Bid illustration</p><h1>Follow a sample auction</h1>
+      <p className="nt-lede">Choose Purchase or Sale and advance through three bids on a steel lot. Watch how the leading bidder changes with each offer.</p>
+      <p>These are illustrative bids for a steel lot. No bids are submitted.</p>
+      <a className="nt-more" href="/contact">Request a Demo →</a>
+    </div><BidExample walkthrough initialSale={new URLSearchParams(search).get('type')==='sale'}/>
+  </div>;
+  if(path==='/contact')return <Contact/>;
+  const page=pages[path];
+  if(!page)return <div className="nt-wrap nt-section"><h1>Page unavailable</h1><a className="nt-more" href="/">Return home →</a></div>;
+  return <div className="nt-wrap nt-section nt-copy">
+    <p className="nt-caption">NexTrade Auctions</p><h1>{page.title}</h1><p className="nt-lede">{page.intro}</p>
+    {path==='/faq'?page.items.map(([title,text])=><details key={title}><summary>{title}</summary><p>{text}</p></details>):
+      page.items.map(([title,text],i)=><article key={title}>
+        {path==='/how-it-works'&&<span className="nt-caption">Step {i+1}</span>}
+        <h2>{title}</h2><p>{text}</p></article>)}
+    {path==='/about'&&<a className="nt-more" href="/brochure.pdf" download>Download overview (PDF) ↓</a>}
+    <div className="nt-actions"><a className="nt-btn" href="/contact">Request a Demo →</a><a href={sale?'/bid-example?type=sale':'/bid-example'}>See sample bids</a></div>
+  </div>;
+}
+
+function Footer(){
+  return <footer>
+    <div className="nt-wrap nt-foot">
+      <Brand/>
+      <nav aria-label="Footer">
+        <a href="/about">About</a><a href="/features">Features</a><a href="/industries">Example lots</a>
+        <a href="/faq">FAQ</a><a href="/contact">Contact</a>
+        <a href="/help">Help</a><a href="/privacy">Privacy</a><a href="/terms">Terms of use</a>
+      </nav>
+    </div>
+  </footer>;
+}
+
+export function LandingPage({pathname=location.pathname,search=location.search,portal=''}:{pathname?:string;search?:string;portal?:string}={}){
+  const route=pathname.replace(/\/+$/,'')||'/';
+  const path=route==='/demo'?'/contact':route;
+  useEffect(()=>{
+    const title=pages[path]?.title||({'/services':'Auction services','/account-help':'Account help','/sign-in':'Sign in','/bid-example':'Sample bids','/contact':'Contact','/':'Business auctions for buyers and sellers'} as Record<string,string>)[path];
+    if(!portal)document.title=(title||'Page unavailable')+' | NexTrade Auctions';
+    const legacy=new Map([['#services','/services'],['#example','/bid-example'],['#portals','/sign-in']]);
+    const target=legacy.get(location.hash);
+    if(target)location.replace(target);
+    else if(location.hash==='#main'){
+      history.replaceState(null,'',location.pathname+location.search);
+      document.getElementById('main')?.focus();
+    }
+  },[path]);
+  return <div className="nt-site">
+    <button className="nt-skip" type="button" onClick={()=>document.getElementById('main')?.focus()}>Skip to content</button>
+    <Header path={path}/><main id="main" tabIndex={-1}>{path==='/'?<Home/>:<Content path={path} search={search} portal={portal}/>}</main><Footer/>
+  </div>;
+}

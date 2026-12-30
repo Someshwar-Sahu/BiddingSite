@@ -7,7 +7,10 @@ import { io, Socket } from 'socket.io-client';
 import { useVendorAudio } from './useVendorAudio';
 import { SearchBar } from '../components/SearchBar';
 
-interface LotItem {
+import {AuctionBadge} from '../components/AuctionType';
+import {allowed,nextBidLimit,stepAmount,type LiveLot} from '../types/live-bidding';
+
+interface LotItem extends LiveLot {
   id: string;
   auction_id: string;
   lot_number: number;
@@ -28,6 +31,7 @@ interface LotItem {
 }
 
 interface AuctionData {
+  auction_type: 'reverse'|'forward';
   id: string;
   title: string;
   customer_name?: string;
@@ -72,6 +76,8 @@ export const VendorBiddingApp: React.FC = () => {
   }, []);
 
   const [auction, setAuction] = useState<AuctionData | null>(null);
+  const sale=auction?.auction_type==='forward';
+  const rankPrefix=sale?'H':'L';
   const [lots, setLots] = useState<LotItem[]>([]);
   const [myCompanyName, setMyCompanyName] = useState<string>('');
   const [myVendorId, setMyVendorId] = useState<string>('');
@@ -118,14 +124,7 @@ export const VendorBiddingApp: React.FC = () => {
     }, 4500);
   }, []);
 
-  // Helper to compute next maximum allowed bid
-  const getNextMaxBid = useCallback((lot: LotItem): number => {
-    if(lot.rankOnly) return lot.myLastBid==null?lot.start_price:lot.myLastBid-lot.bid_decrement;
-    if (lot.current_lowest_bid && lot.current_lowest_bid > 0) {
-      return lot.current_lowest_bid - (lot.bid_decrement || 10);
-    }
-    return lot.start_price;
-  }, []);
+  const getBidLimit = nextBidLimit;
 
   // 1. Initial REST Hydration
   useEffect(() => {
@@ -165,10 +164,10 @@ export const VendorBiddingApp: React.FC = () => {
         });
         setLots(initialLots);
 
-        // Pre-populate stepper inputs to next valid max bid
+        // Pre-populate stepper inputs to next valid bid
         const initialInputs: { [lotId: string]: number } = {};
         initialLots.forEach((l) => {
-          initialInputs[l.id] = getNextMaxBid(l);
+          initialInputs[l.id] = getBidLimit(l);
         });
         setBidInputs(initialInputs);
       } catch (err: any) {
@@ -182,7 +181,7 @@ export const VendorBiddingApp: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [auctionId, revision, token, getNextMaxBid]);
+  }, [auctionId, revision, token, getBidLimit]);
 
   // 2. Establish Real-Time WebSocket Connection
   useEffect(() => {
@@ -226,7 +225,7 @@ export const VendorBiddingApp: React.FC = () => {
         return;
       }
 
-      setMyCompanyName(data.companyName || 'Approved Supplier');
+      setMyCompanyName(data.companyName || 'Approved Bidder');
       setMyVendorId(data.vendorId || '');
       myVendorIdRef.current = data.vendorId || '';
       if (data.status) {
@@ -257,8 +256,8 @@ export const VendorBiddingApp: React.FC = () => {
         setBidInputs((prev) => {
           const next = { ...prev };
           data.lots.forEach((l: any) => {
-            if (next[l.id] === undefined) {
-              next[l.id] = getNextMaxBid(l);
+            if (next[l.id] !== '' && !allowed(l.auction_type,procurementNumber(next[l.id]),getBidLimit(l))) {
+              next[l.id] = getBidLimit(l);
             }
           });
           return next;
@@ -276,20 +275,21 @@ export const VendorBiddingApp: React.FC = () => {
       }
     });
 
-    socket.on('my_rank',(result:{lotId:string;rank:number;own:number;accepted:boolean;blind:boolean})=>{
+    socket.on('my_rank',(result:{lotId:string;rank:number;own:number;accepted:boolean;blind:boolean;auction_type:string})=>{
       setLots(items=>items.map(l=>l.id===result.lotId?{...l,myRank:result.rank,myLastBid:result.own,
         current_l1_vendor_id:result.rank===1?myVendorIdRef.current:null}:l));
       if(result.blind && result.accepted){
         setSelfOutbidConfirmLotId(null);
         setBidInputs(prev=>({...prev,[result.lotId]:''}));
         playBidSuccess();
-        addToast('Bid accepted. Your rank is L'+result.rank+'.','success');
+        addToast('Bid accepted. Your rank is '+(result.auction_type==='forward'?'H':'L')+result.rank+'.','success');
       }
     });
     socket.on('bid_placed', (data: {
       lotId: string;
       amount: number;
-      newMaxAllowedBid: number;
+      nextLimit: number;
+      auction_type:'reverse'|'forward';
       vendorId?: string;
       vendorCompanyName: string;
       timestamp: string;
@@ -303,7 +303,7 @@ export const VendorBiddingApp: React.FC = () => {
       const isMyBid = Boolean(myVendorIdRef.current && data.vendorId === myVendorIdRef.current);
 
       if (isMyBid) {
-        addToast(`✓ Bid placed! You are now the L1 leader at ₹${data.amount.toLocaleString('en-IN')}`, 'success');
+        addToast(`✓ Bid placed! You are now the ${data.auction_type==='forward'?'H1':'L1'} leader at ₹${data.amount.toLocaleString('en-IN')}`, 'success');
         setSelfOutbidConfirmLotId(null);
       }
 
@@ -322,26 +322,26 @@ export const VendorBiddingApp: React.FC = () => {
         })
       );
 
-      // Clamping stepper input to new maximum allowed bid
+      // Keep valid custom prices when the limit changes
       setBidInputs((prev) => {
         if (prev[data.lotId] === '') return prev;
         const currentInput = procurementNumber(prev[data.lotId]);
-        const clamped = currentInput > data.newMaxAllowedBid ? data.newMaxAllowedBid : currentInput;
+        const clamped = allowed(data.auction_type,currentInput,data.nextLimit) ? currentInput : data.nextLimit;
         return {
           ...prev,
-          [data.lotId]: clamped > 0 ? clamped : data.newMaxAllowedBid,
+          [data.lotId]: clamped,
         };
       });
     });
 
-    socket.on('outbid_alert', (data: { lotId: string; outbidVendorId: string; newLowestBid?: number }) => {
+    socket.on('outbid_alert', (data: { lotId: string; outbidVendorId: string; newLowestBid?: number; newHighestBid?: number }) => {
       if (myVendorIdRef.current && data.outbidVendorId && data.outbidVendorId !== myVendorIdRef.current) {
         return;
       }
 
       playOutbidWarning();
       addToast(
-        data.newLowestBid==null?'Another supplier now leads this lot. Check your rank.':`⚠️ Warning: You have been OUTBID on Lot #${data.lotId}! New leading price is ₹${data.newLowestBid.toLocaleString('en-IN')}`,
+        (data.newHighestBid??data.newLowestBid)==null?'Another bidder now leads this lot. Check your rank.':`⚠️ Warning: You have been OUTBID on Lot #${data.lotId}! New leading price is ₹${(data.newHighestBid??data.newLowestBid)!.toLocaleString('en-IN')}`,
         'warning'
       );
     });
@@ -365,7 +365,7 @@ export const VendorBiddingApp: React.FC = () => {
       setIsPrimaryBidder(false);
       currentStatusRef.current = 'ended';
       setCurrentStatus('ended');
-      addToast('The bidding window has concluded. Final L1 prices are locked.', 'info');
+      addToast('The bidding window has concluded. Final prices are locked.', 'info');
     });
 
     // Seat Concurrency Listeners
@@ -408,31 +408,18 @@ export const VendorBiddingApp: React.FC = () => {
     return () => {
       socket.disconnect();
     };
-  }, [auctionId, token, getNextMaxBid, playBidSuccess, playOutbidWarning, playExtensionAlert, addToast]);
+  }, [auctionId, token, getBidLimit, playBidSuccess, playOutbidWarning, playExtensionAlert, addToast]);
 
   // Stepper input actions
   const handleInputChange = (lotId: string, value: string) => {
     setBidInputs(prev => ({ ...prev, [lotId]: value }));
   };
 
-  const handleStepDecrement = (lot: LotItem) => {
-    const maxBid = getNextMaxBid(lot);
-    const currentVal = procurementNumber(bidInputs[lot.id]) || maxBid;
-    const nextVal = currentVal - lot.bid_decrement;
-    if (nextVal > 0) {
-      setBidInputs((prev) => ({ ...prev, [lot.id]: nextVal }));
-    }
-  };
-
-  const handleStepIncrement = (lot: LotItem) => {
-    const maxBid = getNextMaxBid(lot);
-    const currentVal = procurementNumber(bidInputs[lot.id]) || maxBid;
-    const nextVal = currentVal + lot.bid_decrement;
-    if (nextVal <= maxBid) {
-      setBidInputs((prev) => ({ ...prev, [lot.id]: nextVal }));
-    } else {
-      addToast(`Cannot increment above the maximum allowed ceiling of ₹${maxBid.toLocaleString('en-IN')}`, 'warning');
-    }
+  const handleStep = (lot:LotItem,direction:1|-1) => {
+    const current = procurementNumber(bidInputs[lot.id]) || getBidLimit(lot);
+    const candidate=stepAmount(lot,current,direction);
+    if (candidate!==null) setBidInputs(prev=>({...prev,[lot.id]:candidate}));
+    else addToast('That price is outside the allowed bid range.', 'warning');
   };
 
   const handleRelinquishSeat = () => {
@@ -451,13 +438,13 @@ export const VendorBiddingApp: React.FC = () => {
       return;
     }
 
-    const targetAmount = getNextMaxBid(lot);
+    const targetAmount = getBidLimit(lot);
     if (!targetAmount || targetAmount <= 0) return;
 
     // Check if self-outbid strictly by vendorId
     if (myVendorId && lot.current_l1_vendor_id === myVendorId && selfOutbidConfirmLotId !== lot.id) {
       setSelfOutbidConfirmLotId(lot.id);
-      addToast(`You are already the leading L1 bidder at ₹${lot.myLastBid?.toLocaleString('en-IN')}. Click "Confirm Bid" to lower your price.`, 'warning');
+      addToast(`You already lead at ₹${lot.myLastBid?.toLocaleString('en-IN')}. Click "Confirm Bid" to ${sale?'raise':'lower'} your price.`, 'warning');
       return;
     }
 
@@ -471,23 +458,23 @@ export const VendorBiddingApp: React.FC = () => {
       return;
     }
 
-    const maxBid = getNextMaxBid(lot);
-    const amount = procurementNumber(bidInputs[lot.id] ?? maxBid);
+    const bidLimit = getBidLimit(lot);
+    const amount = procurementNumber(bidInputs[lot.id] ?? bidLimit);
 
     if (!(amount > 0)) {
       addToast('Please enter a valid bid amount greater than zero.', 'error');
       return;
     }
 
-    if (amount > maxBid) {
-      addToast(`Bid exceeds maximum allowed bid of ₹${maxBid.toLocaleString('en-IN')}.`, 'error');
+    if (!allowed(lot.auction_type,amount,bidLimit)) {
+      addToast(`${sale?'Bid must be at least':'Bid cannot exceed'} ₹${bidLimit.toLocaleString('en-IN')}.`, 'error');
       return;
     }
 
     // Check self-outbid strictly by vendorId
     if (myVendorId && lot.current_l1_vendor_id === myVendorId && selfOutbidConfirmLotId !== lot.id) {
       setSelfOutbidConfirmLotId(lot.id);
-      addToast(`You are already L1. Click "Confirm Bid" if you wish to voluntarily reduce your price.`, 'warning');
+      addToast(`You already lead. Confirm to improve your own offer.`, 'warning');
       return;
     }
 
@@ -524,7 +511,7 @@ export const VendorBiddingApp: React.FC = () => {
               href="/vendor/login"
               className="inline-block bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2 rounded-xl text-xs transition-colors shadow-md shadow-blue-600/30"
             >
-              Supplier Portal Sign In
+              Bidder Portal Sign In
             </a>
           </div>
         </div>
@@ -549,7 +536,7 @@ export const VendorBiddingApp: React.FC = () => {
                 </span>
               </div>
               <p className="text-[11px] text-slate-300">
-                Tender Event: <strong className="text-white">{auction?.title || auctionId}</strong>
+                <AuctionBadge type={auction?.auction_type}/><strong className="text-white">{auction?.title || auctionId}</strong>
                 <span className="text-slate-400 ml-1.5 font-mono">({auctionId})</span>
               </p>
             </div>
@@ -573,14 +560,14 @@ export const VendorBiddingApp: React.FC = () => {
 
             {currentStatus==='scheduled' && auction?.reschedule_required ? <strong role="status" className="rounded-lg bg-amber-100 p-2 text-amber-950">Awaiting a new start time</strong> : <AuctionCountdown status={currentStatus} seconds={clockSeconds} scheduledStart={clockStart ?? auction?.scheduled_start} />}
 
-            {/* Link to Supplier Hub */}
+            {/* Link to Bidder Hub */}
             <a
               href="/vendor/dashboard"
               className="bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs"
-              title="Return to Supplier Procurement Hub"
+              title="Return to Bidder Hub"
             >
               <span>🏢</span>
-              <span className="hidden sm:inline">Supplier Hub</span>
+              <span className="hidden sm:inline">Bidder Hub</span>
             </a>
 
             {/* Audio Toggle */}
@@ -599,7 +586,7 @@ export const VendorBiddingApp: React.FC = () => {
         <div className="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-2 text-xs text-slate-700 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-slate-600">Company:</span>
-            <strong className="text-slate-900 font-bold">{myCompanyName || 'Approved Supplier'}</strong>
+            <strong className="text-slate-900 font-bold">{myCompanyName || 'Approved Bidder'}</strong>
 
             {/* Concurrency Seat Status Indicator */}
             {isEnded || currentStatus==='cancelled' ? <span>Closed</span> : isPrimaryBidder ? (
@@ -634,7 +621,7 @@ export const VendorBiddingApp: React.FC = () => {
           </div>
 
           <div className="text-xs text-slate-600">
-            Buyer: <strong className="text-slate-900">{auction?.customer_name || 'Direct Enterprise Client'}</strong>
+            {sale?'Seller':'Buyer'}: <strong className="text-slate-900">{auction?.customer_name || 'Direct Enterprise Client'}</strong>
             {auction?.delivery_location && <span> • Plant: {auction.delivery_location}</span>}
           </div>
         </div>
@@ -694,7 +681,9 @@ export const VendorBiddingApp: React.FC = () => {
 
       {/* 2. BODY CONTENT: WAITING ROOM VS LIVE BIDDING VS CONCLUDED */}
       <main className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6 flex-1 w-full">
-        <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-900">{lots[0]?.rankOnly?'Rank Only · Start at or below the ceiling. Improve your own bid by at least the decrement. Earlier bids win ties.':'Price and Rank · Beat the lowest price by at least the decrement.'}</p>
+        <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-900">{lots[0]?.rankOnly
+          ? sale?'Rank Only · Start at or above the opening price. Raise your own offer by at least one step. Earlier bids win ties.':'Rank Only · Start at or below the ceiling. Reduce your own bid by at least one step. Earlier bids win ties.'
+          : sale?'Price and Rank · Beat the highest offer by at least the increment.':'Price and Rank · Beat the lowest price by at least the decrement.'}</p>
         {/* A. PRE-AUCTION WAITING ROOM SCREEN */}
         {isScheduled && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -702,7 +691,7 @@ export const VendorBiddingApp: React.FC = () => {
               <span className="text-4xl block">⏳</span>
               <h2 className="text-lg font-bold text-slate-900">Pre-Auction Waiting Room</h2>
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
-                This reverse e-auction has not started yet. Please review the procurement lots and specifications below. Bidding controls activate when the auction server opens bidding.
+                This auction has not started yet. Please review the lots and specifications below. Bidding controls activate when the auction server opens bidding.
               </p>
               {revision>0 && <p role="status" className="rounded-lg bg-blue-50 p-3 font-bold text-blue-950">Auction details refreshed. Review the schedule and lots.</p>}
               <p className="font-semibold text-blue-900">{auction?.reschedule_required?'Awaiting a new start time':'Scheduled start · '+tenderTimeLabel(clockStart ?? auction?.scheduled_start)}</p>
@@ -712,7 +701,7 @@ export const VendorBiddingApp: React.FC = () => {
 
         {currentStatus === 'cancelled' && <section className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950">
           <h2 className="font-bold">Auction cancelled by operations</h2>
-          <p className="text-xs mt-2">No further bids are accepted. No winner or purchase order is implied. Contact the buyer for more information.</p>
+          <p className="text-xs mt-2">No further bids are accepted. No winner or purchase order is implied. Contact the {sale?'seller':'buyer'} for more information.</p>
           <p className="mt-3 text-sm">For an official copy, contact NexTrade Operations with the auction reference.</p>
         </section>}
 
@@ -721,7 +710,7 @@ export const VendorBiddingApp: React.FC = () => {
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs text-center space-y-3">
               <span className="text-4xl block">🏁</span>
-              <h2 className="text-lg font-bold text-slate-900">Reverse Auction Concluded</h2>
+              <h2 className="text-lg font-bold text-slate-900">{sale?'Sale':'Purchase'} Auction Concluded</h2>
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
                 Bidding has closed. The buyer will decide whether to purchase.
               </p>
@@ -732,14 +721,14 @@ export const VendorBiddingApp: React.FC = () => {
 
         {auction && <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-900" aria-label="Tender contract terms">
           <h3 className="font-bold text-slate-900 text-base">Procurement Specifications & Commercial Conditions</h3>
-          <p className="text-xs text-slate-600">Read these terms before submitting a binding bid. Contact the buyer if clarification is required.</p>
+          <p className="text-xs text-slate-600">Read these terms before submitting a binding bid. Contact the {sale?'seller':'buyer'} if clarification is required.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             {([['Delivery / Facility',auction.delivery_location],['Payment Terms',auction.payment_terms],
               ['Delivery Conditions',auction.delivery_timeline],['Required Compliance',auction.compliance_requirements],
               ['Special Instructions',auction.special_instructions]] as [string,string|undefined][]).map(([label,value]) =>
               <div key={label} className="min-w-0 bg-slate-50 px-4 py-3 rounded-xl sm:last:col-span-2">
                 <strong className="block text-slate-600 text-xs mb-1">{label}</strong>
-                <p className="whitespace-pre-wrap break-words">{value || 'Not specified by the buyer'}</p>
+                <p className="whitespace-pre-wrap break-words">{value || 'Not specified'}</p>
               </div>)}
           </div>
         </section>}
@@ -766,7 +755,7 @@ export const VendorBiddingApp: React.FC = () => {
                   <span>Procurement Lots ({displayedLots.length})</span>
                 </h3>
                 <p className="text-xs text-slate-600">
-                  Strictly decreasing bids. Submissions are legally binding under tender contract terms.
+                  {sale?'Strictly increasing':'Strictly decreasing'} bids. Submissions are legally binding under tender contract terms.
                 </p>
               </div>
 
@@ -787,18 +776,18 @@ export const VendorBiddingApp: React.FC = () => {
                 </div>
               ) : (
                 displayedLots.map((lot) => {
-                  const maxBid = getNextMaxBid(lot);
-                  const currentInput = bidInputs[lot.id] ?? maxBid;
+                  const bidLimit = getBidLimit(lot);
+                  const currentInput = bidInputs[lot.id] ?? bidLimit;
                   const enteredAmount = procurementNumber(currentInput);
-                  const isMyL1 = Boolean(myVendorId && lot.current_l1_vendor_id === myVendorId);
-                  const wasOutbid = lot.myLastBid && !isMyL1;
+                  const isLeading = Boolean(myVendorId && lot.current_l1_vendor_id === myVendorId);
+                  const wasOutbid = lot.myLastBid && !isLeading;
                   const isFlashing = flashingLotId === lot.id;
 
                   return (
                     <div
                       key={lot.id}
                       className={`bg-white rounded-2xl border transition-all p-5 shadow-xs text-slate-800 space-y-4 ${
-                        isMyL1
+                        isLeading
                           ? 'border-emerald-500/80 ring-2 ring-emerald-500/20'
                           : wasOutbid
                           ? 'border-amber-400 ring-2 ring-amber-400/20'
@@ -822,13 +811,13 @@ export const VendorBiddingApp: React.FC = () => {
 
                         {/* Leading L1 Status Badge */}
                         <div className="flex items-center gap-2">
-                    {currentStatus==='cancelled' ? <strong>No award</strong> : lot.rankOnly ? <strong className="text-blue-800">{lot.myRank?'Your rank · L'+lot.myRank:'No bid submitted'}</strong> : isMyL1 ? (
+                    {currentStatus==='cancelled' ? <strong>No award</strong> : lot.rankOnly ? <strong className="text-blue-800">{lot.myRank?'Your rank · '+rankPrefix+lot.myRank:'No bid submitted'}</strong> : isLeading ? (
                             <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl shadow-2xs font-mono">
-                              <span>👑</span> YOU ARE L1 LEADER ({`₹${lot.current_lowest_bid?.toLocaleString('en-IN')}`})
+                              <span>👑</span> YOU ARE {rankPrefix}1 LEADER ({`₹${lot.current_lowest_bid?.toLocaleString('en-IN')}`})
                             </span>
                           ) : wasOutbid ? (
                             <span className="inline-flex items-center gap-1.5 bg-amber-500 text-amber-950 font-black text-xs px-3.5 py-1.5 rounded-xl shadow-2xs font-mono">
-                              <span>⚠️</span> OUTBID! (L1 is ₹{lot.current_lowest_bid?.toLocaleString('en-IN')})
+                              <span>⚠️</span> OUTBID! ({rankPrefix}1 is ₹{lot.current_lowest_bid?.toLocaleString('en-IN')})
                             </span>
                           ) : lot.current_lowest_bid ? (
                             <span className="inline-flex items-center gap-1.5 bg-slate-800 text-slate-200 font-bold text-xs px-3.5 py-1.5 rounded-xl font-mono">
@@ -860,7 +849,7 @@ export const VendorBiddingApp: React.FC = () => {
                         {/* Column 2: Current Lowest L1 Price */}
                         <div>
                           <span className="text-xs uppercase font-bold text-slate-600 block font-mono">
-                      {lot.rankOnly?'Your best bid':'Current Lowest (L1)'}
+                      {lot.rankOnly?'Your best bid':sale?'Current Highest (H1)':'Current Lowest (L1)'}
                           </span>
                           <span
                             className={`font-mono font-bold text-sm px-3 py-1 rounded-xl inline-block transition-all ${
@@ -873,10 +862,10 @@ export const VendorBiddingApp: React.FC = () => {
                           </span>
                           {currentStatus!=='cancelled' && lot.current_lowest_bid && (
                             <span className="text-xs text-slate-500 block mt-1 truncate">
-                              Leader: {isMyL1 ? `${myCompanyName} (You)` : 'Confidential L1 Bidder'}
+                              Leader: {isLeading ? `${myCompanyName} (You)` : 'Confidential bidder'}
                             </span>
                           )}
-                    {currentStatus!=='cancelled' && <p className="mt-1 font-bold text-blue-800">Your rank · {lot.myRank?'L'+lot.myRank:'—'}</p>}
+                    {currentStatus!=='cancelled' && <p className="mt-1 font-bold text-blue-800">Your rank · {lot.myRank?rankPrefix+lot.myRank:'—'}</p>}
                         </div>
 
                         {/* Column 3: Interactive Stepper (Active only when Live & Primary Bidder) */}
@@ -885,7 +874,7 @@ export const VendorBiddingApp: React.FC = () => {
                             <div className="space-y-2">
                               <div className="flex items-center justify-between">
                                 <span className="text-xs font-bold text-blue-700 font-mono">
-                                  ↓ Max Allowed: ₹{maxBid.toLocaleString('en-IN')}
+                                  {sale?'↑ Min Allowed':'↓ Max Allowed'}: ₹{bidLimit.toLocaleString('en-IN')}
                                 </span>
                                 {lot.myLastBid && (
                                   <span className="text-xs font-mono text-slate-600">
@@ -899,8 +888,8 @@ export const VendorBiddingApp: React.FC = () => {
                                 <div className="flex items-center border border-slate-300 rounded-xl overflow-hidden bg-white shadow-2xs">
                                   <button
                                     type="button"
-                                    onClick={() => handleStepDecrement(lot)}
-                                    disabled={!canBid}
+                                    onClick={() => handleStep(lot,-1)}
+                                    disabled={!canBid || (sale && enteredAmount <= bidLimit)}
                                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 font-bold text-slate-800 text-sm select-none cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                     title={`Decrease bid by ₹${lot.bid_decrement}`}
                                   >
@@ -910,15 +899,15 @@ export const VendorBiddingApp: React.FC = () => {
                                     step="any"
                                     aria-label={`Bid amount for ${lot.product_name}`}
                                     value={currentInput}
-                                    max={maxBid}
+                                    max={sale?undefined:bidLimit} min={sale?bidLimit:undefined}
                                     disabled={!canBid}
                                     onValueChange={value => handleInputChange(lot.id, value)}
                                     className="w-28 text-center py-2 text-xs font-mono font-bold text-slate-900 outline-none disabled:bg-slate-100 disabled:text-slate-500"
                                   />
                                   <button
                                     type="button"
-                                    onClick={() => handleStepIncrement(lot)}
-                                    disabled={!canBid || enteredAmount >= maxBid}
+                                    onClick={() => handleStep(lot,1)}
+                                    disabled={!canBid || (!sale && enteredAmount >= bidLimit)}
                                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 font-bold text-slate-800 text-sm select-none cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                     title={`Increase bid by ₹${lot.bid_decrement}`}
                                   >
@@ -930,22 +919,22 @@ export const VendorBiddingApp: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleQuickBid(lot)}
-                                  disabled={!canBid}
+                                  disabled={!canBid || !(bidLimit > 0)}
                                   className="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200 shadow-2xs transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1 font-mono disabled:opacity-40 disabled:cursor-not-allowed"
-                                  title={!canBid ? 'Teammate holds active bidding seat' : `Immediately submit bid at ₹${maxBid.toLocaleString('en-IN')}`}
+                                  title={!canBid ? 'Teammate holds active bidding seat' : `Immediately submit bid at ₹${bidLimit.toLocaleString('en-IN')}`}
                                 >
                                   <span>⚡ Quick Bid:</span>
-                                  <span>₹{maxBid.toLocaleString('en-IN')}</span>
+                                  <span>₹{bidLimit.toLocaleString('en-IN')}</span>
                                 </button>
 
                                 {/* Submit Custom Bid */}
                                 <button
                                   type="button"
                                   onClick={() => handleSubmitCustomBid(lot)}
-                                  disabled={!canBid || !(enteredAmount > 0) || enteredAmount > maxBid}
+                                  disabled={!canBid || !allowed(lot.auction_type,enteredAmount,bidLimit)}
                                   className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
                                 >
-                                  {selfOutbidConfirmLotId === lot.id ? 'Confirm Lower Bid' : 'Submit Bid'}
+                                  {selfOutbidConfirmLotId === lot.id ? (sale?'Confirm Higher Bid':'Confirm Lower Bid') : 'Submit Bid'}
                                 </button>
                               </div>
                             </div>
@@ -953,7 +942,7 @@ export const VendorBiddingApp: React.FC = () => {
                             <div className="text-center py-2 text-slate-600 font-medium">
                               {isEnded || currentStatus==='cancelled' ? (
                                 <span className="font-bold text-slate-700 font-mono">
-                                  {currentStatus==='cancelled' ? 'Cancelled' : isMyL1 ? 'L1 Bidder: Subject to Buyer Award' : 'Bidding Closed'}
+                                  {currentStatus==='cancelled' ? 'Cancelled' : isLeading ? (sale?'H1 Bidder · Seller decision pending':'L1 Bidder · Buyer decision pending') : 'Bidding Closed'}
                                 </span>
                               ) : (
                                 'Bidding controls will activate when tender is Live.'

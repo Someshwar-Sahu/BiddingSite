@@ -14,6 +14,8 @@ const positive = (value: unknown) => auctionNumber(value) > 0;
 
 export function amendmentPlan(db:Database.Database,auction:any,type:string,details:any) {
   if (!details || typeof details!=='object' || Array.isArray(details)) throw new TenderWorkflowError('Provide valid amendment details.');
+  if ('auction_type' in details) throw new TenderWorkflowError('Auction type is locked.',409);
+  const sale=auction.auction_type==='forward';
   const changes:Change[]=[];
   const dependencies:Value[]=[];
   const add=(key:string,label:string,before:Value,proposed:Value,kind?:Change['kind'])=>changes.push({key,label,before,proposed,kind});
@@ -34,20 +36,24 @@ export function amendmentPlan(db:Database.Database,auction:any,type:string,detai
   if (type==='quantity_ceiling'||type==='comprehensive') {
     if (present(details.lots) && !Array.isArray(details.lots)) throw new TenderWorkflowError('Provide a valid list of lot changes.');
     const seen=new Set();
-    for (const input of details.lots??[]) {
+    for (const submitted of details.lots??[]) {
+      if (submitted?.bid_decrement !== undefined && (sale || submitted.bid_step !== undefined))
+        throw new TenderWorkflowError('Provide a single bid step for the selected auction type.');
+      const input=submitted?.bid_step===undefined ? submitted : {...submitted,bid_decrement:submitted.bid_step};
       if (typeof input?.id!=='string'||!input.id.trim()||seen.has(input.id))
         throw new TenderWorkflowError('Each amended lot must have a distinct lot identifier.');
       seen.add(input.id);
-      const lot=db.prepare('SELECT * FROM lots WHERE id=? AND auction_id=?').get(input.id,auction.id) as any;
+      if ('auction_type' in input) throw new TenderWorkflowError('Auction type is locked.',409);
+      const lot=db.prepare('SELECT * FROM editor_lots WHERE id=? AND auction_id=?').get(input.id,auction.id) as any;
       if (!lot) throw new TenderWorkflowError('An amended lot is no longer available. Submit a new request.',409);
       const patch={id:input.id,quantity:null as number|null,reserve_price:null as number|null,bid_decrement:null as number|null};
       for (const key of Object.keys(lotFields) as (keyof typeof lotFields)[]) {
         if (!present(input[key])) continue;
         if (!positive(input[key])) throw new TenderWorkflowError(`${lotFields[key]} must be a positive number.`);
-        if (key==='reserve_price' && Number(input[key])>Number(lot.start_price))
-          throw new TenderWorkflowError('Reserve cannot exceed the starting price.');
+        if (key==='reserve_price' && (sale ? Number(input[key])<Number(lot.start_price) : Number(input[key])>Number(lot.start_price)))
+          throw new TenderWorkflowError(sale?'Reserve cannot be below the starting price.':'Reserve cannot exceed the starting price.');
         patch[key]=Number(input[key]);
-        add(`${lot.id}:${key}`,`${lot.product_name} · ${lotFields[key]}`,lot[key],patch[key],key==='quantity'?undefined:'money');
+        add(`${lot.id}:${key}`,`${lot.product_name} · ${sale && key==='bid_decrement'?'Bid increment':lotFields[key]}`,lot[key],patch[key],key==='quantity'?undefined:'money');
         if (key==='reserve_price') dependencies.push(lot.start_price);
       }
       if (patch.quantity===null && patch.reserve_price===null && patch.bid_decrement===null)

@@ -4,7 +4,7 @@ import type {Response} from 'express';
 import {randomUUID} from 'node:crypto';
 import {readFile,unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {generateAuctionSettlementPdfFromDb} from './report-generator.js';
+import {generateAuctionSettlementPdfFromDb,settlementReference} from './report-generator.js';
 import {persistNotification,publishNotification} from './notifications.js';
 import {responsibleRecipient} from './responsibility.js';
 
@@ -54,7 +54,13 @@ async function render(db:DB,id:string,generate:typeof generateAuctionSettlementP
   if(!auction) throw Error('Concluded auction required.');
   db.prepare('INSERT OR IGNORE INTO settlement_reports(auction_id,notify) VALUES(?,0)').run(id);
   const saved=db.prepare('SELECT pdf FROM settlement_reports WHERE auction_id=?').pluck().get(id);
-  if(Buffer.isBuffer(saved)) return saved;
+  const matches=(bytes:Buffer)=>bytes.includes('('+settlementReference(id,auction.auction_type)+')');
+  if(Buffer.isBuffer(saved)) {
+    // The pre-direction release only issued Purchase PDFs. Preserve those originals.
+    if(matches(saved) || (auction.auction_type==='reverse' && !saved.includes('NexTradeSettlement-'))) return saved;
+    // A mismatched document must never be downloaded or trigger another notice.
+    db.prepare('UPDATE settlement_reports SET pdf=NULL,ready_at=NULL,notify=0 WHERE auction_id=?').run(id);
+  }
   const revision=db.prepare(`SELECT coalesce(max(d.id),0) FROM supplier_deletion_audit d,
     json_each(d.affected_lots_json) item JOIN lots l ON l.id=item.value WHERE l.auction_id=?`).pluck();
   const startedAtRevision=revision.get(id);
@@ -64,6 +70,7 @@ async function render(db:DB,id:string,generate:typeof generateAuctionSettlementP
     const bytes=await readFile(file);
     if(!bytes.subarray(0,5).equals(Buffer.from('%PDF-')) || !bytes.subarray(-64).includes('%%EOF'))
       throw Error('Incomplete report');
+    if(!matches(bytes)) throw Error('Settlement auction mismatch');
     const notice=db.transaction(()=>{
       if(revision.get(id)!==startedAtRevision) throw Error('Settlement changed during rendering');
       const row=db.prepare(`UPDATE settlement_reports SET pdf=?,ready_at=? WHERE auction_id=? AND ready_at IS NULL
@@ -73,7 +80,7 @@ async function render(db:DB,id:string,generate:typeof generateAuctionSettlementP
       const target=responsibleRecipient(db,auction.customer_org_id,'auction',id);
       if(!target.recipient_user_ids.length) return null;
       return persistNotification(db,{...target,recipient_role:'customer',reference_id:id,type:'auction_concluded',
-        title:'Auction report ready: '+id,message:'Review the final bids in your portal. Contact NexTrade Operations for an official copy.',
+        title:(auction.auction_type==='forward'?'Sale':'Purchase')+' auction report ready: '+id,message:'Review the final bids in your portal. Contact NexTrade Operations for an official copy.',
         target_url:'/customer/auctions/'+encodeURIComponent(id),dedupeKey:JSON.stringify(['report',id])});
     }).immediate();
     publishNotification(channels.get(db)??null,notice);

@@ -14,7 +14,7 @@ const assetMarker=path.join(bundle,'.nextrade-ui-assets-fingerprint');
 const fingerprintAssets=()=>fingerprint(root,['dist/client'],new Set([
   'dist/client/.nextrade-ui-source-fingerprint','dist/client/.nextrade-ui-assets-fingerprint'
 ]));
-const desired=fingerprint(root,['client','vite.config.ts','package.json','package-lock.json','src/routes/public.routes.ts']);
+const desired=fingerprint(root,['client','vite.config.ts','package.json','package-lock.json','src/routes/public.routes.ts','src/auction-rules.ts']);
 const have=fs.existsSync(marker)?fs.readFileSync(marker,'utf8').trim():'';
 function completeBundle() {
   return ['index.html','vendor.html','customer.html','admin.html','observer.html'].every(name=>{

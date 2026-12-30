@@ -40,7 +40,7 @@ export const AddSupplierModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to add supplier');
+      if (!res.ok) throw new Error(data.error || 'Failed to add bidder');
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -54,7 +54,7 @@ export const AddSupplierModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
       <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-slate-200 text-xs">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 className="text-sm font-bold text-slate-900">Authorize & Add Supplier to Corporate Pool</h3>
+          <h3 className="text-sm font-bold text-slate-900">Authorize & Add Bidder to Corporate Pool</h3>
           <button
             type="button"
             onClick={onClose}
@@ -72,7 +72,7 @@ export const AddSupplierModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Company / Vendor Name *</label>
+            <label className="font-bold text-slate-700 block mb-1">Company / Bidder Name *</label>
             <input
               type="text"
               required
@@ -144,13 +144,13 @@ export const AddSupplierModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }
           {/* Dual-Track Enterprise Guidance */}
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-500 space-y-1">
             <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-              <span>💡</span> Dual-Track Supplier Onboarding:
+              <span>💡</span> Dual-Track Bidder Onboarding:
             </div>
             <p>
-              • <strong>GSTIN & PAN Provided:</strong> Supplier is pre-approved and receives an email invitation to set their confidential 6-digit access PIN.
+              • <strong>GSTIN & PAN Provided:</strong> Bidder is pre-approved and receives an email invitation to set their confidential 6-digit access PIN.
             </p>
             <p>
-              • <strong>Tax Details Left Blank:</strong> Supplier receives an email invitation to complete their legal business registration and submit tax credentials for NexTrade Operations Desk review.
+              • <strong>Tax Details Left Blank:</strong> Bidder receives an email invitation to complete their legal business registration and submit tax credentials for NexTrade Operations Desk review.
             </p>
           </div>
 

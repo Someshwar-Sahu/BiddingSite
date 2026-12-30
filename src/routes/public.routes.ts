@@ -1,4 +1,5 @@
 import {portalGuides} from '../portal-guides.js';
+import {sendOverview} from '../website-brochure.js';
 import {vendorReturnPath} from '../vendor-return-path.js';
 import {attendance,privateLots} from '../participation.js';
 import { resolveOnboardingType } from '../vendor-onboarding.js';
@@ -60,12 +61,15 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     const viteDistNested = path.resolve('dist/client/client/index.html');
     if (fs.existsSync(viteDistTop)) return res.sendFile(viteDistTop);
     if (fs.existsSync(viteDistNested)) return res.sendFile(viteDistNested);
-    res.redirect('/admin/auctions');
+    res.status(503).send('The website is temporarily unavailable. Please try again later.');
   };
 
-  router.get(['/help','/privacy'],sendLandingBundle);
+  router.get('/demo',(_req,res)=>res.redirect('/contact'));
+  router.get('/brochure.pdf',(_req,res)=>sendOverview(res));
+  router.get(['/help','/privacy','/about','/services','/sign-in','/account-help','/purchase-auctions','/sale-auctions',
+    '/how-it-works','/features','/industries','/contact','/bid-example','/faq','/terms'],sendLandingBundle);
   function registerGuide(realm:keyof typeof portalGuides, guard:import('express').RequestHandler){
-    router.get('/help/'+realm,guard,sendLandingBundle);
+    router.get(['/help/'+realm,'/help/'+realm+'/privacy'],guard,sendLandingBundle);
     router.get('/api/'+realm+'/help',guard,(_req,res)=>{
       res.set('Cache-Control','private, no-store').json(portalGuides[realm]);
     });
@@ -247,10 +251,10 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
       <title>Auction unavailable | NexTrade Auctions</title><link rel="stylesheet" href="/assets/portal.css"></head>
     <body class="bg-slate-50 text-slate-900 min-h-screen flex items-center justify-center p-4">
       <main class="w-full max-w-md rounded-xl border border-slate-300 bg-white p-6">
-        <p class="text-sm font-semibold text-blue-700">NexTrade Auctions · Supplier Portal</p>
+        <p class="text-sm font-semibold text-blue-700">NexTrade Auctions · Bidder Portal</p>
         <h1 class="my-3 text-xl font-bold">Auction unavailable</h1>
-        <p class="text-sm text-slate-600">This link is unavailable for your account. Check your assigned auctions in the Supplier Hub.</p>
-        <a href="/vendor/dashboard" class="mt-5 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Return to Supplier Hub</a>
+        <p class="text-sm text-slate-600">This link is unavailable for your account. Check your assigned auctions in the Bidder Hub.</p>
+        <a href="/vendor/dashboard" class="mt-5 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Return to Bidder Hub</a>
       </main>
     </body></html>`);
 
@@ -480,10 +484,10 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
     const rawLots = repo.getLotsForAuction(req.params.id);
 
     if(viewerRole==='external'){
-      const {id,title,status,scheduled_start,current_end,reschedule_required,bid_visibility}=auction;
+      const {id,title,status,scheduled_start,current_end,reschedule_required,bid_visibility,auction_type}=auction;
       const bids=bid_visibility==='rank_only'?[]:db.prepare(`SELECT b.id,b.amount,b.created_at,l.product_name,l.uom
         FROM bids b JOIN lots l ON b.lot_id=l.id WHERE l.auction_id=? ORDER BY b.id DESC LIMIT 100`).all(id);
-      return res.json({external:true,auction:{id,title,status,scheduled_start,current_end,reschedule_required,bid_visibility},
+      return res.json({external:true,auction:{id,title,status,scheduled_start,current_end,reschedule_required,bid_visibility,auction_type},
         lots:privateLots(db,id,rawLots),bids});
     }
     if (viewerRole === 'vendor') {
@@ -494,7 +498,7 @@ export function createPublicRouter(repo: AuctionRepository, db: Database.Databas
           FROM bids b
           JOIN lots l ON b.lot_id = l.id
           WHERE l.auction_id = ? AND b.vendor_id = ?
-          ORDER BY b.created_at DESC
+          ORDER BY b.created_at DESC, b.id DESC
           LIMIT 50
         `)
         .all(req.params.id, viewerVendorId);

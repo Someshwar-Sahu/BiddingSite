@@ -3,6 +3,7 @@ import { Router, type Response } from 'express';
 import type Database from 'better-sqlite3';
 import { sendCustomerActivationEmail, sendEmail } from '../email-service.js';
 import { hashPassword } from '../auth.js';
+import {passwordIssue} from '../customer-password.js';
 import { findRegistrationSession, issueRegistrationVerification, sendRegistrationVerification, verifyRegistrationEmail } from '../customer-registration-auth.js';
 import { suggestedCompanies } from '../company-matching.js';
 import { activationUrl, emailField, emailInUse, fields, provisionCompany, provisionEmployee, ProvisioningError, textField } from '../customer-provisioning.js';
@@ -41,8 +42,8 @@ export function createPublicRegistrationRouter(db: Database.Database) {
       const phone=textField(input.phone,'phone number',40,false);
       const gstin=textField(input.gstin,'GSTIN',15,false).toUpperCase();
       const password=input.password;
-      if (typeof password!=='string' || password.length<8 || password.length>128 || !password.trim())
-        throw new ProvisioningError('Use a password between 8 and 128 characters.');
+      const issue=passwordIssue(password,{email,company:name,name:applicant});
+      if (typeof password!=='string'||issue)throw new ProvisioningError(issue);
       if (password!==input.confirm_password) throw new ProvisioningError('Passwords must match.');
       if (!allowed('email:'+email,4)) return accepted();
       const passwordHash=hashPassword(password);

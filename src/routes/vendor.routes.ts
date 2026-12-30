@@ -326,7 +326,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         SELECT 
           i.token, i.expires_at,
           a.id as auction_id, a.title, a.category, a.status,
-          a.reschedule_required, a.scheduled_start, a.current_end, a.duration_minutes, a.delivery_location,
+          a.auction_type, a.reschedule_required, a.scheduled_start, a.current_end, a.duration_minutes, a.delivery_location,
           o.name as customer_name
         FROM auction_invites i
         JOIN auctions a ON i.auction_id = a.id
@@ -347,7 +347,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
       const tendersWithStats = invites.map((inv) => {
         const lots = db.prepare(`
           SELECT id, lot_number, product_name, quantity, uom, start_price, 
-                 current_lowest_bid, current_l1_vendor_id, status
+                 current_best_bid AS current_lowest_bid, current_leading_bidder_id AS current_l1_vendor_id, status
           FROM lots
           WHERE auction_id = ?
         `).all(inv.auction_id) as any[];
@@ -359,7 +359,7 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
         const isManned = getPresenceCheck ? getPresenceCheck(inv.auction_id, vendorId) : false;
 
         return {
-          auctionId: inv.auction_id,
+          auctionId: inv.auction_id, auction_type: inv.auction_type,
           title: inv.title,
           category: inv.category || 'General Procurement',
           status: inv.status,
@@ -397,18 +397,22 @@ export function createVendorPortalRouter(db: Database.Database, getPresenceCheck
     const vendor=(req as any).vendorId;
     const page=Number(req.query.page??0);
     const status=req.query.status??'';
+    const type=req.query.auction_type??'';
+    if (typeof type!=='string'||!['','reverse','forward'].includes(type))
+      return res.status(400).json({error:'Invalid auction type filter.'});
     const query=typeof req.query.q==='string'?req.query.q.trim().slice(0,120).toLowerCase():'';
     if (!Number.isSafeInteger(page)||page<0||page>10000||typeof status!=='string'||!['','ended','cancelled'].includes(status))
       return res.status(400).json({error:'Invalid supplier history filter.'});
-    const rows=db.prepare(`SELECT a.id AS auctionId,a.title,a.status,a.current_end AS currentEnd,
+    const rows=db.prepare(`SELECT count(*) OVER() AS matched,a.id AS auctionId,a.auction_type,a.title,a.status,a.current_end AS currentEnd,
       coalesce(o.name,'Enterprise Buyer') AS customerName,
       (SELECT count(*) FROM lots l WHERE l.auction_id=a.id) AS totalLots,
-      CASE WHEN a.status='cancelled' THEN 0 ELSE (SELECT count(*) FROM lots l WHERE l.auction_id=a.id AND l.current_l1_vendor_id=@vendor) END AS myL1Wins
+      CASE WHEN a.status='cancelled' THEN 0 ELSE (SELECT count(*) FROM lots l WHERE l.auction_id=a.id AND l.current_leading_bidder_id=@vendor) END AS myL1Wins
       FROM auctions a LEFT JOIN organizations o ON o.id=a.customer_org_id WHERE EXISTS
         (SELECT 1 FROM auction_invites i WHERE i.auction_id=a.id AND i.vendor_id=@vendor AND i.role='vendor' AND i.is_revoked=0) AND a.status IN ('ended','cancelled') AND (@status='' OR a.status=@status)
       AND instr(lower(a.id||' '||a.title||' '||coalesce(o.name,'')||' '||coalesce(a.category,'')||' '||coalesce(a.delivery_location,'')),@query)>0
-      ORDER BY datetime(a.current_end) DESC,a.id LIMIT 21 OFFSET @offset`).all({vendor,status,query,offset:page*20});
-    res.json({rows:rows.slice(0,20),more:rows.length>20});
+      AND (@type='' OR a.auction_type=@type)
+      ORDER BY datetime(a.current_end) DESC,a.id LIMIT 21 OFFSET @offset`).all({vendor,status,query,type,offset:page*20}) as {matched:number}[];
+    res.json({rows:rows.slice(0,20).map(({matched,...row})=>row),more:rows.length>20,total:rows[0]?.matched??0});
   });
 
   // Previously saved supplier links must never serve a document.

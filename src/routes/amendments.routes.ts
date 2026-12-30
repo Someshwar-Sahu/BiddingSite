@@ -20,14 +20,14 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
   canAmend:(req:Request,id:string)=>boolean) {
   const auctionByCompany=db.prepare('SELECT * FROM auctions WHERE id=? AND customer_org_id=?');
   const amendmentById=db.prepare('SELECT * FROM tender_amendments WHERE id=?');
-  const select=`SELECT m.*,a.title AS auction_title,a.status AS auction_status,o.name AS customer_org_name
+  const select=`SELECT m.*,a.auction_type,a.title AS auction_title,a.status AS auction_status,o.name AS customer_org_name
     FROM tender_amendments m LEFT JOIN auctions a ON a.id=m.auction_id AND a.customer_org_id=m.customer_org_id
     JOIN organizations o ON o.id=m.customer_org_id`;
   const org=(req:Request)=>String((req as any).customerOrgId||'');
   const wrap=(fn:(req:Request,res:Response)=>void)=>(req:Request,res:Response)=>{
     try {fn(req,res);} catch(error) {
       if (error instanceof TenderWorkflowError) res.status(error.status).json({error:error.message});
-      else {console.error('Amendment request could not be processed:',error instanceof Error?error.message:'unknown error');
+      else {console.error('Amendment request could not be processed.');
         res.status(500).json({error:'Unable to process the amendment request.'});}
     }
   };
@@ -50,7 +50,7 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
     const summary=[...new Set(requestedChanges.map(change=>change.label))];
     if (summaryOnly) {
       const {id,auction_id,auction_title,amendment_type,created_at,status}=rest;
-      return {id,auction_id,auction_title,amendment_type,created_at,status,
+      return {id,auction_id,auction_type:rest.auction_type,auction_title,amendment_type,created_at,status,
         decided_at:rest.decided_at??rest.applied_at,summary};
     }
     let review: {changes:Snapshot['changes'];live:boolean;token:string|null;blocked:string|null}|undefined;
@@ -77,13 +77,16 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
 
   router.get('/customer/amendments',wrap((req,res)=>{
     const rawPage=req.query.page??'1',status=req.query.status??'all';
+    const type=req.query.auction_type??'';
+    if (typeof type!=='string'||!['','reverse','forward'].includes(type))
+      throw new TenderWorkflowError('Invalid auction type filter.');
     if (typeof rawPage!=='string'||!/^[1-9]\d{0,7}$/.test(rawPage)||typeof status!=='string'||
       (status!=='all'&&!states.includes(status))) throw new TenderWorkflowError('Invalid amendment page or status.');
     const page=Number(rawPage);
     const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,180).toLowerCase():'';
-    const where=`WHERE m.customer_org_id=? AND (?='all' OR m.status=?)
+    const where=`WHERE m.customer_org_id=? AND (?='all' OR m.status=?) AND (?='' OR a.auction_type=?)
       AND (?='' OR instr(lower(m.id||' '||m.auction_id||' '||coalesce(a.title,'')||' '||m.reason||' '||m.amendment_type||' '||coalesce(m.admin_notes,'')),?)>0)`;
-    const params=[org(req),status,status,q,q];
+    const params=[org(req),status,status,type,type,q,q];
     const total=db.prepare(`SELECT COUNT(*) FROM tender_amendments m LEFT JOIN auctions a
       ON a.id=m.auction_id AND a.customer_org_id=m.customer_org_id ${where}`).pluck().get(...params);
     const rows=db.prepare(`${select} ${where} ORDER BY m.created_at DESC,m.rowid DESC LIMIT ? OFFSET ?`)
@@ -113,6 +116,7 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
 
   router.post('/customer/auctions/:id/amendments',wrap((req,res)=>{
     const {amendment_type:type,details,reason}=req.body??{};
+    if (req.body?.auction_type!==undefined) throw new TenderWorkflowError('Auction type is locked.',409);
     if (!types.includes(type)||typeof reason!=='string'||!reason.trim()) throw new TenderWorkflowError('Select an amendment category and provide a business justification.');
     const company=org(req), id=`amd_${randomUUID()}`, auctionId=String(req.params.id);
     const auction=db.transaction(()=>{
@@ -138,6 +142,7 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
   }));
 
   function decide(req:Request,res:Response,approved:boolean) {
+    if (req.body?.auction_type!==undefined) throw new TenderWorkflowError('Auction type is locked.',409);
     const notes=typeof req.body?.admin_notes==='string'?req.body.admin_notes.trim():'';
     let changedId='';
     const notice=db.transaction(()=>{
@@ -163,7 +168,7 @@ export function registerAmendmentRoutes(router:Router,db:Database.Database,io:Se
         }
         for (const lot of plan.lotUpdates) {
           db.prepare(`UPDATE lots SET quantity=coalesce(?,quantity),reserve_price=coalesce(?,reserve_price),
-            bid_decrement=coalesce(?,bid_decrement) WHERE id=? AND auction_id=?`)
+            bid_step=coalesce(?,bid_step) WHERE id=? AND auction_id=?`)
             .run(lot.quantity,lot.reserve_price,lot.bid_decrement,lot.id,row.auction_id);
         }
         if (Object.keys(plan.terms).length) db.prepare(`UPDATE auctions SET delivery_location=coalesce(?,delivery_location),

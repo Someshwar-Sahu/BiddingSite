@@ -1,11 +1,9 @@
 import {privateLots,standings,enterVisit,leaveVisit} from '../participation.js';
 import { customerNotificationRoom } from '../notifications.js';
-import { refreshActiveInvitations } from '../auction-invitations.js';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import Database from 'better-sqlite3';
 import { AuctionRepository, parseUtcTimestamp } from '../auction-repository.js';
 import { verifyInviteToken, type InviteRecord } from '../magic-link.js';
-import { evaluateAntiSniping, type AuctionTimerConfig } from '../auction-timer.js';
 import { parseCookies, validateSession } from '../auth.js';
 import { registrationCookie } from '../customer-registration-auth.js';
 
@@ -243,7 +241,7 @@ export function registerAuctionSockets(
         // still carries a stale key. A vendor may recover only their OWN old link.
         const buyerSession = validateSession(db, cookies['nta_customer_session'], 'customer');
         const adminSessionForRoom = validateSession(db, cookies['nta_admin_session'], 'admin');
-        const roomAuction = db.prepare('SELECT customer_org_id,status FROM auctions WHERE id = ?').get(data.auctionId) as any;
+        const roomAuction = db.prepare('SELECT customer_org_id,status,auction_type FROM auctions WHERE id = ?').get(data.auctionId) as any;
         if (data.token && roomAuction &&
             (adminSessionForRoom || (buyerSession && buyerSession.organizationId === roomAuction.customer_org_id))) {
           data.token = undefined;
@@ -284,7 +282,7 @@ export function registerAuctionSockets(
                 roomAuth: {realm:'customer', sessionId:custSession.sessionId, organizationId:custSession.organizationId},
               };
               const lots = repo.getLotsForAuction(data.auctionId);
-              return socket.emit('room_joined', {
+              return socket.emit('room_joined', { auction_type:roomAuction.auction_type,
                 role: 'customer_observer',
                 companyName: `${auc.org_name} (Observer)`,
                 lots,
@@ -304,7 +302,7 @@ export function registerAuctionSockets(
               roomAuth: {realm:'admin', sessionId:adminSession.sessionId},
             };
             const lots = repo.getLotsForAuction(data.auctionId);
-            return socket.emit('room_joined', {
+            return socket.emit('room_joined', { auction_type:roomAuction.auction_type,
               role: 'customer_observer',
               companyName: 'NTA Operations (Spectator)',
               lots,
@@ -404,7 +402,7 @@ export function registerAuctionSockets(
 
         // Historical invitations can display the terminal notice without acquiring a seat.
         if (auth.role==='vendor' && ['ended','cancelled'].includes(roomAuction?.status)) {
-          return socket.emit('room_joined',{
+          return socket.emit('room_joined',{auction_type:roomAuction.auction_type,
             auctionId:data.auctionId,role:'vendor',vendorId:invite.vendor_id,companyName,
             status:roomAuction.status,lots:privateLots(db,data.auctionId,repo.getLotsForAuction(data.auctionId),invite.vendor_id),
             isPrimaryBidder:false,activeBidderSeatHeld:false
@@ -485,7 +483,7 @@ export function registerAuctionSockets(
         const rawLots = repo.getLotsForAuction(data.auctionId);
         const lots=privateLots(db,data.auctionId,rawLots,auth.role==='vendor'?invite.vendor_id:undefined);
 
-        socket.emit('room_joined', {
+        socket.emit('room_joined', { auction_type:roomAuction.auction_type,
           auctionId: data.auctionId,
           role: auth.role,
           vendorId: invite.vendor_id,
@@ -565,7 +563,7 @@ export function registerAuctionSockets(
       }
     });
 
-    // 2. Submit reverse auction bid
+    // 2. Submit a bid using only the direction stored on the auction.
     socket.on('submit_bid', (data: { lotId: string; amount: number }) => {
       const session = socket.data;
 
@@ -590,72 +588,76 @@ export function registerAuctionSockets(
         });
       }
 
-      // Token revocation/expiry must take effect even on sockets that joined earlier.
-      if (session.role !== 'vendor' || !session.vendorId) {
-        return socket.emit('error_message', {
-          code: 'UNAUTHORIZED',
-          message: 'Only invited suppliers can place bids.',
-        });
-      }
-      const exactInvite = db.prepare(`
-        SELECT i.expires_at, i.is_revoked, v.status, v.password_hash
-        FROM auction_invites i JOIN vendors v ON v.id = i.vendor_id
-        WHERE i.token = ? AND i.auction_id = ? AND i.vendor_id = ? AND i.role = 'vendor'
-      `).get(session.inviteToken, session.auctionId, session.vendorId) as any;
-      if (!exactInvite || exactInvite.is_revoked || new Date() > parseUtcTimestamp(exactInvite.expires_at) ||
-          exactInvite.status !== 'approved' || !exactInvite.password_hash) {
-        return socket.emit('error_message', {code: 'INVALID_TOKEN', message: 'Your invitation expired, was revoked or your supplier access is inactive.'});
-      }
-      const vendorCookies = parseCookies(socket.handshake.headers.cookie);
-      const checkedSession = validateSession(db, vendorCookies['nta_vendor_session'], 'vendor');
-      if (!checkedSession || checkedSession.organizationId !== session.vendorId ||
-          checkedSession.sessionId !== session.bidderSessionId) {
-        return socket.emit('error_message', {code: 'LOGIN_REQUIRED', message: 'Your supplier session expired. Sign in again.'});
-      }
-
-      // Concurrency check: only the current Primary Bidder socket can submit bids.
-      const liveSeat = activeBiddingSeats.get(`${session.auctionId}:${session.vendorId}`);
-      if (!session.isPrimaryBidder || liveSeat?.socketId !== socket.id) {
-        return socket.emit('error_message', {
-          code: 'NOT_PRIMARY_BIDDER',
-          message: 'Your terminal is in Read-Only Mirror mode. A teammate is holding the active bidding seat for your company.',
-        });
-      }
-
-      // Strict Enterprise Clock & Status Check
-      const activeAuction = db
-        .prepare('SELECT status, current_end FROM auctions WHERE id = ?')
-        .get(session.auctionId) as { status: string; current_end: string } | undefined;
-
-      if (!activeAuction || (activeAuction.status !== 'live' && activeAuction.status !== 'extended')) {
-        return socket.emit('error_message', {
-          code: 'AUCTION_NOT_LIVE',
-          message: `Bidding is strictly closed. This tender is currently in "${activeAuction?.status || 'unknown'}" status.`,
-        });
-      }
-
-      if (new Date() >= parseUtcTimestamp(activeAuction.current_end)) {
-        return socket.emit('error_message', {
-          code: 'AUCTION_EXPIRED',
-          message: 'The official bidding window has expired. No further bids are accepted.',
-        });
-      }
-
-      const prevLot = db
-        .prepare('SELECT current_l1_vendor_id, auction_id FROM lots WHERE id = ?')
-        .get(data.lotId) as { current_l1_vendor_id: string | null; auction_id: string } | undefined;
-
-      if (!prevLot || prevLot.auction_id !== session.auctionId) {
-        return socket.emit('error_message', {
-          code: 'LOT_NOT_IN_AUCTION',
-          message: 'Invalid procurement lot for this auction room.',
-        });
-      }
-
-      const previousL1VendorId = prevLot.current_l1_vendor_id;
-
+      let bidResult: ReturnType<AuctionRepository['placeBid']>;
       try {
-        const bidResult = repo.placeBid(data.lotId, session.vendorId, data.amount);
+        bidResult = db.transaction(() => {
+          // Token revocation/expiry must take effect even on sockets that joined earlier.
+          if (session.role !== 'vendor' || !session.vendorId) {
+            throw Object.assign(new Error(), {
+              code: 'UNAUTHORIZED',
+              message: 'Only invited suppliers can place bids.',
+            });
+          }
+          const exactInvite = db.prepare(`
+            SELECT i.expires_at, i.is_revoked, v.status, v.password_hash
+            FROM auction_invites i JOIN vendors v ON v.id = i.vendor_id
+            WHERE i.token = ? AND i.auction_id = ? AND i.vendor_id = ? AND i.role = 'vendor' AND v.approval_revoked=0
+          `).get(session.inviteToken, session.auctionId, session.vendorId) as any;
+          if (!exactInvite || exactInvite.is_revoked || !(new Date() < parseUtcTimestamp(exactInvite.expires_at)) ||
+              exactInvite.status !== 'approved' || !exactInvite.password_hash) {
+            throw Object.assign(new Error(), {code: 'INVALID_TOKEN', message: 'Your invitation expired, was revoked or your supplier access is inactive.'});
+          }
+          const vendorCookies = parseCookies(socket.handshake.headers.cookie);
+          const checkedSession = validateSession(db, vendorCookies['nta_vendor_session'], 'vendor');
+          if (!checkedSession || checkedSession.organizationId !== session.vendorId ||
+              checkedSession.sessionId !== session.bidderSessionId) {
+            throw Object.assign(new Error(), {code: 'LOGIN_REQUIRED', message: 'Your supplier session expired. Sign in again.'});
+          }
+
+          // Concurrency check: only the current Primary Bidder socket can submit bids.
+          const liveSeat = activeBiddingSeats.get(`${session.auctionId}:${session.vendorId}`);
+          if (!session.isPrimaryBidder || liveSeat?.socketId !== socket.id) {
+            throw Object.assign(new Error(), {
+              code: 'NOT_PRIMARY_BIDDER',
+              message: 'Your terminal is in Read-Only Mirror mode. A teammate is holding the active bidding seat for your company.',
+            });
+          }
+
+          // Strict Enterprise Clock & Status Check
+          const activeAuction = db
+            .prepare('SELECT status, current_end FROM auctions WHERE id = ?')
+            .get(session.auctionId) as { status: string; current_end: string } | undefined;
+
+          if (!activeAuction || (activeAuction.status !== 'live' && activeAuction.status !== 'extended')) {
+            throw Object.assign(new Error(), {
+              code: 'AUCTION_NOT_LIVE',
+              message: `Bidding is strictly closed. This tender is currently in "${activeAuction?.status || 'unknown'}" status.`,
+            });
+          }
+
+          if (new Date() >= parseUtcTimestamp(activeAuction.current_end)) {
+            throw Object.assign(new Error(), {
+              code: 'AUCTION_EXPIRED',
+              message: 'The official bidding window has expired. No further bids are accepted.',
+            });
+          }
+
+          const lot=db.prepare('SELECT auction_id FROM lots WHERE id=?').pluck().get(data.lotId);
+          if (lot!==session.auctionId) {
+            throw Object.assign(new Error('Invalid lot for this auction room.'),{code:'LOT_NOT_IN_AUCTION'});
+          }
+          return repo.placeBid(data.lotId,session.vendorId,data.amount,session.auctionId);
+        }).immediate();
+      } catch (err:any) {
+        const storageError=String(err.code||'').startsWith('SQLITE');
+        return socket.emit('error_message',{
+          code:storageError?'BID_STORAGE_ERROR':err.code||'INVALID_BID',
+          message:storageError?'Bid could not be saved. Please retry.':err.message,
+        });
+      }
+
+      const previousL1VendorId = bidResult.previousLeader;
+      try {
         const roomName = `auction:${session.auctionId}`;
 
         // Do not broadcast buyer identities to revoked/logged-out sockets.
@@ -666,7 +668,8 @@ export function registerAuctionSockets(
         const publicBid = {
           lotId: data.lotId,
           amount: bidResult.amount,
-          newMaxAllowedBid: bidResult.newMaxAllowedBid,
+          auction_type:bidResult.auctionType, nextLimit:bidResult.nextLimit,
+          ...(bidResult.auctionType==='forward'?{newMinAllowedBid:bidResult.nextLimit}:{newMaxAllowedBid:bidResult.nextLimit}),
           // Do not send a competitor's actual vendor ID to rival bidders.
           vendorId: '__another_vendor__',
           vendorCompanyName: null,
@@ -681,7 +684,8 @@ export function registerAuctionSockets(
         if(!bidResult.blind) io.to(ownVendorRoom).emit('bid_placed', identifiedBid);
         for(const entry of standings(db,session.auctionId,data.lotId)){
           io.to(roomName+':vendor:'+entry.vendor_id).emit('my_rank',{
-            lotId:data.lotId,rank:entry.rank,own:entry.amount,accepted:entry.vendor_id===session.vendorId,blind:bidResult.blind
+            lotId:data.lotId,auction_type:bidResult.auctionType,rank:entry.rank,own:entry.amount,
+            ...(entry.vendor_id===session.vendorId?{nextLimit:bidResult.nextLimit}:{}),accepted:entry.vendor_id===session.vendorId,blind:bidResult.blind
           });
         }
         // Preserve full buyer/admin audit detail, without exposing identity to competitors.
@@ -693,7 +697,8 @@ export function registerAuctionSockets(
           io.to(`${roomName}:vendor:${previousL1VendorId}`).emit('outbid_alert', {
             lotId: data.lotId,
             outbidVendorId: previousL1VendorId,
-            ...(!bidResult.blind && {newLowestBid:bidResult.amount}),
+            auction_type:bidResult.auctionType,
+            ...(!bidResult.blind && (bidResult.auctionType==='forward'?{newHighestBid:bidResult.amount}:{newLowestBid:bidResult.amount})),
           });
 
           // Smart Presence Routing: Check if previous L1 vendor has anyone in this room
@@ -709,46 +714,21 @@ export function registerAuctionSockets(
               auctionTitle: auctionRow?.title || session.auctionId,
               lotId: data.lotId,
               productName: lotRow?.product_name || `Lot #${data.lotId}`,
-              ...(!bidResult.blind && {newLowestBid:bidResult.amount}),
+              auction_type:bidResult.auctionType,
+            ...(!bidResult.blind && (bidResult.auctionType==='forward'?{newHighestBid:bidResult.amount}:{newLowestBid:bidResult.amount})),
               message: `⚠️ Unattended Tender Alert: You were OUTBID on ${lotRow?.product_name || 'your lot'} in "${auctionRow?.title || session.auctionId}"! No active bidder from your company is in that room.`,
             });
           }
         }
 
-        const auction = db
-          .prepare('SELECT * FROM auctions WHERE id = ?')
-          .get(session.auctionId) as any;
-
-        if (auction) {
-          const config: AuctionTimerConfig = {
-            scheduledStartTime: parseUtcTimestamp(auction.scheduled_start),
-            scheduledEndTime: parseUtcTimestamp(auction.scheduled_end),
-            antiSnipingTriggerMinutes: auction.anti_sniping_minutes,
-            extensionStepMinutes: auction.extension_step_minutes,
-            maxBufferMinutes: auction.max_buffer_minutes,
-          };
-
-          const currentEnd = parseUtcTimestamp(auction.current_end);
-          const extension = evaluateAntiSniping(config, currentEnd);
-
-          if (extension.extended) {
-            db.transaction(() => {
-              db.prepare('UPDATE auctions SET current_end = ?, status = ? WHERE id = ?').run(
-                extension.newEndTime.toISOString(),
-                'extended',
-                session.auctionId
-              );
-              refreshActiveInvitations(db, session.auctionId);
-            })();
-
-            io.to(roomName).emit('auction_extended', {
-              newEndTime: extension.newEndTime.toISOString(),
-              isHardStopReached: extension.isHardStopReached,
-            });
-          }
-        }
+        const {extension}=bidResult;
+        if (extension.extended) io.to(roomName).emit('auction_extended',{
+          newEndTime:extension.newEndTime.toISOString(),
+          isHardStopReached:extension.isHardStopReached,
+        });
       } catch (err: any) {
-        socket.emit('error_message', { code: 'INVALID_BID', message: err.message });
+        console.error('Committed bid broadcast failed.');
+        socket.emit('error_message',{code:'BID_COMMITTED',message:'Bid saved. Reconnect to refresh the room.'});
       }
     });
 

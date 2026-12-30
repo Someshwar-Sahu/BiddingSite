@@ -9,6 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { io as socketIo, Socket } from 'socket.io-client';
 import { Auction, TenderRequest, Amendment } from '../../types/procurement';
+import {AuctionBadge,type TypeFilter} from '../../components/AuctionType';
 import { SearchBar } from '../../components/SearchBar';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { ReviewRequestModal } from './ReviewRequestModal';
@@ -23,6 +24,7 @@ export const AuctionsManager: React.FC = () => {
   const [invites, setInvites] = useState<any[]>([]);
   const [requests, setRequests] = useState<TenderRequest[]>([]);
   const [amendments, setAmendments] = useState<Amendment[]>([]);
+  const [typeFilter,setTypeFilter]=useState<TypeFilter>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
   const [activeInvitesAuction, setActiveInvitesAuction] = useState<{ id: string; title: string } | null>(null);
@@ -154,43 +156,26 @@ export const AuctionsManager: React.FC = () => {
     }
   };
 
-  // Groupings & Counters
-  const liveAuctions = auctions.filter((a) => a.status === 'live' || a.status === 'extended');
-  const scheduledAuctions = auctions.filter((a) => a.status === 'scheduled');
-  const endedAuctions = auctions.filter((a) => a.status === 'ended' || a.status === 'cancelled');
-  const pendingRequests = requests.filter((r) => r.status === 'pending_review');
-  const rejectedRequests = requests.filter((r) => r.status === 'rejected');
-
-  // Filter based on active tab and search query
   const query = searchQuery.toLowerCase().trim();
-
-  const filterItem = (text?: string | null) => !query || (text ? text.toLowerCase().includes(query) : false);
-
-  const displayedAuctions = auctions.filter((a) => {
-    const matchesSearch = filterItem(a.id) || filterItem(a.title) || filterItem(a.customer_name || '');
-    if (!matchesSearch) return false;
-
-    if (activeTab === 'live') return a.status === 'live' || a.status === 'extended';
-    if (activeTab === 'scheduled') return a.status === 'scheduled';
-    if (activeTab === 'ended') return a.status === 'ended' || a.status === 'cancelled';
-    if (activeTab === 'all') return true;
-    return false;
-  });
-
-  const displayedPendingRequests = pendingRequests.filter((r) => {
-    return filterItem(r.request_number) || filterItem(r.title) || filterItem(r.company_name);
-  });
-
-  const displayedRejectedRequests = rejectedRequests.filter((r) => {
-    return filterItem(r.request_number) || filterItem(r.title) || filterItem(r.company_name);
-  });
+  const matches=(type:string|undefined,...fields:(string|null|undefined)[]) =>
+    (!typeFilter || type===typeFilter) && (!query || fields.some(value=>value?.toLowerCase().includes(query)));
+  const matchingAuctions=auctions.filter(a=>matches(a.auction_type,a.id,a.title,a.customer_name));
+  const liveAuctions=matchingAuctions.filter(a=>a.status==='live'||a.status==='extended');
+  const scheduledAuctions=matchingAuctions.filter(a=>a.status==='scheduled');
+  const endedAuctions=matchingAuctions.filter(a=>a.status==='ended'||a.status==='cancelled');
+  const matchingRequests=requests.filter(r=>matches(r.auction_type,r.request_number,r.title,r.company_name));
+  const displayedPendingRequests=matchingRequests.filter(r=>r.status==='pending_review');
+  const displayedRejectedRequests=matchingRequests.filter(r=>r.status==='rejected');
+  const matchingAmendments=amendments.filter(m=>matches(m.auction_type,m.auction_id,m.auction_title,m.customer_org_name,m.reason));
+  const displayedAuctions=activeTab==='live'?liveAuctions:activeTab==='scheduled'?scheduledAuctions:
+    activeTab==='ended'?endedAuctions:activeTab==='all'?matchingAuctions:[];
 
   return (
     <div className="space-y-6">
       {access && <AccessPanel state={access} refresh={loadData}/>}
       {auctions.some(a=>a.status==='scheduled' && a.reschedule_required) && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
         <strong>Missed start. Reschedule before bidding.</strong>
-        {auctions.filter(a=>a.status==='scheduled' && a.reschedule_required).map(a=><Link key={a.id} className="block py-1 underline" to={'/admin/auction-editor?id='+encodeURIComponent(a.id)}>Reschedule {a.id} · {a.title}</Link>)}
+        {matchingAuctions.filter(a=>a.status==='scheduled' && a.reschedule_required).map(a=><Link key={a.id} className="block py-1 underline" to={'/admin/auction-editor?id='+encodeURIComponent(a.id)}>Reschedule {a.id} · {a.title}</Link>)}
       </div>}
       {/* 1. TOP HEADER & SEARCH */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-xs border border-slate-200">
@@ -198,17 +183,18 @@ export const AuctionsManager: React.FC = () => {
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">Auctions & Tender Operations</h1>
             <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2.5 py-0.5 rounded-full font-mono">
-              {auctions.length} Total Events
+              {matchingAuctions.length} Matching Events
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Real-time reverse auction monitoring, scheduled tender controls, and client intake approvals.
+            Live auction monitoring, scheduled tender controls, and client intake approvals.
           </p>
         </div>
 
-        <div className="w-full md:w-80">
+        <div className="w-full min-w-0 md:max-w-lg">
           <SearchBar
             value={searchQuery}
+            auctionFilter={{value:typeFilter,onChange:setTypeFilter,reset:()=>{setSearchQuery('');setTypeFilter('');setActiveTab('all');}}}
             onChange={setSearchQuery}
             placeholder="Search tender ID, title, client..."
           />
@@ -259,7 +245,7 @@ export const AuctionsManager: React.FC = () => {
         >
           <span>📋 Pending Intake & Requests</span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${activeTab === 'requests' ? 'bg-amber-700 text-white' : 'bg-amber-100 text-amber-900'}`}>
-            {pendingRequests.length + amendments.length}
+            {displayedPendingRequests.length + matchingAmendments.length}
           </span>
         </button>
 
@@ -289,7 +275,7 @@ export const AuctionsManager: React.FC = () => {
         >
           <span>📁 Declined / Archived</span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${activeTab === 'rejected' ? 'bg-slate-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
-            {rejectedRequests.length}
+            {displayedRejectedRequests.length}
           </span>
         </button>
 
@@ -304,7 +290,7 @@ export const AuctionsManager: React.FC = () => {
         >
           <span>All Records</span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${activeTab === 'all' ? 'bg-blue-800 text-white' : 'bg-slate-100 text-slate-700'}`}>
-            {auctions.length}
+            {matchingAuctions.length}
           </span>
         </button>
       </div>
@@ -313,21 +299,21 @@ export const AuctionsManager: React.FC = () => {
       {activeTab === 'requests' && (
         <div className="space-y-4 animate-in fade-in duration-150">
           {/* Pending Amendments Sub-Section */}
-          {amendments.length > 0 && (
+          {matchingAmendments.length > 0 && (
             <div className="bg-blue-50 border border-blue-300 rounded-2xl p-4 shadow-xs space-y-3">
               <div className="flex items-center gap-2">
                 <span className="text-base">📝</span>
-                <h3 className="text-sm font-bold text-blue-950">Pending Tender Amendment Requests ({amendments.length})</h3>
+                <h3 className="text-sm font-bold text-blue-950">Pending Tender Amendment Requests ({matchingAmendments.length})</h3>
                 <span className="text-[10px] bg-blue-200 text-blue-900 font-bold px-2 py-0.5 rounded-full">
                   Requires Desk Decision
                 </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {amendments.map((amd) => (
+                {matchingAmendments.map((amd) => (
                   <div key={amd.id} className="bg-white p-4 rounded-xl border border-blue-200 shadow-2xs space-y-2.5 text-xs">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0"><strong className="block break-words text-slate-900">{amd.auction_title||amd.auction_id}</strong>
+                      <div className="min-w-0"><strong className="block break-words text-slate-900"><AuctionBadge type={amd.auction_type}/>{amd.auction_title||amd.auction_id}</strong>
                         <p className="break-all text-xs text-slate-600">{amd.auction_id} · {amendmentCategories[amd.amendment_type]}</p></div>
                       <AmendmentStatus status={amd.status}/>
                     </div>
@@ -367,12 +353,12 @@ export const AuctionsManager: React.FC = () => {
                       <span className="font-mono font-bold text-blue-600 text-xs">{r.request_number}</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-300 bg-amber-50 text-amber-900 font-mono">
                     {r.workflow?.schedule_state==='expired'?'Schedule expired':
-                      !r.workflow?.buyer_approved?'Buyer approval required':r.workflow?.admin_reviewed?'Ready for conversion':'Admin review pending'}
+                      !r.workflow?.buyer_approved?'Customer approval required':r.workflow?.admin_reviewed?'Ready for conversion':'Admin review pending'}
                       </span>
                     </div>
 
                     <div>
-                      <strong className="text-slate-900 font-bold text-sm block">{r.title}</strong>
+                      <strong className="text-slate-900 font-bold text-sm block"><AuctionBadge type={r.auction_type}/>{r.title}</strong>
                       <span className="text-slate-500 text-[11px] block mt-0.5">{r.company_name} • {r.contact_person}</span>
                     </div>
 
@@ -438,7 +424,7 @@ export const AuctionsManager: React.FC = () => {
                   </div>
 
                   <div>
-                    <strong className="text-slate-900 font-bold block">{r.title}</strong>
+                    <strong className="text-slate-900 font-bold block"><AuctionBadge type={r.auction_type}/>{r.title}</strong>
                     <span className="text-slate-500 text-[11px] block">{r.company_name} • {r.contact_person}</span>
                     {r.rejection_reason && (
                       <p className="text-red-700 italic bg-red-50/60 p-2 rounded-lg mt-1 text-[11px]">
@@ -477,7 +463,7 @@ export const AuctionsManager: React.FC = () => {
               </span>
               <p className="text-sm font-semibold text-slate-700">
                 {activeTab === 'live'
-                  ? 'No reverse auctions are actively live right now'
+                  ? 'No live auctions match your filters'
                   : activeTab === 'scheduled'
                   ? 'No auctions scheduled for the future'
                   : activeTab === 'ended'
@@ -487,7 +473,7 @@ export const AuctionsManager: React.FC = () => {
               <p className="text-xs text-slate-400 mt-1">
                 {activeTab === 'live'
                   ? 'Upcoming tenders will automatically appear here when their scheduled start time arrives.'
-                  : 'Use the "+ Builder" tab to create new reverse auctions.'}
+                  : 'Try another search or reset the filters.'}
               </p>
             </div>
           ) : (
@@ -520,7 +506,7 @@ export const AuctionsManager: React.FC = () => {
                         </span>
                       </div>
 
-                      <h3 className="text-base font-bold text-slate-900">{auc.title}</h3>
+                      <h3 className="text-base font-bold text-slate-900"><AuctionBadge type={auc.auction_type}/>{auc.title}</h3>
                     {auc.source_id && <p className="text-xs text-slate-600">{auc.repeat_kind==='duplicate'?'Duplicate':'Re-auction'} of <Link className="text-blue-700 underline" to={'/admin/auction-editor?id='+encodeURIComponent(auc.source_id)}>{auc.source_id}</Link></p>}
                     {auctions.filter(child=>child.source_id===auc.id).map(child=><Link key={child.id} className="mr-3 text-xs text-blue-700 underline" to={'/admin/auction-editor?id='+encodeURIComponent(child.id)}>{child.repeat_kind==='duplicate'?'Duplicate':'Re-auction'} · {child.id}</Link>)}
                       {!!auc.review_interruption && <p className="mt-1 rounded-lg bg-amber-100 p-2 font-bold text-amber-950">Review this close. The deadline passed during a possible interruption.</p>}

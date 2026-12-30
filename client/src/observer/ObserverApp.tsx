@@ -6,6 +6,7 @@ import { io, Socket } from 'socket.io-client';
 import { useObserverAudio } from './useObserverAudio';
 import { SearchBar } from '../components/SearchBar';
 
+import {AuctionBadge} from '../components/AuctionType';
 interface Lot {
   id: string;
   auction_id: string;
@@ -18,12 +19,14 @@ interface Lot {
   reserve_price: number;
   bid_decrement: number;
   status: string;
+  auction_type:'reverse'|'forward';
   current_lowest_bid?: number | null;
   current_l1_vendor_id?: string | null;
   current_l1_vendor_name?: string | null;
 }
 
 interface AuctionData {
+  auction_type:'reverse'|'forward';
   id: string;
   title: string;
   bid_visibility?:string;
@@ -64,6 +67,7 @@ export const ObserverApp: React.FC = () => {
   }, []);
 
   const [auction, setAuction] = useState<AuctionData | null>(null);
+  const sale=auction?.auction_type==='forward';
   const [internal,setInternal]=useState(false);
   const [lots, setLots] = useState<Lot[]>([]);
   const [auditFeed, setAuditFeed] = useState<AuditItem[]>([]);
@@ -116,7 +120,7 @@ export const ObserverApp: React.FC = () => {
           setTotalBidsCount(data.bidCount ?? data.bids.length);
           const initialFeed: AuditItem[] = data.bids.map((b: any) => ({
             id: b.id,
-            vendor_name: b.vendor_name || 'Approved Supplier',
+            vendor_name: b.vendor_name || 'Approved Bidder',
             product_name: b.product_name,
             amount: b.amount,
             uom: b.uom,
@@ -197,7 +201,7 @@ export const ObserverApp: React.FC = () => {
             lotUom = lot.uom;
             if(data.leading===false) return lot;
             const previousPrice = lot.current_lowest_bid || lot.start_price;
-            delta = previousPrice - data.amount;
+            delta = lot.auction_type==='forward'?data.amount-previousPrice:previousPrice-data.amount;
 
             return {
               ...lot,
@@ -212,7 +216,7 @@ export const ObserverApp: React.FC = () => {
         setAuditFeed((prevFeed) => [
           {
             id: `bid_${Date.now()}_${Math.random()}`,
-            vendor_name: data.vendorCompanyName || 'Supplier',
+            vendor_name: data.vendorCompanyName || 'Bidder',
             product_name: lotProductName,
             amount: data.amount,
             deltaDrop: delta > 0 ? delta : undefined,
@@ -274,7 +278,7 @@ export const ObserverApp: React.FC = () => {
         const spend = lot.current_lowest_bid * (lot.quantity || 0);
         totalCommittedSpend += spend;
         awardedBaseline += baseline;
-        if (lot.current_lowest_bid < lot.reserve_price) {
+        if (lot.auction_type==='reverse' && lot.current_lowest_bid < lot.reserve_price) {
           totalSavings += baseline - spend;
         }
       } else {
@@ -373,7 +377,7 @@ export const ObserverApp: React.FC = () => {
               </div>
               <p className="text-[11px] text-slate-300">
                 {internal?'Corporate Client · '+auction?.customer_name:'External observer'}
-                {auction?.title && <span className="text-slate-400 ml-1.5">• {auction.title}</span>}
+                {auction?.title && <span className="text-slate-400 ml-1.5"><AuctionBadge type={auction.auction_type}/>{auction.title}</span>}
               </p>
             </div>
           </div>
@@ -421,11 +425,11 @@ export const ObserverApp: React.FC = () => {
       <main className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6 flex-1 w-full">
         {internal&&<Attendance key={currentStatus} id={auctionId} closed={isEnded||currentStatus==='cancelled'}/>}
         {currentStatus==='cancelled'&&<p className="rounded-xl bg-amber-50 p-4 text-amber-900">Auction cancelled. Recorded bids are retained for audit only. No award was made.</p>}
-        {!internal&&auction?.bid_visibility==='rank_only'&&<p>Rank Only · Bid prices and supplier details are private.</p>}
+        {!internal&&auction?.bid_visibility==='rank_only'&&<p>Rank Only · Bid prices and bidder details are private.</p>}
         {/* EXECUTIVE KPI SUMMARY CARDS */}
         {internal&&<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: Total Procurement Savings */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
+          {/* Procurement savings apply only to purchases. */}
+          {!sale&&<div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block font-mono">
               Total Procurement Savings
             </span>
@@ -438,30 +442,30 @@ export const ObserverApp: React.FC = () => {
               </span>
             </div>
             <p className="text-[11px] text-slate-400">Calculated vs. baseline reserve ceiling</p>
-          </div>
+          </div>}
 
           {/* Card 2: Current Committed Spend */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block font-mono">
-              Lowest bid total
+              {sale?'Highest offer total':'Lowest bid total'}
             </span>
             <span className="text-2xl font-black text-slate-900 font-mono block">
               ₹{kpis.totalCommittedSpend.toLocaleString('en-IN')}
             </span>
             <p className="text-[11px] text-slate-400">
-                {currentStatus==='cancelled'?'No award':'Subject to buyer approval'}
+                {currentStatus==='cancelled'?'No award':sale?'Subject to seller approval':'Subject to buyer approval'}
             </p>
           </div>
 
           {/* Card 3: Baseline Reserve Budget */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block font-mono">
-              Baseline Reserve Budget
+              {sale?'Sale reserve total':'Baseline Reserve Budget'}
             </span>
             <span className="text-2xl font-black text-slate-700 font-mono block">
               ₹{kpis.totalReserveBudget.toLocaleString('en-IN')}
             </span>
-            <p className="text-[11px] text-slate-400">Total authorized reserve budget</p>
+            <p className="text-[11px] text-slate-400">Reserve prices multiplied by quantities</p>
           </div>
 
           {/* Card 4: Total Bids Submitted */}
@@ -487,7 +491,7 @@ export const ObserverApp: React.FC = () => {
                 </strong>
               </div>
               <p className="text-xs text-emerald-800">
-              Final bids are recorded. The buyer decides whether to purchase, including when the reserve is not met.
+              Final bids are recorded. The {sale?'seller decides whether to sell':'buyer decides whether to purchase'}, including when the reserve is not met.
               </p>
             </div>
           </div>
@@ -500,13 +504,13 @@ export const ObserverApp: React.FC = () => {
             <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold text-sm text-slate-900">Procurement Items & Lead Bid Status</h2>
-                <p className="text-xs text-slate-400">Real-time lowest prices and leading suppliers for each lot.</p>
+                <p className="text-xs text-slate-400">Live prices and leading bidders for each lot.</p>
               </div>
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <SearchBar
                   value={lotSearch}
                   onChange={setLotSearch}
-                  placeholder="Filter lots by name, category, supplier..."
+                  placeholder="Filter lots by name, category, bidder..."
                   className="w-full sm:w-64"
                 />
                 <span className="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 font-mono whitespace-nowrap">
@@ -522,9 +526,9 @@ export const ObserverApp: React.FC = () => {
                     <th className="p-3.5">Product Lot</th>
                     <th className="p-3.5">Qty & UOM</th>
                   {internal&&<th className="p-3.5">Reserve</th>}
-                    <th className="p-3.5 text-center">Current Lowest (L1)</th>
-                    <th className="p-3.5">Lowest bidder</th>
-{internal&&<th className="p-3.5 text-right">Lot Savings</th>}
+                    <th className="p-3.5 text-center">{sale?'Current Highest (H1)':'Current Lowest (L1)'}</th>
+                    <th className="p-3.5">Leading bidder</th>
+{internal&&!sale&&<th className="p-3.5 text-right">Lot Savings</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -583,13 +587,13 @@ export const ObserverApp: React.FC = () => {
                             ) : (
                               <span className="text-slate-400 italic text-xs">{currentStatus==='cancelled'?'No bids':'Awaiting Bid'}</span>
                             )}
-                              {internal && hasBid && currentStatus!=='cancelled' && <p className="mt-1 text-xs font-semibold text-slate-600">{lot.current_lowest_bid! <= lot.reserve_price?'Reserve met':'Reserve not met'}</p>}
+                              {internal && hasBid && currentStatus!=='cancelled' && <p className="mt-1 text-xs font-semibold text-slate-600">{(sale?lot.current_lowest_bid! >= lot.reserve_price:lot.current_lowest_bid! <= lot.reserve_price)?'Reserve met':'Reserve not met'}</p>}
                             </td>
 
                           <td className="p-3.5 whitespace-nowrap">
                             {currentStatus==='cancelled' ? 'No award' : hasBid ? (
                               <span className="font-bold text-slate-800">
-                                {lot.current_l1_vendor_name || 'Anonymous supplier'}
+                                {lot.current_l1_vendor_name || 'Anonymous bidder'}
                               </span>
                             ) : isEnded ? (
                               <span className="text-slate-400 italic">Unallocated</span>
@@ -598,7 +602,7 @@ export const ObserverApp: React.FC = () => {
                             )}
                           </td>
 
-{internal&&                          <td
+{internal&&!sale&&<td
                             className={`p-3.5 text-right font-mono font-bold whitespace-nowrap ${
                               lotSavings > 0 ? 'text-emerald-600' : 'text-slate-400'
                             }`}
@@ -633,7 +637,7 @@ export const ObserverApp: React.FC = () => {
                     <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     Live Bidding Audit Trail
                   </h2>
-                  <p className="text-[11px] text-slate-400">Stream of all price drops in chronological order</p>
+                  <p className="text-[11px] text-slate-400">Bid history, most recent first</p>
                 </div>
                 <span className="text-[10px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
                   {displayedAuditFeed.length}
@@ -643,7 +647,7 @@ export const ObserverApp: React.FC = () => {
               <SearchBar
                 value={auditSearch}
                 onChange={setAuditSearch}
-                placeholder="Filter stream by supplier or product..."
+                placeholder="Filter stream by bidder or product..."
                 className="w-full"
               />
             </div>
@@ -657,7 +661,7 @@ export const ObserverApp: React.FC = () => {
                 </div>
               ) : displayedAuditFeed.length === 0 ? (
                 <div className="text-center py-12 text-slate-400 space-y-2">
-                  <p className="text-xs">No price drops match "<strong>{auditSearch}</strong>"</p>
+                  <p className="text-xs">No bids match "<strong>{auditSearch}</strong>"</p>
                 </div>
               ) : (
                 displayedAuditFeed.map((item, idx) => {
@@ -682,7 +686,7 @@ export const ObserverApp: React.FC = () => {
                       </div>
                       {item.deltaDrop && item.deltaDrop > 0 && (
                         <div className="text-[10px] text-emerald-700 font-bold font-mono text-right bg-emerald-50/80 px-2 py-0.5 rounded-md border border-emerald-100">
-                          ↓ Decrement drop: ₹{item.deltaDrop.toLocaleString('en-IN')}
+                          {sale?'↑ Increase':'↓ Decrease'}: ₹{item.deltaDrop.toLocaleString('en-IN')}
                         </div>
                       )}
                     </div>

@@ -14,7 +14,7 @@ if (incoming&&['/vendor/reset-pin','/vendor/verify-recovery-email'].includes(win
 
 async function call<T>(path:string,body?:Record<string,FormDataEntryValue>) {
   const response=await fetch(base+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if (response.status===401&&path!=='/recovery/reset') throw new Error('Sign in to your supplier account and try again.');
+  if (response.status===401&&path!=='/recovery/reset') throw new Error('Sign in to your bidder account and try again.');
   const data=await response.json();
   if (!response.ok) throw new Error(data.error||'Unable to complete the security request.');
   return data as T;
@@ -33,7 +33,7 @@ function PinFields({current=false}:{current?:boolean}) {
     </label>
     <p className="text-sm text-slate-700">Use at least six characters.</p>
     <aside aria-label="Session sign-out" className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm">
-      <p className="font-semibold">All supplier sessions will be signed out</p>
+      <p className="font-semibold">All bidder sessions will be signed out</p>
       <p>This includes active bidding sessions. Sign in again with your new PIN to regain access.</p>
     </aside>
   </>;
@@ -70,7 +70,7 @@ function SecurityForm({children,label,path,onSuccess,token,heading}:{children:Re
 function SecurityPage({title,description,children,account=false,wide=false}:{title:string;description?:string;children:ReactNode;account?:boolean;wide?:boolean}) {
   return <div className="min-h-screen bg-slate-50 text-slate-900">
     <header className="bg-slate-900 text-white"><div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 p-4">
-      <a href={account?'/vendor/dashboard':'/'} className="flex items-center gap-2 font-semibold">NexTrade · Supplier Hub</a>
+      <a href={account?'/vendor/dashboard':'/'} className="flex items-center gap-2 font-semibold">NexTrade · Bidder Hub</a>
       <a href={account?'/vendor/dashboard':'/vendor/login'} className="rounded-md px-3 py-2 text-sm font-semibold hover:bg-slate-800">{account?'Back to auctions':'Back to sign in'}</a>
     </div></header>
     <main className={'mx-auto w-full space-y-5 p-4 sm:px-6 sm:py-8 '+(wide?'max-w-5xl':'max-w-xl')}>
@@ -101,14 +101,14 @@ export function VendorAccount() {
     catch(failure) {setError((failure as Error).message);}
     finally {setSending(false);}
   }
-  return <SecurityPage account={!changed} wide={!changed} title="Account and security" description="Review your supplier profile, check recovery access and manage your sign-in PIN.">
+  return <SecurityPage account={!changed} wide={!changed} title="Account and security" description="Review your bidder profile, check recovery access and manage your sign-in PIN.">
     {changed?<SignedOut text="Your PIN changed and previous sessions were signed out."/>:<>
       {error&&<p role="alert" className="text-red-800">{error}</p>}
       {!account&&!error&&<p role="status">Loading account settings…</p>}
       {account&&<div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section className={panel} aria-label="Supplier identity">
-          <h2 className="text-lg font-bold">Supplier profile</h2>
-          <dl className="space-y-3 text-sm"><div><dt className="text-slate-600">Supplier</dt><dd className="break-words font-semibold">{account.company}</dd></div>
+        <section className={panel} aria-label="Bidder identity">
+          <h2 className="text-lg font-bold">Bidder profile</h2>
+          <dl className="space-y-3 text-sm"><div><dt className="text-slate-600">Bidder</dt><dd className="break-words font-semibold">{account.company}</dd></div>
             <div><dt className="text-slate-600">Registered email</dt><dd className="break-all font-semibold">{account.email}</dd></div></dl>
           <div className="flex flex-wrap gap-2"><AccountBadge>PIN configured</AccountBadge>
             <AccountBadge tone={account.emailVerified?'success':'attention'}>{account.emailVerified?'Recovery email verified':'Recovery email needs verification'}</AccountBadge></div>
@@ -128,10 +128,10 @@ export function VendorAccount() {
 
 export function VendorForgotPin() {
   const [notice,setNotice]=useState('');
-  return <SecurityPage title="Forgot your supplier PIN?" description="Request a reset link using your verified supplier email. If you cannot access that address, contact NexTrade Operations.">
+  return <SecurityPage title="Forgot your bidder PIN?" description="Request a reset link using your verified bidder email. If you cannot access that address, contact NexTrade Operations.">
     {notice?<p role="status" className={panel}>{notice}</p>:
       <SecurityForm label="Request reset link" path="/recovery" onSuccess={data=>setNotice(data.message??'Check your email for instructions.')}>
-        <label className="block text-sm font-medium">Registered supplier email
+        <label className="block text-sm font-medium">Registered bidder email
           <input type="email" name="email" maxLength={254} autoComplete="email" className={input} required/>
         </label>
       </SecurityForm>}
@@ -149,14 +149,14 @@ export function VendorResetPin({verifyEmail=false}:{verifyEmail?:boolean}) {
     });
     return ()=>{active=false;};
   },[verifyEmail]);
-  return <SecurityPage title={verifyEmail?'Verify supplier recovery email':'Reset supplier PIN'} account={verifyEmail}>
+  return <SecurityPage title={verifyEmail?'Verify bidder recovery email':'Reset bidder PIN'} account={verifyEmail}>
     {state==='checking'&&<p role="status">Checking the link…</p>}
     {state==='invalid'&&<section className={panel}><p role="alert">{error||'This link is unavailable.'}</p>
       <a className={actionClass} href={verifyEmail?'/vendor/account':'/vendor/forgot-pin'}>Request a new link</a>
     </section>}
     {state==='ready'&&<SecurityForm path={verifyEmail?'/verify-email':'/recovery/reset'} token={incoming}
       label={verifyEmail?'Confirm this email':'Reset PIN'} onSuccess={()=>setState('done')}>
-      {verifyEmail?<p>Confirm that this registered email may be used for recovery. Keep your supplier session signed in.</p>:<PinFields/>}
+      {verifyEmail?<p>Confirm that this registered email may be used for recovery. Keep your bidder session signed in.</p>:<PinFields/>}
     </SecurityForm>}
     {state==='done'&&(verifyEmail?<section className={panel}><p role="status">Your recovery email is verified.</p>
       <a className={actionClass} href="/vendor/account">Return to account security</a></section>:

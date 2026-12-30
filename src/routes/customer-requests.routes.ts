@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import Database from 'better-sqlite3';
 import { generateMagicToken, buildAccessUrl } from '../magic-link.js';
-import { validAuctionLots, validSubmittedTenderLots, isTerminalAuction } from '../auction-validation.js';
-import { specificationPatch, tenderSchedule, tenderWorkflow, TenderWorkflowError } from '../tender-specifications.js';
+import {enabledType, compatibleLots, neutralLots} from '../auction-lifecycle.js';
+import { validLotsFor, isTerminalAuction } from '../auction-validation.js';
+import { specificationPatch, tenderSchedule, tenderWorkflow, TenderWorkflowError, tenderLots, validStoredLots } from '../tender-specifications.js';
 import { registerAmendmentRoutes } from './amendments.routes.js';
 import { issueAuctionInvitation, refreshActiveInvitations } from '../auction-invitations.js';
 import { processAuctionVendors, SupplierEligibilityError } from './admin-auctions.routes.js';
@@ -91,22 +92,26 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
   const byBuyerTenderId=db.prepare('SELECT * FROM tender_requests WHERE (id = ? OR request_number = ?) AND customer_org_id = ?');
   function presentTender(request:any) {
     const {admin_reviewed_by,...fields}=request;
-    return {...fields,lots:safeJsonParse(request.lots_json,[]),suggested_vendors:safeJsonParse(request.suggested_vendors_json,[]),
+    return {...fields,lots:tenderLots(request),suggested_vendors:safeJsonParse(request.suggested_vendors_json,[]),
       workflow:tenderWorkflow(request)};
   }
   function requirePendingTender(request:any) {
     if (!request) throw new TenderWorkflowError('Tender request not found.',404);
+    if (!enabledType(db,request.auction_type)) throw new TenderWorkflowError('Auction type is unavailable.',409);
     if (request.status!=='pending_review' || request.converted_auction_id)
       throw new TenderWorkflowError('This tender is no longer awaiting review.',409);
   }
-  function requireTenderVersion(request:any,version:unknown) {
+  function requireTenderVersion(request:any,version:unknown,submittedType:unknown) {
+    if (submittedType !== request.auction_type)
+      throw new TenderWorkflowError('Reload and confirm the current auction type.',409);
     if (typeof version!=='number' || !Number.isSafeInteger(version)) throw new TenderWorkflowError('Open the current tender revision before taking this action.',409);
     if (request.specification_version!==version) throw new TenderWorkflowError('The tender specifications changed. Reload and review the latest revision.',409);
   }
   function saveTenderRevision(existing:any,body:any) {
+    if (!enabledType(db,body?.auction_type)) throw new TenderWorkflowError('Select an available auction type. Reload if necessary.',409);
     const {changes,fields}=specificationPatch(existing,body);
     if (!fields.length) return false;
-    const snapshotKeys=['title','category','target_date','duration_minutes','delivery_location','special_terms','payment_terms',
+    const snapshotKeys=['auction_type','title','category','target_date','duration_minutes','delivery_location','special_terms','payment_terms',
       'delivery_timeline','compliance_requirements','special_instructions','instructions_explicit','lots_json','suggested_vendors_json'];
     const snapshot=Object.fromEntries(snapshotKeys.map(key=>[key,existing[key]]));
     db.prepare(`INSERT INTO tender_specification_history
@@ -183,7 +188,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       // Recent tender requests
       const recentRequests = db
         .prepare(`
-          SELECT id, request_number, title, status, created_at, converted_auction_id 
+          SELECT id, request_number, auction_type, title, status, created_at, converted_auction_id 
           FROM tender_requests 
           WHERE customer_org_id = ? 
           ORDER BY created_at DESC 
@@ -358,31 +363,18 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
         const lots = db.prepare(`
           SELECT l.*, v.company_name as l1_vendor_name 
-          FROM lots l 
+          FROM editor_lots l
           LEFT JOIN vendors v ON l.current_l1_vendor_id = v.id 
           WHERE l.auction_id = ?
           ORDER BY l.lot_number ASC
         `).all(auc.id) as any[];
 
-        let aucSpend = 0;
-        let aucReserve = 0;
-        let aucSavings = 0;
-
-        lots.forEach((lot) => {
-          const qty = Number(lot.quantity) || 0;
-          const reserve = Number(lot.reserve_price) || 0;
-          const bid = Number(lot.current_lowest_bid);
-          aucReserve += reserve * qty;
-          // No bid or above-reserve bids are not a completed/procured saving.
-          if (auc.status !== 'cancelled' && Number.isFinite(bid) && bid > 0) {
-            aucSpend += bid * qty;
-            aucSavings += Math.max(0,reserve - bid) * qty;
-          }
-        });
-        if (auc.status === 'ended') {
-          totalCommittedSpend += aucSpend;
-          totalBaselineBudget += aucReserve;
-          totalSavings += aucSavings;
+        const {totalCommittedSpend:aucSpend,totalReserve:aucReserve,totalSavings:aucSavings,highestOfferTotal}=
+          customerTotals(auc.auction_type,auc.status==='cancelled',lots);
+        if (auc.auction_type === 'reverse' && auc.status === 'ended') {
+          totalCommittedSpend=decimalSum(totalCommittedSpend,aucSpend);
+          totalBaselineBudget=decimalSum(totalBaselineBudget,aucReserve);
+          totalSavings=decimalSum(totalSavings,aucSavings);
         }
 
         return {
@@ -390,7 +382,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           lots,
           totalReserve: aucReserve,
           totalSpend: aucSpend,
-          savings: aucSavings,
+          savings: aucSavings, highestOfferTotal,
           observerUrl: `${baseUrl}/observer/${encodeURIComponent(auc.id)}`,
         };
       });
@@ -405,7 +397,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         WHERE t.customer_org_id = ? ORDER BY t.created_at DESC
       `).all(org.id).map((r: any) => ({
         ...r,
-        lots: safeJsonParse(r.lots_json, []),
+        lots: tenderLots(r),
         suggested_vendors: safeJsonParse(r.suggested_vendors_json, [])
       }));
 
@@ -489,7 +481,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       // Lots with winning supplier details
       const lots = db.prepare(`
         SELECT l.*, v.company_name as l1_vendor_name, v.contact_person as l1_contact, v.phone as l1_phone, v.email as l1_email
-        FROM lots l
+        FROM editor_lots l
         LEFT JOIN vendors v ON l.current_l1_vendor_id = v.id
         WHERE l.auction_id = ?
         ORDER BY l.lot_number ASC
@@ -514,33 +506,32 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         GROUP BY v.id
       `).all(auctionId) as any[];
 
-      // Calculate totals
-      let totalReserve = 0;
-      let totalCommittedSpend = 0;
-      let totalSavings = 0;
-      lots.forEach((lot) => {
-        const qty = Number(lot.quantity) || 0;
-        const resPrice = Number(lot.reserve_price) || 0;
-        const bid = Number(lot.current_lowest_bid);
-        totalReserve += resPrice * qty;
-        if (auction.status !== 'cancelled' && Number.isFinite(bid) && bid > 0) {
-          totalCommittedSpend += bid * qty;
-          totalSavings += Math.max(0,resPrice - bid) * qty;
+      // Reconstruct closed results from the same accepted bids as the PDFs.
+      if(auction.status==='ended'){
+        const {outcome}=reportOutcome(db,auctionId);
+        const byId=new Map(outcome.lots.map(l=>[l.lotId,l]));
+        for(const lot of lots){
+          const leader=byId.get(lot.id)?.leader;
+          if((leader?.vendorId??null)!==(lot.current_l1_vendor_id??null)){
+            const contact=leader?db.prepare('SELECT contact_person,phone,email FROM vendors WHERE id=?').get(leader.vendorId) as any:null;
+            lot.l1_contact=contact?.contact_person??null;
+            lot.l1_phone=contact?.phone??null;
+            lot.l1_email=contact?.email??null;
+          }
+          lot.current_l1_vendor_id=leader?.vendorId??null;
+          lot.l1_vendor_name=leader?.vendorName??null;
+          lot.current_lowest_bid=leader?.amount??null;
         }
-      });
-      const savingsPercent = totalReserve > 0 ? ((totalSavings / totalReserve) * 100).toFixed(1) : '0.0';
-
-      const baseUrl = process.env.APP_BASE_URL || 'http://localhost:3000';
+      }
+      const totals=customerTotals(auction.auction_type,auction.status==='cancelled',lots);
+      const baseUrl = (process.env.APP_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
       // Logged-in customer does not need a bearer token; session is authoritative.
       const observerUrl = `${baseUrl}/observer/${encodeURIComponent(auction.id)}`;
 
       res.json({
         auction: {
           ...auction,
-          totalReserve,
-          totalCommittedSpend,
-          totalSavings,
-          savingsPercent,
+          ...totals,
           observerUrl,
         },
         lots,
@@ -741,8 +732,11 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       return res.status(400).json({ error: 'Please provide all required organization and tender details.' });
     }
 
-    if (!validSubmittedTenderLots(lots)) {
-      return res.status(400).json({ error: 'Valid lot name, quantity, reserve, ceiling and decrement required.' });
+    const type = req.body.auction_type;
+    if (!enabledType(db,type)) return res.status(400).json({error:'Select an available auction type. Reload if necessary.'});
+    const submittedLots = neutralLots(compatibleLots(type,lots));
+    if (!validLotsFor(type,submittedLots,'submitted_tender')) {
+      return res.status(400).json({ error: 'Check lot names, quantities, reserve prices, starting prices and bid steps.' });
     }
     const schedule=tenderSchedule(target_date===undefined?new Date(Date.now()+48*3600000).toISOString():target_date,
       duration_minutes===undefined?45:duration_minutes);
@@ -770,16 +764,16 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         const requestId = `req_${randomUUID()}`;
 
         db.prepare(`
-          INSERT INTO tender_requests (
+          INSERT INTO tender_requests (auction_type,
             id, request_number, customer_org_id, company_name, contact_person,
             email, phone, title, category, target_date, duration_minutes,
             delivery_location, special_terms, lots_json, suggested_vendors_json, status,
             payment_terms, delivery_timeline, compliance_requirements, special_instructions, instructions_explicit, created_by_user_id,
             customer_approved,customer_approved_at,buyer_approved_version,responsible_user_id,responsibility_version
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, 1, ?, 1)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, 1, ?, 1)
         `).run(
-          requestId,
+          type, requestId,
           requestNumber,
           org.id,
           effectiveCompanyName,
@@ -792,7 +786,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           schedule.minutes,
           delivery_location || 'Customer Facility',
           special_terms || 'Standard commercial settlement',
-          JSON.stringify(lots),
+          JSON.stringify(submittedLots),
           JSON.stringify(suggested_vendors || []),
           String(payment_terms || '').slice(0, 2000),
           String(delivery_timeline || '').slice(0, 2000),
@@ -837,7 +831,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         if (!canManageProcurement(currentBuyer(req)??undefined,current.responsible_user_id)) throw new TenderWorkflowError('Only the responsible buyer may edit this tender.',403);
         if (!req.body || typeof req.body!=='object' || Array.isArray(req.body))
           throw new TenderWorkflowError('Provide the tender changes.');
-        if (req.body.specification_version!==undefined) requireTenderVersion(current,req.body.specification_version);
+        requireTenderVersion(current,req.body.specification_version,current.auction_type);
         const modified=saveTenderRevision(current,req.body);
         if (modified) db.prepare('UPDATE tender_requests SET admin_revised=0,admin_revised_at=NULL WHERE id=?').run(current.id);
         return {request:byTenderId.get(current.id,current.id) as any,modified};
@@ -929,7 +923,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       const {request,modified,notice}=db.transaction(()=>{
         const current=byTenderId.get(req.params.id,req.params.id) as any;
         requirePendingTender(current);
-        requireTenderVersion(current,req.body?.specification_version);
+        requireTenderVersion(current,req.body?.specification_version,current.auction_type);
         const modified=saveTenderRevision(current,req.body);
         if (modified) db.prepare('UPDATE tender_requests SET admin_revised=1,admin_revised_at=CURRENT_TIMESTAMP WHERE id=?').run(current.id);
         const request=byTenderId.get(current.id,current.id) as any;
@@ -951,8 +945,8 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       const request=db.transaction(()=>{
         const current=byTenderId.get(req.params.id,req.params.id) as any;
         requirePendingTender(current);
-        requireTenderVersion(current,req.body?.specification_version);
-        if (!validAuctionLots(safeJsonParse(current.lots_json,[]),true))
+        requireTenderVersion(current,req.body?.specification_version,req.body?.auction_type);
+        if (!validStoredLots(current))
           throw new TenderWorkflowError('Cannot review invalid lot specifications.');
         if (!tenderSchedule(current.target_date,current.duration_minutes,true))
           throw new TenderWorkflowError('Set a valid auction start and duration before completing review.');
@@ -975,8 +969,8 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         const current=byBuyerTenderId.get(req.params.id,req.params.id,orgId) as any;
         requirePendingTender(current);
         if (!canManageProcurement(currentBuyer(req)??undefined,current.responsible_user_id)) throw new TenderWorkflowError('Only the responsible buyer may approve this tender.',403);
-        requireTenderVersion(current,req.body?.specification_version);
-        if (!validAuctionLots(safeJsonParse(current.lots_json,[]),true))
+        requireTenderVersion(current,req.body?.specification_version,req.body?.auction_type);
+        if (!validStoredLots(current))
           throw new TenderWorkflowError('Cannot approve invalid lot specifications.');
         if (!tenderSchedule(current.target_date,current.duration_minutes,true))
           throw new TenderWorkflowError('A valid auction start and duration are required before approval.');
@@ -1055,14 +1049,14 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
       const convertTx=db.transaction(()=>{
         const request=byTenderId.get(req.params.id,req.params.id) as any;
         requirePendingTender(request);
-        requireTenderVersion(request,req.body?.specification_version);
+        requireTenderVersion(request,req.body?.specification_version,req.body?.auction_type);
         const workflow=tenderWorkflow(request);
         if (workflow.conversion_block) throw new TenderWorkflowError(workflow.conversion_block,409);
         const schedule=tenderSchedule(request.target_date,request.duration_minutes,true);
         if (!schedule) throw new TenderWorkflowError('Set a valid future auction schedule before conversion.',409);
         const {start:scheduledStart,end:scheduledEnd,minutes:durationMins}=schedule;
-        const lots=safeJsonParse<any[]>(request.lots_json,[]);
-        if (!validAuctionLots(lots,true)) throw new TenderWorkflowError('Invalid lot specifications: ceiling must be at least reserve.');
+        const lots=tenderLots(request);
+        if (!validStoredLots(request)) throw new TenderWorkflowError('Invalid lot prices for this auction type.');
         const org=db.prepare('SELECT name FROM organizations WHERE id=?').get(request.customer_org_id) as {name:string}|undefined;
         if (!org) throw new TenderWorkflowError('Linked corporate organization does not exist.',404);
         const auctionId = allocateAuctionReference(db, org.name);
@@ -1072,15 +1066,15 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
         // Insert auction with complete enterprise commercial fields
         db.prepare(`
-          INSERT INTO auctions (
+          INSERT INTO auctions (auction_type,
             id, title, customer_org_id, scheduled_start, scheduled_end, 
             duration_minutes, anti_sniping_minutes, extension_step_minutes, 
             max_buffer_minutes, current_end, status, category, delivery_location, 
             special_instructions, payment_terms, delivery_timeline, compliance_requirements,responsible_user_id,responsibility_version,created_by_user_id
           )
-          VALUES (?, ?, ?, ?, ?, ?, 2, 3, 30, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 2, 3, 30, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
-          auctionId,
+          request.auction_type, auctionId,
           request.title,
           request.customer_org_id,
           scheduledStart.toISOString(),
@@ -1109,7 +1103,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
           db.prepare(`
             INSERT INTO lots (
               id, auction_id, lot_number, product_name, category, quantity, 
-              uom, start_price, reserve_price, bid_decrement, status, specifications
+              uom, start_price, reserve_price, bid_step, status, specifications
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)
           `).run(
@@ -1168,7 +1162,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
         const notice=persistNotification(db,{
         recipient_role: 'customer',
         ...responsibleRecipient(db,request.customer_org_id,'auction',auctionId),
-        title: `Reverse Auction Room Generated: ${auctionId}`,
+        title: `${request.auction_type==='forward'?'Sale':'Purchase'} Auction Room Generated: ${auctionId}`,
         message: `Tender "${request.title}" converted into scheduled auction ${auctionId}. The observer screen and eligible supplier invitations are available.`,
         type: 'auction_live',
         reference_id: auctionId,
@@ -1182,7 +1176,7 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
       if (pendingOnboarding.length > 0) {
         dispatchVendorOnboardingEmails(pendingOnboarding).catch((err) =>
-          console.error('Error dispatching supplier onboarding invites on tender conversion:', err)
+          console.error('Supplier onboarding mail failed on tender conversion.')
         );
       }
 
@@ -1195,8 +1189,8 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
             auctionId,
             request.title,
             scheduledStart.toISOString(),
-            vi.magicUrl
-          ).catch((err) => console.error(`Error emailing converted supplier ${vi.email}:`, err));
+            vi.magicUrl, request.auction_type
+          ).catch(() => console.error('Supplier invitation mail failed on tender conversion.'));
         }
       }
 
@@ -1215,3 +1209,6 @@ export function createCustomerRequestsRouter(db: Database.Database, io?: SocketI
 
   return router;
 }
+import {customerTotals} from '../auction-outcome.js';
+import {reportOutcome} from '../report-outcome.js';
+import {decimalSum} from '../auction-rules.js';

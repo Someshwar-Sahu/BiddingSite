@@ -47,7 +47,7 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
       const res = await fetch(`/api/customer/tender-requests/${requestId}/approve-specs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:JSON.stringify({specification_version:request.specification_version}),
+        body:JSON.stringify({auction_type:request.auction_type,specification_version:request.specification_version}),
       });
       const data = await res.json();
       if (res.status===409) setStale(true);
@@ -116,10 +116,10 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                   </span>
                   <div>
                     <strong className="block text-xs">
-                      {workflow?.buyer_approved?'Specifications Signed Off by Corporate Buyer':pending?'Review and approve the current specifications':'Tender specifications'}
+                      {workflow?.buyer_approved?'Specifications Signed Off by Corporate Customer':pending?'Review and approve the current specifications':'Tender specifications'}
                     </strong>
                     <p className="text-[11px] opacity-80 mt-0.5">
-                      Specification revision {request.specification_version} · {pending?(workflow?.admin_reviewed?'Admin review complete':'Admin review pending'):request.status==='approved'?'Converted':'Declined'}
+                      {request.auction_type==='forward'?'Sale':'Purchase'} · Specification revision {request.specification_version} · {pending?(workflow?.admin_reviewed?'Admin review complete':'Admin review pending'):request.status==='approved'?'Converted':'Declined'}
                     </p>
                     {workflow?.schedule_state==='expired' && pending && <p className="mt-1">The saved start has passed. A revised schedule is required before conversion.</p>}
                     {!!workflow?.changed_fields.length && <p className="mt-1">Changes in this revision · {workflow.changed_fields.join(', ')}</p>}
@@ -127,7 +127,7 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                 </div>
                 {stale && <button type="button" className="font-bold text-blue-800 underline" onClick={()=>setRefresh(value=>value+1)}>Load latest specifications</button>}
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <h3 className="font-bold text-slate-900">{workflow?.buyer_approved?'Buyer-approved schedule':'Proposed auction schedule'}</h3>
+                  <h3 className="font-bold text-slate-900">{workflow?.buyer_approved?'Customer-approved schedule':'Proposed auction schedule'}</h3>
                   <p className="mt-1 text-slate-700">{tenderTimeLabel(request.target_date)} to {tenderTimeLabel(workflow?.approved_end)}</p>
                 </div>
 
@@ -168,10 +168,10 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                   </div>)}
                 </dl>
                 {!!request.suggested_vendors?.length && <details className="rounded-xl border border-slate-200 p-3">
-                  <summary className="cursor-pointer font-bold text-slate-800">Suggested suppliers · {request.suggested_vendors.length}</summary>
+                  <summary className="cursor-pointer font-bold text-slate-800">Suggested bidders · {request.suggested_vendors.length}</summary>
                   <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-slate-700">
                     {request.suggested_vendors.map((vendor,index)=><li key={index} className="break-words">
-                      {vendor.company_name||vendor.email||'Selected supplier'}
+                      {vendor.company_name||vendor.email||'Selected bidder'}
                     </li>)}
                   </ul>
                 </details>}
@@ -179,9 +179,9 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                 {/* Lots Table */}
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-slate-800">Procurement Lots & Reserve Ceilings</h3>
+                    <h3 className="font-bold text-slate-800">Lots & Reserve Prices</h3>
                     <div className="text-right">
-                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Combined Budget Ceiling</span>
+                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Combined Reserve Value</span>
                       <span className="font-mono font-black text-slate-900 text-xs">
                         ₹{totalBudgetCeiling.toLocaleString('en-IN')}
                       </span>
@@ -195,9 +195,9 @@ export const InspectRequestModal: React.FC<Props> = ({ requestId, onClose, onSuc
                           <th className="p-2">#</th>
                           <th className="p-2">Product Description / Lot</th>
                           <th className="p-2">Quantity</th>
-                          <th className="p-2">Reserve Ceiling (₹)</th>
+                          <th className="p-2">Reserve Price (₹)</th>
                           <th className="p-2">Starting price (₹)</th>
-                          <th className="p-2">Min Decrement (₹)</th>
+                          <th className="p-2">{request.auction_type==='forward'?'Min Increment':'Min Decrement'} (₹)</th>
                           <th className="p-2 text-right">Extended Value (₹)</th>
                         </tr>
                       </thead>

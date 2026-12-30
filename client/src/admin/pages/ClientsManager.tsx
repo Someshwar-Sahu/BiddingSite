@@ -136,8 +136,8 @@ export const ClientsManager: React.FC = () => {
 
       showAlert(
         data.emailSent
-          ? `Corporate Buyer "${formName}" registered & activation email dispatched to ${formEmail.trim()}.`
-          : `Corporate Buyer "${formName}" registered! Use "Copy Invite Link" to share activation.`,
+          ? `Corporate Customer "${formName}" registered & activation email dispatched to ${formEmail.trim()}.`
+          : `Corporate Customer "${formName}" registered! Use "Copy Invite Link" to share activation.`,
         'success'
       );
       setFormName('');
@@ -155,24 +155,17 @@ export const ClientsManager: React.FC = () => {
 
   const handleCopyInviteLink = async (company: Company) => {
     try {
-      const isCurrent = company.setup_token && company.setup_token_expires_at &&
-        new Date(company.setup_token_expires_at).getTime() > Date.now();
-      let url = isCurrent
-        ? `${window.location.origin}/customer/setup-password?token=${company.setup_token}`
-        : '';
-
-      if (!url) {
-        setResendingCompanyId(company.id);
-        const res = await fetch(`/api/admin/companies/${company.id}/activation-link`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Unable to generate activation link');
-        url = data.setupUrl;
-        await loadCompanies();
-      }
+      // Staff and customers have different origins. The server reuses valid tokens.
+      setResendingCompanyId(company.id);
+      const res = await fetch(`/api/admin/companies/${company.id}/activation-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Unable to generate activation link');
+      const url = data.setupUrl;
+      await loadCompanies();
 
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
@@ -234,7 +227,7 @@ export const ClientsManager: React.FC = () => {
         setMasterApprovedVendors(approved);
       }
     } catch (err: any) {
-      showAlert('Failed to load company vendor pool: ' + err.message, 'error');
+      showAlert('Failed to load company bidder pool: ' + err.message, 'error');
     } finally {
       setIsLoadingPool(false);
     }
@@ -247,7 +240,7 @@ export const ClientsManager: React.FC = () => {
 
   const handleLinkMasterVendor = async () => {
     if (!selectedMasterVendorId || !poolModalCompany) {
-      showAlert('Please choose an approved master supplier to link', 'error');
+      showAlert('Please choose an approved master bidder to link', 'error');
       return;
     }
 
@@ -259,9 +252,9 @@ export const ClientsManager: React.FC = () => {
         body: JSON.stringify({ vendorId: selectedMasterVendorId }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to link supplier');
+      if (!res.ok) throw new Error(data.error || 'Failed to link bidder');
 
-      showAlert('Supplier linked to buyer pool!', 'success');
+      showAlert('Bidder linked to buyer pool!', 'success');
       setSelectedMasterVendorId('');
 
       // Refresh pool
@@ -278,7 +271,7 @@ export const ClientsManager: React.FC = () => {
     e.preventDefault();
     if (!poolModalCompany) return;
     if (!customVName.trim() || !customVEmail.trim()) {
-      showAlert('Supplier name and email are required', 'error');
+      showAlert('Bidder name and email are required', 'error');
       return;
     }
 
@@ -298,12 +291,12 @@ export const ClientsManager: React.FC = () => {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to add supplier');
+      if (!res.ok) throw new Error(data.error || 'Failed to add bidder');
 
       showAlert(
         data.inviteDispatched
-          ? `Supplier "${customVName}" added to pool & onboarding invite emailed!`
-          : `Supplier "${customVName}" added to buyer pool!`,
+          ? `Bidder "${customVName}" added to pool & onboarding invite emailed!`
+          : `Bidder "${customVName}" added to buyer pool!`,
         'success'
       );
       setCustomVName('');
@@ -331,9 +324,9 @@ export const ClientsManager: React.FC = () => {
       const res = await fetch(`/api/admin/companies/${unlinkVendorTarget.companyId}/vendors/${unlinkVendorTarget.vendorId}`, {
         method: 'DELETE',
       });
-      if (!res.ok) throw new Error('Failed to unlink vendor');
+      if (!res.ok) throw new Error('Failed to unlink bidder');
 
-      showAlert(`Supplier "${unlinkVendorTarget.vendorName}" unlinked from pool`, 'info');
+      showAlert(`Bidder "${unlinkVendorTarget.vendorName}" unlinked from pool`, 'info');
       setUnlinkVendorTarget(null);
 
       // Refresh pool
@@ -409,7 +402,7 @@ export const ClientsManager: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Find companies and manage their employees and vendor pools.
+            Find companies and manage their employees and bidder pools.
           </p>
           <nav className="mt-4 flex flex-wrap gap-2 text-sm font-semibold" aria-label="Client actions">
             <button type="button" aria-expanded={showCompanyForm} onClick={()=>setShowCompanyForm(value=>!value)} className="rounded-xl bg-blue-600 px-4 py-2 text-white hover:bg-blue-700">{showCompanyForm?'Close Company Form':'Create New Company'}</button>
@@ -436,7 +429,7 @@ export const ClientsManager: React.FC = () => {
               <span>🏢</span> Create New Company
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Provision a new enterprise organization tenant with dedicated reverse auction workspaces.
+              Provision a new enterprise organization tenant with dedicated auction workspaces.
             </p>
           </div>
 
@@ -536,7 +529,7 @@ export const ClientsManager: React.FC = () => {
               <p className="text-xs text-slate-400 mt-1">
                 {searchQuery
                   ? `No clients match "${searchQuery}". Clear your search.`
-                  : 'Use Create New Company to add a corporate buyer.'}
+                  : 'Use Create New Company to add a corporate customer.'}
               </p>
             </div>
           ) : (
@@ -605,7 +598,7 @@ export const ClientsManager: React.FC = () => {
                     onClick={() => handleOpenPool(c)}
                     className="bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-bold px-4 py-2 rounded-xl border border-slate-200 hover:border-blue-300 text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-2xs"
                   >
-                    <span>👥</span> Manage Vendor Pool
+                    <span>👥</span> Manage Bidder Pool
                   </button>
                 </div>
               </div>
@@ -626,11 +619,11 @@ export const ClientsManager: React.FC = () => {
                     {poolModalCompany.id}
                   </span>
                   <h3 className="text-sm font-bold text-white tracking-tight">
-                    {poolModalCompany.name} — Exclusive Vendor Pool
+                    {poolModalCompany.name} — Exclusive Bidder Pool
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Authorized supplier pool available when building reverse auctions or approving tenders.
+                  Authorized bidder pool available when building auctions or approving tenders.
                 </p>
               </div>
               <button
@@ -648,14 +641,14 @@ export const ClientsManager: React.FC = () => {
               <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                    <span>🔗</span> Link Supplier to Buyer Pool
+                    <span>🔗</span> Link Bidder to Buyer Pool
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowAddCustomVendor(!showAddCustomVendor)}
                     className="text-blue-600 hover:text-blue-800 font-bold text-xs flex items-center gap-1"
                   >
-                    {showAddCustomVendor ? '✕ Cancel Custom' : '+ Register New Supplier'}
+                    {showAddCustomVendor ? '✕ Cancel Custom' : '+ Register New Bidder'}
                   </button>
                 </div>
 
@@ -669,10 +662,10 @@ export const ClientsManager: React.FC = () => {
                       disabled={availableMasterVendors.length === 0}
                     >
                       {availableMasterVendors.length === 0 ? (
-                        <option value="">All master suppliers are already linked to this pool</option>
+                        <option value="">All master bidders are already linked to this pool</option>
                       ) : (
                         <>
-                          <option value="">Choose an approved supplier to link...</option>
+                          <option value="">Choose an approved bidder to link...</option>
                           {availableMasterVendors.map((mv) => (
                             <option key={mv.id} value={mv.id}>
                               {mv.company_name} ({mv.email})
@@ -771,7 +764,7 @@ export const ClientsManager: React.FC = () => {
                       disabled={isSavingCustomVendor}
                       className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-colors cursor-pointer mt-1 disabled:opacity-50"
                     >
-                      {isSavingCustomVendor ? 'Registering Supplier...' : '✓ Register & Add to Pool'}
+                      {isSavingCustomVendor ? 'Registering Bidder...' : '✓ Register & Add to Pool'}
                     </button>
                   </form>
                 )}
@@ -782,7 +775,7 @@ export const ClientsManager: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-slate-800 text-xs">
-                      Linked Suppliers ({poolVendors.length})
+                      Linked Bidders ({poolVendors.length})
                     </span>
                     <span className="text-[10px] text-slate-400">Pre-approved for all tenders by this client</span>
                   </div>
@@ -797,21 +790,21 @@ export const ClientsManager: React.FC = () => {
                   <SearchBar
                     value={poolSearchQuery}
                     onChange={setPoolSearchQuery}
-                    placeholder="Search linked suppliers by company, email, phone, GSTIN..."
+                    placeholder="Search linked bidders by company, email, phone, GSTIN..."
                     className="w-full"
                   />
                 )}
 
                 {isLoadingPool ? (
-                  <div className="p-8 text-center text-slate-400">Loading suppliers...</div>
+                  <div className="p-8 text-center text-slate-400">Loading bidders...</div>
                 ) : poolVendors.length === 0 ? (
                   <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                    <p className="text-xs">No suppliers currently linked to {poolModalCompany.name}.</p>
-                    <p className="text-[11px] text-slate-400 mt-1">Use the controls above to link pre-approved suppliers.</p>
+                    <p className="text-xs">No bidders currently linked to {poolModalCompany.name}.</p>
+                    <p className="text-[11px] text-slate-400 mt-1">Use the controls above to link pre-approved bidders.</p>
                   </div>
                 ) : displayedPoolVendors.length === 0 ? (
                   <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                    <p className="text-xs">No linked suppliers match "<strong>{poolSearchQuery}</strong>"</p>
+                    <p className="text-xs">No linked bidders match "<strong>{poolSearchQuery}</strong>"</p>
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -869,9 +862,9 @@ export const ClientsManager: React.FC = () => {
       {/* CONFIRM UNLINK MODAL */}
       <ConfirmModal
         isOpen={!!unlinkVendorTarget}
-        title="Unlink Supplier from Pool"
+        title="Unlink Bidder from Pool"
         message={`Are you sure you want to remove "${unlinkVendorTarget?.vendorName}" from this buyer's pool? They will no longer be pre-approved for future tenders.`}
-        confirmText="Unlink Supplier"
+        confirmText="Unlink Bidder"
         cancelText="Cancel"
         variant="danger"
         isLoading={isUnlinking}

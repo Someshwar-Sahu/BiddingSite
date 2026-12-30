@@ -1,6 +1,7 @@
 import { ResponsibilityPicker,useResponsibilityCandidates } from './ResponsibilityControls';
 import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
-import { lotInputError, lotPayload, procurementNumber, type NumericDraft } from '../../types/procurement-numbers';
+import {AuctionTypeField} from '../../components/AuctionTypeField';
+import { lotInputError, submissionLot, procurementNumber, type NumericDraft } from '../../types/procurement-numbers';
 import { tenderTimeLabel, tenderStartInput, tenderStartIso } from '../../types/tender-schedule';
 import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useState, useMemo } from 'react';
@@ -66,6 +67,8 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
   const [customerOrgId, setCustomerOrgId] = useState('');
   const [responsible,setResponsible]=useState('');
   const responsibility=useResponsibilityCandidates(isEditing?'':customerOrgId);
+  const [auctionType,setAuctionType] = useState<'reverse'|'forward'>('reverse');
+  const sale = auctionType === 'forward';
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Packaging & Pallets');
   const [deliveryLocation, setDeliveryLocation] = useState('');
@@ -191,6 +194,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
           }
           setVisibility(auction.bid_visibility || 'price_rank');
           setCustomerOrgId(auction.customer_org_id);
+          setAuctionType(auction.auction_type);
           setTitle(auction.title || '');
           setCategory(auction.category || 'General Enterprise Procurement');
           setDeliveryLocation(auction.delivery_location || '');
@@ -224,7 +228,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
             setAssignedVendors(
               fetchedVendors.filter((v: any) => v.role === 'vendor' && v.vendor_id && (!copying||eligible(v))).map((v: any) => ({
                 vendor_id: v.vendor_id || v.id,
-                company_name: v.company_name || 'Authorized Supplier',
+                company_name: v.company_name || 'Authorized Bidder',
                 contact_person: v.contact_person || 'Representative',
                 email: v.email || '',
                 phone: v.phone || '',
@@ -355,7 +359,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
       if (vendor && !isAlreadyAdded) {
         newlyAdded.push({
           vendor_id: vendor.id,
-          company_name: vendor.company_name || 'Authorized Supplier',
+          company_name: vendor.company_name || 'Authorized Bidder',
           contact_person: vendor.contact_person || 'Representative',
           email: vendor.email || '',
           phone: vendor.phone || '',
@@ -366,7 +370,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
     }
 
     setAssignedVendors((prev) => [...prev, ...newlyAdded]);
-    showAlert(`${newlyAdded.length} supplier(s) added to tender!`, 'success');
+    showAlert(`${newlyAdded.length} bidder(s) added to tender!`, 'success');
     setIsPoolModalOpen(false);
   };
 
@@ -375,7 +379,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
     e.preventDefault();
 
     if (isSubmitting) return;
-    if(copying && (!original || !reviewed)) return showAlert('Review the original auction, prices and eligible suppliers first.', 'error');
+    if(copying && (!original || !reviewed)) return showAlert('Review the original auction, prices and eligible bidders first.', 'error');
     if (!title.trim() || !customerOrgId || (isEditing && !auctionId)) {
       showAlert('Select a corporate client and enter a tender title.', 'error');
       return;
@@ -397,7 +401,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
         showAlert(`Lot ${i + 1}: enter a product name.`, 'error');
         return;
       }
-      const error = lotInputError(l, i, true);
+      const error = lotInputError(l, i, true,sale);
       if (error) { showAlert(error, 'error'); return; }
     }
 
@@ -451,7 +455,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
       payment_terms: paymentTerms.trim(),
       delivery_timeline: deliveryTimeline.trim(),
       compliance_requirements: complianceRequirements.trim(),
-      lots: lots.map(lotPayload),
+      auction_type: auctionType, lots: lots.map(submissionLot),
       customerVendors: validVendors,
       edit_version:editVersion,
     };
@@ -547,7 +551,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
               — Specifications Locked
             </strong>
             <p className="text-[11px] text-red-700 mt-0.5">
-              Procurement lots, reserve ceilings, decrements, and commercial rules cannot be modified while bidding is{' '}
+              Lots, reserve prices, bid steps, and commercial rules cannot be modified while bidding is{' '}
               {lockStatus === 'live' || lockStatus === 'extended' ? 'active' : 'concluded'}. Bidding records are immutable.
             </p>
           </div>
@@ -560,10 +564,10 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
           <div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {copying ? copyLabel+' · '+source : isEditing ? `Edit Reverse Auction: ${auctionId}` : 'Configure Planned Reverse Auction'}
+              {copying ? copyLabel+' · '+source : isEditing ? `Edit ${sale?'Sale':'Purchase'} Auction: ${auctionId}` : 'Configure Auction'}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Define multi-lot procurement items, timing parameters, and assign exclusive vendor pools.
+              Define lots, set the schedule and invite bidders.
             </p>
           </div>
 
@@ -588,12 +592,13 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
             <div><strong>{copyLabel} · New reference on publication</strong><p>{title} · {scheduledStart?scheduledStart.replace('T',' ')+' IST':'Choose a new start'}</p></div>
           </div>
           <details><summary className="cursor-pointer font-semibold">Original prices by lot</summary>
-          {original.lots.map((lot,i)=><p key={i}>{i+1}. {lot.product_name} · Ceiling ₹{lot.start_price} · Reserve ₹{lot.reserve_price} · Lowest recorded {lot.current_lowest_bid==null?'—':'₹'+lot.current_lowest_bid}</p>)}</details>
-          <p>{original.excluded} ineligible suppliers excluded. Choose a responsible employee and check supplier eligibility. Bids, attendance and approvals stay with the original.</p>
+          {original.lots.map((lot,i)=><p key={i}>{i+1}. {lot.product_name} · Start ₹{lot.start_price} · Reserve ₹{lot.reserve_price} · {sale?'Highest':'Lowest'} recorded {lot.current_lowest_bid==null?'—':'₹'+lot.current_lowest_bid}</p>)}</details>
+          <p>{original.excluded} ineligible bidders excluded. Choose a responsible employee and check bidder eligibility. Bids, attendance and approvals stay with the original.</p>
         </section>}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <AuctionTypeField value={auctionType} onChange={setAuctionType} locked={!!(isEditing || copying || isLoading || isAuctionLocked)}/>
             <CompanyPicker directory={{companies,suggestions:[]}} value={customerOrgId}
-              label="Corporate Client (Buyer)" required allowClear={!isEditing && !copying} disabled={isLoading || copying || isEditing || isAuctionLocked}
+              label={sale?'Corporate Client (Seller)':'Corporate Client (Buyer)'} required allowClear={!isEditing && !copying} disabled={isLoading || copying || isEditing || isAuctionLocked}
               onChange={handleClientChange}/>
             {!isEditing && <div className="min-w-0">
               <ResponsibilityPicker key={customerOrgId} employees={responsibility.employees} value={responsible}
@@ -673,11 +678,11 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
             <div>
               {missed && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">The previous start was missed. Choose a future start to keep this reference and reopen the schedule.</p>}
               <IstScheduleInput label="Scheduled Start Time (IST)" value={scheduledStart} onChange={setScheduledStart} disabled={isAuctionLocked} />
-              <label className="block text-sm font-semibold">Supplier bidding view
+              <label className="block text-sm font-semibold">Bidder bidding view
                 <select className="mt-1 block w-full rounded-lg border bg-white p-3" value={visibility} disabled={isAuctionLocked} onChange={e=>setVisibility(e.target.value)}>
                   <option value="price_rank">Price and Rank</option><option value="rank_only">Rank Only</option>
                 </select>
-                <span className="mt-1 block text-xs font-normal">{visibility==='rank_only'?'Suppliers improve their own bid. Earlier bids win ties. Competing prices are hidden.':'Suppliers see the lowest price and must beat it by the decrement.'} Locked at start.</span>
+                <span className="mt-1 block text-xs font-normal">{visibility==='rank_only'?'Bidders improve their own bid. Earlier bids win ties. Competing prices are hidden.':sale?'Buyers must beat the highest offer by at least the increment.':'Bidders must beat the lowest offer by at least the decrement.'} Locked at start.</span>
               </label>
             </div>
 
@@ -736,7 +741,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
             <div className="flex items-center justify-between pb-2 border-b border-slate-200">
               <div>
                 <h2 className="font-bold text-slate-900 text-sm">Procurement Lots ({lots.length})</h2>
-                <p className="text-[11px] text-slate-500">Each lot runs concurrently with independent ceiling, reserve, and decrement steps.</p>
+                <p className="text-[11px] text-slate-500">Each lot runs concurrently with its own starting price, reserve and bid step.</p>
               </div>
 
               {!isAuctionLocked && (
@@ -796,7 +801,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Detailed Product Specifications (shown to invited vendors)</label>
+                    <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Detailed Product Specifications (shown to invited bidders)</label>
                     <textarea rows={3} maxLength={10000} value={lot.specifications || ''}
                       disabled={isAuctionLocked} onChange={e => handleUpdateLot(idx, 'specifications', e.target.value)}
                       className="w-full border border-slate-300 p-2 rounded-xl bg-white"
@@ -831,13 +836,13 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Ceiling Price (₹) *</label>
+                      <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">{sale?'Starting Price':'Ceiling Price'} (₹) *</label>
                       <ProcurementNumberInput
                         step="any"
                         min="1"
                         required
                         disabled={isAuctionLocked}
-                        aria-label="Ceiling Price"
+                        aria-label={sale?'Starting Price':'Ceiling Price'}
                         value={lot.start_price}
                         onValueChange={value => handleUpdateLot(idx, 'start_price', value)}
                         className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
@@ -859,13 +864,13 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Decrement Step (₹) *</label>
+                      <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">{sale?'Increment Step':'Decrement Step'} (₹) *</label>
                       <ProcurementNumberInput
                         step="any"
                         min="1"
                         required
                         disabled={isAuctionLocked}
-                        aria-label="Decrement Step"
+                        aria-label={sale?'Increment Step':'Decrement Step'}
                         value={lot.bid_decrement}
                         onValueChange={value => handleUpdateLot(idx, 'bid_decrement', value)}
                         className="w-full border border-slate-300 p-2 rounded-xl bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
@@ -881,8 +886,8 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
           <div className="space-y-3 pt-2">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-slate-200 gap-2">
               <div>
-                <h2 className="font-bold text-slate-900 text-sm">Assign Exclusive Vendors (Private Tender)</h2>
-                <p className="text-[11px] text-slate-500">Only vendors added below will be authorized to access this room and submit bids.</p>
+                <h2 className="font-bold text-slate-900 text-sm">Assign Exclusive Bidders (Private Tender)</h2>
+                <p className="text-[11px] text-slate-500">Only bidders added below will be authorized to access this room and submit bids.</p>
               </div>
 
               {!isAuctionLocked && (
@@ -893,7 +898,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                     disabled={!customerOrgId}
                     className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-1.5 rounded-xl border border-blue-200 transition-colors flex items-center gap-1 cursor-pointer"
                   >
-                    <span>🏢</span> Pick from Vendor Pool
+                    <span>🏢</span> Pick from Bidder Pool
                   </button>
                   <button
                     type="button"
@@ -901,7 +906,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                     disabled={!customerOrgId}
                     className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold px-3 py-1.5 rounded-xl border border-emerald-200 transition-colors flex items-center gap-1 cursor-pointer"
                   >
-                    <span>+</span> Add Custom Vendor
+                    <span>+</span> Add Custom Bidder
                   </button>
                 </div>
               )}
@@ -910,9 +915,9 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
             {assignedVendors.length === 0 ? (
               <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
                 <span className="text-2xl block mb-1">👥</span>
-                <p className="text-xs">No vendors assigned yet.</p>
+                <p className="text-xs">No bidders assigned yet.</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Click "Pick from Vendor Pool" to authorize suppliers, or "+ Add Custom Vendor".
+                  Click "Pick from Bidder Pool" to authorize bidders, or "+ Add Custom Bidder".
                 </p>
               </div>
             ) : (
@@ -921,7 +926,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                   <div key={idx} className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2.5">
                     <div className="flex items-center justify-between pb-1.5 border-b border-slate-200">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-800 text-xs">Supplier #{idx + 1}</span>
+                        <span className="font-bold text-slate-800 text-xs">Bidder #{idx + 1}</span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                             v.is_pool
@@ -929,7 +934,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                               : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                           }`}
                         >
-                          {v.is_pool ? 'Pre-Approved Pool' : 'New Custom Vendor'}
+                          {v.is_pool ? 'Pre-Approved Pool' : 'New Custom Bidder'}
                         </span>
                       </div>
 
@@ -976,7 +981,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                           disabled={isAuctionLocked}
                           value={v.email}
                           onChange={(e) => handleUpdateVendor(idx, 'email', e.target.value)}
-                          placeholder="vendor@company.com"
+                          placeholder="bidder@company.com"
                           className="w-full border border-slate-300 p-2 rounded-xl bg-white text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-75"
                         />
                       </div>
@@ -999,9 +1004,9 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
             )}
           </div>
 
-        {copying&&<label className="flex gap-2 items-center text-sm font-semibold"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I reviewed prices, terms, schedule and supplier eligibility for the new auction.</label>}
+        {copying&&<label className="flex gap-2 items-center text-sm font-semibold"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I reviewed prices, terms, schedule and bidder eligibility for the new auction.</label>}
           {isEditing && <section className="space-y-2 rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
-            {!isAuctionLocked && <p>Assigned suppliers receive updates automatically. Removed suppliers lose access.</p>}
+            {!isAuctionLocked && <p>Assigned bidders receive updates automatically. Removed bidders lose access.</p>}
             {history.length>0 && <details><summary className="cursor-pointer font-bold">Schedule history</summary>
               {history.map(row=><p key={row.id} className="mt-2">{row.kind} · {tenderTimeLabel(row.created_at)} · {tenderTimeLabel(row.previous_start)} → {tenderTimeLabel(row.new_start)}</p>)}
             </details>}
@@ -1031,7 +1036,7 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                 <span>🔒 Modifications Locked</span>
               ) : (
                 <>
-                  <span>💾</span> {copying ? 'Publish '+copyLabel : isEditing ? 'Update Reverse Auction' : 'Save & Publish Tender'}
+                  <span>💾</span> {copying ? 'Publish '+copyLabel : isEditing ? 'Update Auction' : 'Save & Publish Tender'}
                 </>
               )}
             </button>
@@ -1045,9 +1050,9 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
           <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[85vh] flex flex-col animate-in fade-in duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Select Vendors for Tender</h3>
+                <h3 className="text-base font-bold text-slate-900">Select Bidders for Tender</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Pick pre-approved suppliers or add from the master directory.
+                  Pick pre-approved bidders or add from the master directory.
                 </p>
               </div>
               <button
@@ -1060,11 +1065,11 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
             </div>
 
             <SearchInput
-              label="Search suppliers"
+              label="Search bidders"
               loading={poolLoading || masterLoading}
               value={poolVendorSearch}
               onChange={setPoolVendorSearch}
-              placeholder="Search vendor by company name, contact, email, or GSTIN..."
+              placeholder="Search bidder by company name, contact, email, or GSTIN..."
               className="w-full"
             />
 
@@ -1080,13 +1085,13 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
                   </span>
                 </div>
 
-                {poolLoading ? <p role="status">Loading company suppliers…</p> : currentPool?.error ?
+                {poolLoading ? <p role="status">Loading company bidders…</p> : currentPool?.error ?
                   <p role="alert">{currentPool.error} <button type="button" className="font-bold underline" onClick={() => {setPool(null);setPoolAttempt(attempt => attempt + 1);}}>Retry</button></p> :
                   filteredCompanyPool.length === 0 ? (
                   <div className="p-4 text-center text-slate-400 bg-slate-50 rounded-xl text-xs">
                     {poolVendorSearch.trim()
-                      ? `No saved pool suppliers match "${poolVendorSearch}"`
-                      : 'No suppliers pre-linked to this buyer yet. Pick from the master directory below!'}
+                      ? `No saved pool bidders match "${poolVendorSearch}"`
+                      : 'No bidders pre-linked to this buyer yet. Pick from the master directory below!'}
                   </div>
                 ) : (
                   filteredCompanyPool.map((cv) => {
@@ -1136,13 +1141,13 @@ function AuctionBuilderForm({auctionIdParam,repeat,source}:{auctionIdParam:strin
               </div>
 
               {/* 2. Master Approved Directory Suppliers */}
-              {masterLoading && <p role="status">Loading the supplier directory…</p>}
-              {masterError && <p role="alert">{masterError} Close and reopen the supplier picker to retry.</p>}
+              {masterLoading && <p role="status">Loading the bidder directory…</p>}
+              {masterError && <p role="alert">{masterError} Close and reopen the bidder picker to retry.</p>}
               {filteredOtherMasterVendors.length > 0 && (
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
                     <span className="font-bold text-slate-900 text-xs">
-                      🌐 Other Approved Directory Suppliers ({filteredOtherMasterVendors.length})
+                      🌐 Other Approved Directory Bidders ({filteredOtherMasterVendors.length})
                     </span>
                     <span className="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-bold">
                       Auto-links to Buyer Pool

@@ -1,5 +1,6 @@
 import { ProcurementNumberInput } from '../../components/ProcurementNumberInput';
-import { lotInputError, lotPayload, procurementNumber, type LotDraft } from '../../types/procurement-numbers';
+import {AuctionTypeField} from '../../components/AuctionTypeField';
+import { lotInputError, submissionLot, procurementNumber, type LotDraft } from '../../types/procurement-numbers';
 import { IstScheduleInput } from '../../components/IstScheduleInput';
 import React, { useEffect, useState } from 'react';
 import { tenderStartInput,tenderStartIso } from '../../types/tender-schedule';
@@ -14,6 +15,8 @@ interface Props {
 export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, onSuccess }) => {
   const [request, setRequest] = useState<TenderRequest | null>(null);
   const [loading, setLoading] = useState(true);
+  const [auctionType,setAuctionType] = useState<'reverse'|'forward'>('reverse');
+  const sale = auctionType === 'forward';
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [availableCategories, setAvailableCategories] = useState<string[]>([]);
@@ -34,7 +37,7 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
       .then((data) => {
         if (data?.request) {
           const r: TenderRequest = data.request;
-          setRequest(r);
+          setRequest(r); setAuctionType(r.auction_type);
           setTitle(r.title || '');
           setCategory(r.category || 'General Procurement');
           setDuration(String(r.duration_minutes ?? ''));
@@ -91,7 +94,7 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
       return;
     }
     for (const [index, lot] of lots.entries()) {
-      const error = lotInputError(lot, index);
+      const error = lotInputError(lot, index,false,sale);
       if (error) { setError(error); return; }
     }
     setSaving(true);
@@ -108,7 +111,7 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
           duration_minutes: minutes,
           delivery_location: deliveryLocation,
           special_terms: terms,
-          lots: lots.map(lotPayload),
+          auction_type: auctionType, lots: lots.map(submissionLot),
         }),
       });
       const data = await res.json();
@@ -154,7 +157,8 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Tender Title *</label>
+                  <AuctionTypeField value={auctionType} onChange={value=>{setAuctionType(value);}} />
+                    <label className="font-bold text-slate-700 block mb-1">Tender Title *</label>
                   <input
                     type="text"
                     required
@@ -213,7 +217,7 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
               {/* Lots Table */}
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-slate-800">Procurement Lots & Ceilings</h4>
+                  <h4 className="font-bold text-slate-800">Lots & Reserve Prices</h4>
                   <button
                     type="button"
                     onClick={handleAddLot}
@@ -231,8 +235,9 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
                         <th className="p-2">Product Description *</th>
                         <th className="p-2">Quantity *</th>
                         <th className="p-2">UOM</th>
-                        <th className="p-2 font-mono">Reserve Ceiling (₹) *</th>
-                        <th className="p-2 font-mono">Min Decr (₹)</th>
+                        <th className="p-2 font-mono">Reserve Price (₹) *</th>
+                          <th className="p-2 font-mono">Start (₹) · Optional</th>
+                        <th className="p-2 font-mono">{sale?'Min Increment':'Min Decrement'} (₹)</th>
                         <th className="p-2 text-center">Action</th>
                       </tr>
                     </thead>
@@ -240,6 +245,12 @@ export const CustomerEditRequestModal: React.FC<Props> = ({ requestId, onClose, 
                       {lots.map((l, idx) => (
                         <tr key={idx} className="hover:bg-slate-50">
                           <td className="p-2 font-mono text-slate-400">{idx + 1}</td>
+                          <td className="p-2">
+                            <ProcurementNumberInput step="any" value={l.start_price ?? ''} placeholder="Reserve"
+                              aria-label={`Starting price for lot ${idx+1}`}
+                              onValueChange={value=>handleLotChange(idx,'start_price',value)}
+                              className="w-24 border border-slate-300 p-1.5 rounded-lg font-mono" />
+                          </td>
                           <td className="p-2">
                             <input
                               type="text"

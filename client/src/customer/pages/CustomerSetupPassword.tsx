@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import {passwordHint,passwordIssue} from '../../../../src/customer-password';
 
 interface SetupAccountInfo {
   valid: boolean;
@@ -19,6 +20,7 @@ export const CustomerSetupPassword: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const issue=passwordIssue(password,{name:fullName,email:info?.email,company:info?.companyName})||passwordIssue(password,{name:info?.fullName});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -55,8 +57,8 @@ export const CustomerSetupPassword: React.FC = () => {
     e.preventDefault();
     setFormError(null);
 
-    if (password.length < 8) {
-      setFormError('Password must be at least 8 characters long.');
+    if (issue) {
+      setFormError(issue);
       return;
     }
     if (password !== confirmPassword) {
@@ -77,7 +79,7 @@ export const CustomerSetupPassword: React.FC = () => {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to activate corporate buyer account.');
+      if (!res.ok) throw new Error(data.error || 'Failed to activate corporate customer account.');
 
       window.location.href = data.redirect || '/customer/dashboard';
     } catch (err: any) {
@@ -97,9 +99,9 @@ export const CustomerSetupPassword: React.FC = () => {
           >
             <span className="text-blue-400">NTA</span>
           </a>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Activate Corporate Buyer Account</h1>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Activate Corporate Customer Account</h1>
           <p className="text-xs text-slate-500">
-            Configure your private enterprise password to enter the NexTrade Corporate Buyer Workspace.
+            Configure your private enterprise password to enter the NexTrade Corporate Customer Workspace.
           </p>
         </div>
 
@@ -117,19 +119,19 @@ export const CustomerSetupPassword: React.FC = () => {
               href="/customer/login"
               className="w-full block text-center bg-[#1e2238] hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg text-xs"
             >
-              Go to Corporate Buyer Sign In
+              Go to Corporate Customer Sign In
             </a>
           </div>
         ) : info?.alreadyActivated ? (
           <div className="space-y-4">
             <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 leading-relaxed">
-              ✓ Your corporate buyer workspace for <strong>{info.companyName}</strong> ({info.email}) is already activated.
+              ✓ Your corporate customer workspace for <strong>{info.companyName}</strong> ({info.email}) is already activated.
             </div>
             <a
               href="/customer/login"
               className="w-full block text-center bg-[#1e2238] hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg text-xs"
             >
-              Sign In to Corporate Buyer Workspace
+              Sign In to Corporate Customer Workspace
             </a>
           </div>
         ) : (
@@ -165,7 +167,7 @@ export const CustomerSetupPassword: React.FC = () => {
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-bold text-slate-700">Create Password (min. 8 characters)</label>
+                <label htmlFor="setup-password" className="font-bold text-slate-700">Create password</label>
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
@@ -177,20 +179,21 @@ export const CustomerSetupPassword: React.FC = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
-                minLength={8}
+                id="setup-password" autoComplete="new-password" aria-describedby="setup-password-hint"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {setPassword(e.target.value);setFormError('');}}
                 placeholder="Create a strong confidential password"
                 className="w-full border border-slate-300 p-3 rounded-lg text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none bg-slate-50 focus:bg-white"
               />
+              <p id="setup-password-hint" className="mt-2 text-sm text-slate-600">{passwordHint}<span aria-live="polite" className="block text-amber-800">{password&&issue}</span></p>
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Confirm Password</label>
+              <label htmlFor="setup-confirm" className="font-bold text-slate-700 block mb-1">Confirm password</label>
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
-                minLength={8}
+                id="setup-confirm" autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter password"

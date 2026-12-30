@@ -80,7 +80,7 @@ export function createNotification(db:Database.Database,io:SocketIOServer|null,p
     publishNotification(io,pending);
     return pending?.record??null;
   } catch (error) {
-    console.warn('Failed to persist notification:',error);
+    console.warn('Failed to persist notification.');
     return null;
   }
 }

@@ -1,8 +1,6 @@
-import type { Lot } from '../../types/procurement';
+import type { AuctionType, Lot } from '../../types/procurement';
 
-const columns = ['Product Name', 'Quantity', 'UOM', 'Reserve Price', 'Bid Decrement'];
-
-function fields(line: string, row: number): string[] {
+function fields(line: string, row: number, columns:string[]): string[] {
   const result: string[] = [];
   const field = /\s*(?:"((?:[^"]|"")*)"\s*|([^",]*))(?=,|$)/y;
   let offset = 0;
@@ -28,14 +26,21 @@ function positive(value: string, row: number, column: string): number {
   return number;
 }
 
-export function parseTenderCsv(text: string): Lot[] {
+export function parseTenderCsv(text: string, type:AuctionType='reverse'): Lot[] {
+  const columns = ['Product Name','Quantity','UOM','Reserve Price',type==='forward'?'Bid Increment':'Bid Decrement'];
   const lots: Lot[] = [];
   let header = false;
   for (const [index, line] of text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).entries()) {
     if (!line.trim()) continue;
     const row = index + 1;
-    const values = fields(line, row);
-    if (!header) { header = true; continue; }
+    const values = fields(line, row, columns);
+    if (!header) {
+      if (values.some((v,i)=>v.toLowerCase()!==columns[i].toLowerCase() &&
+          !(i===4 && v.toLowerCase()==='bid step')))
+        throw new Error(`CSV row ${row}: use the ${type==='forward'?'Sale':'Purchase'} template with ${columns[4]}.`);
+      header = true;
+      continue;
+    }
     const [name, quantity, uom, reserve, decrement] = values;
     if (!name) throw new Error(`CSV row ${row}, Product Name: enter a product description.`);
     lots.push({product_name:name, quantity:positive(quantity,row,columns[1]), uom:uom || 'Nos',

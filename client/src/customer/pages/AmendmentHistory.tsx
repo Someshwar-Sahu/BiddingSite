@@ -4,7 +4,8 @@ import { AmendmentComparison, AmendmentDialog, AmendmentFacts, AmendmentStatus, 
 import { tenderTimeLabel } from '../../types/tender-schedule';
 import { customerAuctionsUpdated } from '../../hooks/useNotifications';
 
-type Summary=Pick<Amendment,'id'|'auction_id'|'auction_title'|'amendment_type'|'created_at'|'status'|'decided_at'|'summary'>;
+import {AuctionBadge,AuctionTypeSelect,type TypeFilter} from '../../components/AuctionType';
+type Summary=Pick<Amendment,'auction_type'|'id'|'auction_id'|'auction_title'|'amendment_type'|'created_at'|'status'|'decided_at'|'summary'>;
 type Page={amendments:Summary[];total:number;page:number;pageSize:number};
 const control='rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-600';
 const button='rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50';
@@ -30,6 +31,7 @@ function HistoricalAmendment({id,onClose}:{id:string;onClose:()=>void}) {
 }
 
 export function AmendmentHistory({detailId,onView}:{detailId:string|null;onView:(id:string|null)=>void}) {
+  const [typeFilter,setTypeFilter]=useState<TypeFilter>('');
   const [query,setQuery]=useState('');
   const [status,setStatus]=useState('all');
   const [page,setPage]=useState(1);
@@ -45,7 +47,7 @@ export function AmendmentHistory({detailId,onView}:{detailId:string|null;onView:
     const controller=new AbortController();
     setData(null);setError('');
     const timer=window.setTimeout(()=>{
-      const params=new URLSearchParams({q:query,status,page:String(page)});
+      const params=new URLSearchParams({q:query,status,auction_type:typeFilter,page:String(page)});
       fetch('/api/customer/amendments?'+params,{signal:controller.signal}).then(async res=>{
         if (!res.ok) throw new Error('Unable to load amendment history.');
         return res.json() as Promise<Page>;
@@ -57,7 +59,7 @@ export function AmendmentHistory({detailId,onView}:{detailId:string|null;onView:
       }).catch(err=>{if (!controller.signal.aborted) setError(err.message);});
     },200);
     return ()=>{window.clearTimeout(timer);controller.abort();};
-  },[query,status,page,revision]);
+  },[query,status,page,revision,typeFilter]);
   const last=data?Math.max(1,Math.ceil(data.total/data.pageSize)):page;
   return <section aria-label="Tender amendments history" className="space-y-3 text-sm">
     <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
@@ -66,6 +68,8 @@ export function AmendmentHistory({detailId,onView}:{detailId:string|null;onView:
         <label className="min-w-0 flex-1 text-xs font-semibold text-slate-700">Search amendments
           <input type="search" className={`${control} mt-1 block w-full`} value={query} onChange={event=>{setPage(1);setQuery(event.target.value);}} />
         </label>
+        <AuctionTypeSelect value={typeFilter} onChange={value=>{setTypeFilter(value);setPage(1);}}/>
+        <button type="button" className="min-h-10 text-xs font-semibold text-blue-800" onClick={()=>{setTypeFilter('');setQuery('');setStatus('all');setPage(1);}}>Reset filters</button>
         <div>
           <label htmlFor="amendment-history-status" className="text-xs font-semibold text-slate-700">Status</label>
           <select id="amendment-history-status" className={`${control} mt-1 block`} value={status} onChange={event=>{setPage(1);setStatus(event.target.value);}}>
@@ -85,7 +89,7 @@ export function AmendmentHistory({detailId,onView}:{detailId:string|null;onView:
               <th scope="col" className="w-[10%] p-3">Status</th><th scope="col" className="w-[13%] p-3">Decision date</th><th scope="col" className="p-3">Actions</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">{data.amendments.map(item=><tr key={item.id} className="[overflow-wrap:anywhere]">
-              <th scope="row" className="p-3 font-bold text-slate-900">{item.auction_title||item.auction_id}<span className="block font-normal text-slate-600">{item.auction_id}</span></th>
+              <th scope="row" className="p-3 font-bold text-slate-900"><AuctionBadge type={item.auction_type}/>{item.auction_title||item.auction_id}<span className="block font-normal text-slate-600">{item.auction_id}</span></th>
               <td className="p-3">{amendmentCategories[item.amendment_type]}</td><td className="p-3">{tenderTimeLabel(item.created_at)}</td>
               <td className="p-3">{item.summary.slice(0,2).join(', ')||'General request'}{item.summary.length>2?` +${item.summary.length-2}`:''}</td>
               <td className="p-3"><AmendmentStatus status={item.status}/></td><td className="p-3">{item.decided_at?tenderTimeLabel(item.decided_at):'—'}</td>

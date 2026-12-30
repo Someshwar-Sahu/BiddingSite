@@ -1,0 +1,121 @@
+.nt-site {
+  --ink:#10253e; --mute:#45617b; --line:#d5e0ec; --blue:#1e49c8;
+  --accent:var(--blue); --tint:#edf3ff;
+  font: 16px/1.6 "Segoe UI",system-ui,sans-serif;
+  color:var(--ink); background:white; min-height:100vh;
+}
+.nt-site .nt-sale {--accent:#007459;--tint:#e4f8f0}
+.nt-site :focus-visible {outline:3px solid #c86200;outline-offset:4px}
+.nt-site a:hover {text-decoration:underline;text-underline-offset:5px}
+.nt-skip {position:absolute;left:12px;top:-100px;background:white;padding:12px;z-index:5}
+.nt-skip:focus {top:12px}
+.nt-wrap {width:min(1180px,90%);margin:auto}
+.nt-between,.nt-brand,.nt-header nav,.nt-foot,.nt-foot nav,.nt-actions,.nt-walk {display:flex;align-items:center;gap:20px}
+.nt-between,.nt-foot {justify-content:space-between}
+.nt-header {background:#fff;border-bottom:1px solid var(--line)}
+.nt-header .nt-wrap {min-height:84px}
+.nt-brand {font-weight:790;font-size:23px;letter-spacing:-1px;line-height:1;gap:10px}
+.nt-brand small {display:block;text-transform:uppercase;letter-spacing:3.4px;font-size:11px;margin-top:5px}
+.nt-header nav,.nt-foot nav {font-size:15px;font-weight:600;gap:clamp(16px,2.1vw,34px)}
+.nt-header [aria-current],.nt-more,.nt-actions a:not(.nt-btn) {color:var(--blue)}
+.nt-header nav a[href="/sign-in"]{border-left:1px solid var(--line);padding-left:24px}
+.nt-menu {display:none}
+.nt-site .nt-btn {display:inline-flex;align-items:center;gap:14px;background:var(--blue);color:white;padding:13px 21px;border-radius:9px;font-weight:650;box-shadow:0 4px 10px #164cbe19}
+.nt-site .nt-btn:hover {text-decoration:none;background:#13369e}
+.nt-header .nt-btn {padding:10px 16px}
+.nt-hero {background:radial-gradient(ellipse at 84% 60%,#d7e5ff,transparent 51%),linear-gradient(115deg,#f9fbff,#eff5ff);border-bottom:1px solid #dbe6fa}
+.nt-grid {display:grid;grid-template-columns:1.03fr 1fr;gap:6%;align-items:center}
+.nt-grid>* {min-width:0}
+.nt-hero .nt-grid {padding-block:clamp(58px,7.4vw,112px)}
+.nt-caption {font:700 12px/1.5 ui-monospace,monospace;letter-spacing:1.7px;text-transform:uppercase;color:var(--accent)}
+.nt-hero .nt-caption:first-child::before,.nt-dark .nt-caption::before {content:"";display:inline-block;width:28px;height:2px;vertical-align:middle;background:currentColor;margin-right:12px}
+.nt-site h1,.nt-site h2,.nt-site h3 {font-weight:740;line-height:1.08;letter-spacing:-.045em;text-wrap:balance}
+.nt-site h1 {font-size:clamp(42px,5vw,73px);margin:19px 0 25px}
+.nt-site h1 em {color:var(--blue);font-style:normal}
+.nt-site h2 {font-size:clamp(32px,3.1vw,46px);margin:14px 0 35px}
+.nt-site h3 {font-size:28px;margin:16px 0}
+.nt-site .nt-lede {font-size:clamp(18px,1.45vw,21px);color:var(--mute);max-width:46ch;margin-bottom:25px}
+.nt-actions,.nt-walk {flex-wrap:wrap;font-weight:650;gap:18px 28px;margin-top:30px}
+.nt-example {border:1px solid #ccd9ef;background:white;padding:clamp(21px,2.5vw,36px);border-radius:22px;box-shadow:0 24px 56px -22px #25467847,0 4px 12px #33487208}
+.nt-example .nt-between {gap:8px;flex-wrap:wrap}
+.nt-lot,.nt-result span,.nt-rule,.nt-walk span {color:var(--mute);font-size:14px;font-weight:550}
+.nt-switch {display:grid;grid-template-columns:1fr 1fr;background:#edf1f7;border-radius:11px;padding:4px;margin:22px 0}
+.nt-switch button {font-weight:650;border-radius:8px;min-height:44px;color:#425876}
+.nt-switch button[aria-pressed=true] {background:var(--accent);color:white;box-shadow:0 3px 7px #152b4426}
+.nt-result strong {display:block;font-size:clamp(35px,3.4vw,48px);line-height:1.22;letter-spacing:-.05em}
+.nt-leader {display:flex;align-items:center;gap:9px;font-weight:650;font-size:15px}
+.nt-leader b {color:var(--accent);background:var(--tint);border-radius:6px;padding:4px 8px}
+.nt-chart {display:block;width:100%;color:var(--accent);margin:16px 0 21px}
+.nt-rule {border-top:1px solid var(--line);padding-top:14px}
+.nt-section {padding-block:clamp(48px,6vw,90px)}
+.nt-pair,.nt-steps {display:grid;gap:24px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.nt-service {border:1px solid var(--line);border-radius:16px;padding:clamp(24px,3vw,42px);background:linear-gradient(130deg,#fff,var(--tint));color:var(--accent)}
+.nt-service h3 {color:var(--ink)}
+.nt-service p,.nt-copy p:not(.nt-caption) {color:var(--mute)}
+.nt-service strong,.nt-more {display:inline-block;margin-top:24px;font-weight:650}
+.nt-site .nt-service:hover {text-decoration:none;border-color:var(--accent)}
+.nt-service:hover strong {text-decoration:underline}
+.nt-dark {background:#102740;color:white}
+.nt-dark .nt-caption,.nt-dark .nt-more,.nt-steps span {color:#8ee7d0}
+.nt-steps {grid-template-columns:repeat(4,1fr);gap:32px}
+.nt-steps article {border-top:1px solid #48647f;padding:20px 0}
+.nt-steps h3 {font-size:22px;letter-spacing:-.025em}
+.nt-steps p {color:#d4e0ee}
+.nt-copy {max-width:830px}
+.nt-copy article {border-top:1px solid var(--line);padding:24px 0}
+.nt-copy article h2 {font-size:25px;margin:0 0 10px;letter-spacing:-.025em}
+.nt-copy article p {font-size:18px}
+.nt-copy details {border-top:1px solid var(--line);padding:20px 0}
+.nt-copy summary {font-size:19px;font-weight:650;cursor:pointer}
+.nt-copy details p {padding:14px 0 0}
+.nt-overview {display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;padding:36px 0 56px;border-top:1px solid var(--line)}
+.nt-site .nt-overview h2 {margin:10px 0;font-size:clamp(25px,3vw,34px)}
+.nt-contact {display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:clamp(24px,6vw,86px)}
+.nt-contact>div {min-width:0}
+.nt-contact p:not(.nt-caption) {color:var(--mute)}
+.nt-contact h2 {font-size:25px;margin:0 0 12px;letter-spacing:-.02em}
+.nt-inquiry {background:#f6f9ff;border:1px solid var(--line);padding:clamp(18px,3vw,40px);border-radius:18px}
+.nt-inquiry label {display:block;margin:18px 0 6px;font-size:15px;font-weight:650}
+.nt-inquiry :is(input:not([type=checkbox]),textarea,select) {width:100%;line-height:1.5;font-family:inherit;font-size:16px;font-weight:400;margin-top:5px;padding:11px 12px;color:var(--ink);background:white;border:1px solid #93a9be;border-radius:7px}
+.nt-inquiry textarea {resize:vertical}
+.nt-inquiry .nt-consent {display:flex;gap:12px;align-items:flex-start;font-weight:400;margin-bottom:22px}
+.nt-consent input {width:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--blue)}
+.nt-consent a,.nt-direct a {color:var(--blue);text-decoration:underline;overflow-wrap:anywhere}
+.nt-direct {margin-top:18px}
+.nt-contact .nt-inquiry [role=alert] {margin-bottom:16px;color:#92230b}
+.nt-inquiry button:disabled {opacity:.65;cursor:wait}
+@media(max-width:820px){.nt-contact {grid-template-columns:1fr}}
+.nt-site footer {background:#f6f9fc;border-top:1px solid var(--line)}
+.nt-access .nt-pair a {border-radius:13px;background:white;border:1px solid var(--line);padding:24px}
+.nt-access .nt-pair a:hover {background:var(--tint);border-color:var(--blue)}
+.nt-access .nt-pair strong {color:var(--blue);font-size:20px}
+.nt-access .nt-pair span {display:block;color:var(--mute);margin-top:4px}
+.nt-foot {border-top:1px solid var(--line);padding:32px 0}
+.nt-foot nav,.nt-foot {flex-wrap:wrap}
+@media(max-width:1000px){
+  .nt-header .nt-wrap {flex-wrap:wrap;min-height:0;padding:16px 0;gap:12px}
+  .nt-menu {display:block;border:1px solid var(--line);padding:9px 14px;font-weight:650;border-radius:9px}
+  .nt-header nav {display:none}
+  .nt-header nav.nt-open {display:grid;gap:0;width:100%}
+  .nt-header nav a,.nt-header nav a[href="/sign-in"] {padding:12px 0;border:0}
+  .nt-header nav .nt-btn {justify-content:center}
+  .nt-steps {grid-template-columns:1fr 1fr}
+}
+@media(max-width:820px){
+  .nt-grid {grid-template-columns:1fr;gap:38px}
+  .nt-hero .nt-grid {padding-block:48px}
+  .nt-example {width:100%;max-width:580px;justify-self:center}
+  .nt-site h1 {font-size:clamp(40px,8.6vw,60px)}
+}
+@media(max-width:620px){
+  .nt-pair,.nt-steps {grid-template-columns:1fr;gap:16px}
+  .nt-example {padding:17px}
+  .nt-example .nt-caption {letter-spacing:.6px;font-size:11px}
+  .nt-hero .nt-example .nt-caption::before {display:none}
+  .nt-steps article {padding:14px 0}
+  .nt-actions {gap:14px;font-size:15px}
+  .nt-site .nt-btn {padding:12px 16px}
+  .nt-lot,.nt-leader,.nt-result span {font-size:13px}
+  .nt-chart text {font-size:18px}
+  .nt-foot nav {gap:12px 18px}
+}

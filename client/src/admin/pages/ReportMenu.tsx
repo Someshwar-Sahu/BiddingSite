@@ -21,11 +21,11 @@ function VendorReports({base,cancelled}:{base:string;cancelled:boolean}) {
   },[base,attempt]);
   const matches=rows?.filter(v=>(v.name+' '+v.id).toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="px-2 pb-2">
-    <input type="search" autoFocus placeholder="Search vendor name or ID" aria-label="Search vendors"
+    <input type="search" autoFocus placeholder="Search bidder name or ID" aria-label="Search bidders"
       className="w-full rounded-lg border border-slate-300 p-2 text-sm" value={query} onChange={e=>setQuery(e.target.value)}/>
-    {error?<p role="alert" className="py-3">Could not load vendors. <button type="button" className="text-blue-700 underline" onClick={()=>retry(n=>n+1)}>Retry</button></p>
-      :!matches?<p role="status" className="py-3">Loading vendors…</p>
-      :!matches.length?<p role="status" className="py-3">{rows?.length?'No matching vendors.':'No eligible vendors for this auction.'}</p>
+    {error?<p role="alert" className="py-3">Could not load bidders. <button type="button" className="text-blue-700 underline" onClick={()=>retry(n=>n+1)}>Retry</button></p>
+      :!matches?<p role="status" className="py-3">Loading bidders…</p>
+      :!matches.length?<p role="status" className="py-3">{rows?.length?'No matching bidders.':'No eligible bidders for this auction.'}</p>
       :<ul className="mt-2 max-h-56 overflow-y-auto overscroll-contain divide-y divide-slate-100">
         {matches.map(v=><li key={v.id}>
           <a download href={base+'/vendor-reports/'+encodeURIComponent(v.id)}
@@ -67,7 +67,7 @@ export function ReportMenu({id,cancelled}:{id:string;cancelled:boolean}) {
         {cancelled?'Auction cancellation notice':'Complete auction report'}
       </a>
       <button type="button" className={item} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
-        Vendor reports <span aria-hidden="true" className="float-right">{expanded?'−':'+'}</span>
+        Bidder reports <span aria-hidden="true" className="float-right">{expanded?'−':'+'}</span>
       </button>
       {expanded&&<VendorReports key={id} base={base} cancelled={cancelled}/>}
     </div>

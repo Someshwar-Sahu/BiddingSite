@@ -11,6 +11,7 @@
     "dev:client": "vite",
     "build": "node scripts/build-backend.mjs",
     "build:client": "node scripts/ensure-client-build.mjs --force",
+    "build:website": "tsx --tsconfig client/tsconfig.json scripts/build-website.mjs",
     "build:all": "npm run build && npm run build:client",
     "seed:live": "tsx scripts/seed-live-auction.ts",
     "seed:waiting": "tsx scripts/seed-waiting-room.ts",

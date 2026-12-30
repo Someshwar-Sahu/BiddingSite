@@ -103,13 +103,13 @@ export function seedDemoAuctionScenario(
     `).run(DEMO_ORG_ID, DEMO_ORG_ID);
 
     db.prepare(`
-      INSERT INTO auctions (
+      INSERT INTO auctions (auction_type,
         id, title, customer_org_id, scheduled_start, scheduled_end,
         duration_minutes, anti_sniping_minutes, extension_step_minutes,
         max_buffer_minutes, current_end, status, category, delivery_location,
         payment_terms, delivery_timeline, compliance_requirements, special_instructions
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, 3, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES ('reverse', ?, ?, ?, ?, ?, ?, ?, 3, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       DEMO_AUCTION_ID,
       'Live Reverse Auction: Bulk Industrial Packaging & Petrochem Solvents',
@@ -138,8 +138,8 @@ export function seedDemoAuctionScenario(
     db.prepare(`
       INSERT INTO lots (
         id, auction_id, lot_number, product_name, category,
-        quantity, uom, start_price, reserve_price, bid_decrement,
-        current_lowest_bid, current_l1_vendor_id, status
+        quantity, uom, start_price, reserve_price, bid_step,
+        current_best_bid, current_leading_bidder_id, status
       )
       VALUES
         ('lot_live_drums', ?, 1, 'HDPE Heavy Drums 200L (UN Certified)', 'Packaging', 2500, 'Nos', 1500, 1400, 10, ?, ?, 'open'),
@@ -210,7 +210,7 @@ export function cleanDemoAuctionData(db: Database.Database): {
         .prepare(
           `SELECT
             (SELECT COUNT(*) FROM bids WHERE vendor_id = ?) +
-            (SELECT COUNT(*) FROM lots WHERE current_l1_vendor_id = ?) +
+            (SELECT COUNT(*) FROM lots WHERE current_leading_bidder_id = ?) +
             (SELECT COUNT(*) FROM auction_invites WHERE vendor_id = ?) AS cnt`
         )
         .get(vendorId, vendorId, vendorId) as { cnt: number };

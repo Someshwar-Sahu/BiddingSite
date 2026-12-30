@@ -1,27 +1,43 @@
+import {auctionRules, type AuctionType} from './auction-rules.js';
+
 export function auctionNumber(value: unknown): number {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
   if (typeof value !== 'string' || !/^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())) return NaN;
   const number = Number(value);
   return Number.isFinite(number) ? number : NaN;
 }
-/** Shared lot constraints. Tender drafts may omit start/decrement; conversion uses these defaults. */
-export function validAuctionLot(lot: any, tender = false): boolean {
-  if (!lot || typeof lot.product_name !== 'string' || !lot.product_name.trim()) return false;
-  const positive = (value: unknown) => auctionNumber(value) > 0;
-  const start = tender && (lot.start_price == null || lot.start_price === '') ? lot.reserve_price : lot.start_price;
-  const decrement = tender && (lot.bid_decrement == null || lot.bid_decrement === '') ? 5 : lot.bid_decrement;
-  return positive(lot.quantity) && positive(lot.reserve_price) && positive(start) && positive(decrement) && Number(start) >= Number(lot.reserve_price);
+type LotMode = 'auction' | 'historical_tender' | 'submitted_tender';
+
+export function validLotsFor(type: AuctionType, lots: unknown, mode: LotMode = 'auction'): boolean {
+  const rules = auctionRules(type);
+  return Array.isArray(lots) && lots.length > 0 && lots.every(lot => {
+    if (!lot || typeof lot.product_name !== 'string' || !lot.product_name.trim()) return false;
+    // Legacy Purchase records use bid_decrement. Reject ambiguous payloads.
+    if (lot.bid_decrement !== undefined && (type !== 'reverse' || lot.bid_step !== undefined)) return false;
+    const step = lot.bid_step === undefined ? lot.bid_decrement : lot.bid_step;
+    const omitted = (v: unknown) => mode !== 'auction' && (v === undefined ||
+      (mode === 'historical_tender' && (v === null || v === '')));
+    const reserve = auctionNumber(lot.reserve_price);
+    const start = omitted(lot.start_price) ? reserve : auctionNumber(lot.start_price);
+    return auctionNumber(lot.quantity) > 0 && reserve > 0 && start > 0 &&
+      (omitted(step) || auctionNumber(step) > 0) && rules.meetsLimit(reserve, start);
+  });
 }
+
+// Existing routes still consume bid_decrement until the storage migration.
+// Do not accept a new field that a legacy writer would silently discard.
+export function validAuctionLot(lot: any, tender = false): boolean {
+  return lot?.bid_step === undefined &&
+    validLotsFor('reverse', [lot], tender ? 'historical_tender' : 'auction');
+}
+
 export function validAuctionLots(lots: unknown, tender = false): boolean {
   return Array.isArray(lots) && lots.length > 0 && lots.every(lot => validAuctionLot(lot, tender));
 }
-// Historical tender rows accepted empty optional values. New input may omit optional
-// starting price or decrement, but an explicit blank or invalid value is rejected.
+
 export function validSubmittedTenderLots(lots: unknown): boolean {
-  return Array.isArray(lots) && lots.length > 0 && lots.every(lot => {
-    if (!validAuctionLot(lot, true)) return false;
-    return ['start_price', 'bid_decrement'].every(key => lot[key] === undefined || auctionNumber(lot[key]) > 0);
-  });
+  return validLotsFor('reverse', lots, 'submitted_tender') &&
+    Array.isArray(lots) && lots.every(lot => lot.bid_step === undefined);
 }
 
 export function isTerminalAuction(status: string): boolean { return status === 'ended' || status === 'cancelled'; }

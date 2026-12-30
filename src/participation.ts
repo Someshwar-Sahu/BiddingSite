@@ -45,13 +45,17 @@ export function heartbeat(db:DB){
 }
 
 export function standings(db:DB,id:string,lot?:string){
+  const type=db.prepare('SELECT auction_type FROM auctions WHERE id=?').pluck().get(id);
+  if (type===undefined) return [];
+  if (type!=='forward' && type!=='reverse') throw new Error('Unknown auction type');
+  const order=type==='forward'?'DESC':'ASC';
   return db.prepare(`WITH best AS (
     SELECT b.vendor_id,b.lot_id,b.amount,b.id,v.company_name,l.product_name,
-      row_number() OVER(PARTITION BY b.lot_id,b.vendor_id ORDER BY b.amount,b.id) AS pick
+      row_number() OVER(PARTITION BY b.lot_id,b.vendor_id ORDER BY b.amount ${order},b.id) AS pick
     FROM bids b JOIN lots l ON l.id=b.lot_id JOIN vendors v ON v.id=b.vendor_id
     WHERE l.auction_id=? AND (? IS NULL OR l.id=?))
     SELECT vendor_id,lot_id,company_name,product_name,amount,
-      row_number() OVER(PARTITION BY lot_id ORDER BY amount,id) AS rank FROM best WHERE pick=1
+      row_number() OVER(PARTITION BY lot_id ORDER BY amount ${order},id) AS rank FROM best WHERE pick=1
       ORDER BY lot_id,rank`).all(id,lot??null,lot??null) as {vendor_id:string;lot_id:string;amount:number;rank:number}[];
 }
 
@@ -86,7 +90,7 @@ export function attendance(db:DB,auction:any,admin:boolean){
         duration:history.reduce((n,t)=>n+Math.max(0,(t.departed??now)-t.entered),0),history,lots}:{})};
   });
   const closed=['ended','cancelled'].includes(auction.status);
-  return {admin,complete:!!auction.attendance_complete,invited:rows.filter(r=>r.invited).length,
+  return {admin,auction_type:auction.auction_type,complete:!!auction.attendance_complete,invited:rows.filter(r=>r.invited).length,
     present:rows.filter(r=>r.present).length,live:rows.filter(r=>r.live).length,bidders:rows.filter(r=>r.bids).length,
     ...(admin||!closed?{rows,ranking:standings(db,id)}:{})};
 }

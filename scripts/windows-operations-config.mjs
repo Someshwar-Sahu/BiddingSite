@@ -68,7 +68,7 @@ export async function verifyBuild() {
   const marker=name=>fs.readFileSync(path.join(root,'dist/client',name),'utf8').trim();
   const sourceMarker='.nextrade-ui-source-fingerprint';
   const assetMarker='.nextrade-ui-assets-fingerprint';
-  if (fingerprint(root,['client','vite.config.ts','package.json','package-lock.json','src/routes/public.routes.ts'])!==marker(sourceMarker)||
+  if (fingerprint(root,['client','vite.config.ts','package.json','package-lock.json','src/routes/public.routes.ts','src/auction-rules.ts'])!==marker(sourceMarker)||
       fingerprint(root,['dist/client'],new Set(['dist/client/'+sourceMarker,'dist/client/'+assetMarker]))!==marker(assetMarker))
     throw new Error('Frontend fingerprints do not match. Restore the verified release or run npm.cmd run build:all.');
 }

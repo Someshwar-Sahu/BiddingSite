@@ -13,7 +13,10 @@ export interface Lot {
   current_l1_vendor_id?: string | null;
 }
 
+export type AuctionType = 'reverse' | 'forward';
+
 export interface TenderRequest {
+  auction_type: AuctionType;
   can_modify?: boolean;
   responsible_name?: string | null;
   id: string;
@@ -55,6 +58,7 @@ export interface TenderRequest {
 }
 
 export interface Auction {
+  auction_type: AuctionType;
   source_id?:string|null;
   repeat_kind?:'duplicate'|'reauction'|null;
   can_amend?: boolean;
@@ -111,6 +115,7 @@ export interface AmendmentChange {
 }
 
 export interface Amendment {
+  auction_type?: AuctionType;
   id: string;
   auction_id: string;
   auction_title?: string;

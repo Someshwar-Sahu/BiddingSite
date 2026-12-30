@@ -35,7 +35,7 @@ const CustomerLayout: React.FC = () => {
               <span className="bg-blue-600 text-white font-black text-xs px-2.5 py-1 rounded tracking-wider">NTA</span>
               <div>
                 <span className="text-sm font-bold text-white tracking-tight block">NexTrade Auctions</span>
-                <span className="text-[10px] text-slate-400 block -mt-1 font-mono">Corporate Buyer Command Center</span>
+                <span className="text-[10px] text-slate-400 block -mt-1 font-mono">Corporate Customer Command Center</span>
               </div>
             </Link>
             {org && (

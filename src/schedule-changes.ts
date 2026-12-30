@@ -48,14 +48,14 @@ export function invited(db:DB,id:string) {
 export function supplierUpdate(db:DB,id:string,kind:'changed'|'cancelled'|'missed',before:string[]=[]) {
   if(!db.inTransaction) throw Error('Supplier updates require a transaction.');
   const current=new Set(invited(db,id));
-  const start=db.prepare('SELECT scheduled_start FROM auctions WHERE id=?').pluck().get(id) as string;
+  const {scheduled_start:start,auction_type}=db.prepare('SELECT scheduled_start,auction_type FROM auctions WHERE id=?').get(id) as {scheduled_start:string;auction_type:string};
   const message=kind==='cancelled'?'Auction cancelled. Bidding is closed.':
     kind==='missed'?'Start postponed. Await a new schedule.':
     'Auction updated. Review the latest lots, rules and terms before bidding. Starts '+formatIst(new Date(start))+'.';
   for(const vendor of new Set([...before,...current])){
     db.prepare('UPDATE supplier_updates SET retired=1 WHERE auction_id=? AND vendor_id=? AND delivered_at IS NULL').run(id,vendor);
     db.prepare('INSERT INTO supplier_updates(auction_id,vendor_id,message) VALUES (?,?,?)')
-      .run(id,vendor,current.has(vendor)?message:'Your invitation was withdrawn.');
+      .run(id,vendor,current.has(vendor)?(auction_type==='forward'?'Sale · ':'Purchase · ')+message:'Your invitation was withdrawn.');
   }
 }
 
@@ -101,7 +101,7 @@ export async function deliverSupplierUpdate(db:DB,send=sendEmail){
   const base=process.env.APP_BASE_URL || 'http://localhost:'+(process.env.PORT||3000);
   const portal=new URL('/vendor/dashboard',base).href.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
   const result=await send({to:job.email,subject:'NexTrade update '+reference,
-    html:'<p>'+reference+' · '+job.message+'</p><a href="'+portal+'">Open Supplier Hub</a>'}).catch(()=>({success:false}));
+    html:'<p>'+reference+' · '+job.message+'</p><a href="'+portal+'">Open Bidder Hub</a>'}).catch(()=>({success:false}));
   if(db.open && result.success) db.prepare('UPDATE supplier_updates SET delivered_at=CURRENT_TIMESTAMP WHERE id=?').run(job.id);
   return result.success;
 }

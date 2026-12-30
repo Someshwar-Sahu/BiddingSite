@@ -160,7 +160,7 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
 
           <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-blue-950">
             <p className="text-xs leading-relaxed">
-              NexTrade Operations reviews your request. After approval, authorized vendors receive the updated terms and link reminders.
+              NexTrade Operations reviews your request. After approval, authorized bidders receive the updated terms and link reminders.
             </p>
           </div>
 
@@ -173,7 +173,7 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
               className={field}
             >
               <option value="reschedule">Reschedule Date & Auction Duration</option>
-              <option value="quantity_ceiling">Quantity & Reserve Price Ceilings</option>
+              <option value="quantity_ceiling">Quantity & Reserve Prices</option>
               <option value="delivery_terms">Delivery Site & Special Commercial Terms</option>
               <option value="comprehensive">Comprehensive Revision (All Parameters)</option>
             </select>
@@ -206,7 +206,7 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
           {/* Section: Quantities & Ceilings */}
           {isQuantity && (
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-              <h4 className="font-bold text-slate-800">2. Adjust Lots & Reserve Ceilings</h4>
+              <h4 className="font-bold text-slate-800">2. Adjust Lots & Reserve Prices</h4>
               <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100 font-bold text-slate-700 border-b">
@@ -308,7 +308,7 @@ export const CustomerAmendmentModal: React.FC<Props> = ({ auction, facilities, o
               id={`${id}-reason`}
               required
               rows={3}
-              placeholder="Provide context for NexTrade Desk (e.g. Supplier request for delayed delivery, demand surge requiring higher quantity)..."
+              placeholder="Provide context for NexTrade Desk (e.g. Bidder request for delayed delivery, demand surge requiring higher quantity)..."
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className={`${field} resize-y`}

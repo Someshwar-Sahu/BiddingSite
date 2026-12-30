@@ -213,12 +213,12 @@ export const VendorOnboarding: React.FC = () => {
             <span>NEXTRADE ONBOARDING PORTAL</span>
           </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-            {onboardingType === 'pin_only' ? 'Activate Supplier Account' : 'Supplier KYC & Registration'}
+            {onboardingType === 'pin_only' ? 'Activate Bidder Account' : 'Bidder KYC & Registration'}
           </h1>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
             {onboardingType === 'pin_only'
               ? 'Your company details have been pre-verified by the procurement team. Set your permanent access PIN to enter the live reverse bidding room.'
-              : 'Complete your legal business profile and tax credentials to qualify for corporate reverse auctions.'}
+              : 'Complete your legal business profile and tax credentials to qualify for corporate auctions.'}
           </p>
         </div>
 
@@ -234,14 +234,14 @@ export const VendorOnboarding: React.FC = () => {
               <div className="text-5xl">ℹ️</div>
               <h2 className="text-xl font-bold text-slate-900">Account Already Registered</h2>
               <p className="text-sm text-slate-700 max-w-md mx-auto leading-relaxed">
-                This supplier account (<strong className="text-slate-900">{vendor?.companyName || vendor?.email}</strong>) has already completed registration and its status is <strong className="text-emerald-800 uppercase tracking-wide">{registeredStatus.replace('_', ' ')}</strong>.
+                This bidder account (<strong className="text-slate-900">{vendor?.companyName || vendor?.email}</strong>) has already completed registration and its status is <strong className="text-emerald-800 uppercase tracking-wide">{registeredStatus.replace('_', ' ')}</strong>.
               </p>
               <div className="pt-3">
                 <a
                   href="/vendor/login"
                   className="inline-block bg-blue-600 hover:bg-blue-500 text-white font-bold px-6 py-2.5 rounded-xl text-sm shadow-sm shadow-blue-600/30 transition-all"
                 >
-                  Go to Supplier Portal Login →
+                  Go to Bidder Portal Login →
                 </a>
               </div>
             </div>
@@ -255,7 +255,7 @@ export const VendorOnboarding: React.FC = () => {
                   href="/vendor/login"
                   className="inline-block bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2 rounded-xl text-sm"
                 >
-                  Go to Supplier Login
+                  Go to Bidder Login
                 </a>
               </div>
             </div>
@@ -285,7 +285,7 @@ export const VendorOnboarding: React.FC = () => {
                   href="/vendor/login"
                   className="inline-block bg-blue-600 hover:bg-blue-500 text-white font-bold px-6 py-2.5 rounded-xl text-sm shadow-sm shadow-blue-600/30"
                 >
-                  Return to Supplier Portal Login
+                  Return to Bidder Portal Login
                 </a>
               </div>
             </div>
@@ -537,7 +537,7 @@ export const VendorOnboarding: React.FC = () => {
                   ) : onboardingType === 'pin_only' ? (
                     <>
                       <span>🔐</span>
-                      <span>Activate Account & Enter Supplier Hub</span>
+                      <span>Activate Account & Enter Bidder Hub</span>
                     </>
                   ) : (
                     <>
@@ -555,7 +555,7 @@ export const VendorOnboarding: React.FC = () => {
         <div className="text-center text-sm text-slate-500">
           Already registered and approved?{' '}
           <a href="/vendor/login" className="text-blue-800 hover:underline">
-            Sign in to Supplier Hub
+            Sign in to Bidder Hub
           </a>
         </div>
       </div>

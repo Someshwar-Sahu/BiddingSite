@@ -39,8 +39,21 @@ export interface ServerInstance {
   io: SocketIOServer;
 }
 
-export function createAuctionServer(db: Database.Database, vendorSecurityMail?:typeof sendEmail): ServerInstance {
+import {enabledType} from './auction-lifecycle.js';
+import {enquiryRouter} from './routes/enquiries.js';
+import {adminBoundary,type AdminAccess} from './admin-boundary.js';
+import {loginChallenge} from './login-challenge.js';
+import {logOperation} from './operations-log.js';
+
+export function createAuctionServer(db: Database.Database, vendorSecurityMail?:typeof sendEmail,admin?:AdminAccess): ServerInstance & {adminServer?:http.Server} {
   const app = express();
+  app.use((_req,res,next)=>{
+    res.once('finish',()=>{
+      if(res.statusCode>=500)logOperation({event:'application',status:'error',code:res.statusCode});
+    });
+    next();
+  });
+  const attachAdmin=admin && adminBoundary(app,admin);
   const allowedOrigins = new Set(process.env.NODE_ENV==='production'
     ? ['http://127.0.0.1:'+(process.env.PORT||'3000')]
     : ['http://localhost:3000', 'http://127.0.0.1:3000',
@@ -48,6 +61,7 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
   if (process.env.APP_BASE_URL) {
     try { allowedOrigins.add(new URL(process.env.APP_BASE_URL).origin); } catch { /* config validated elsewhere */ }
   }
+  if(admin)allowedOrigins.add(admin.origin);
   const allowedOrigin = (origin: string | undefined): boolean => !origin || allowedOrigins.has(origin);
   app.use(cors({ origin(origin, cb) { cb(null, allowedOrigin(origin)); }, credentials: true }));
   // Cross-origin form submissions must not use a browser's session cookies to write data.
@@ -56,6 +70,7 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
         !allowedOrigin(req.headers.origin)) return res.status(403).json({error: 'Untrusted browser origin.'});
     next();
   });
+  app.use('/api/enquiries',enquiryRouter());
   app.use(express.json({limit: '1mb'}));
 
   // Global Anti-Cache Middleware (Forces fresh auth validation on browser Back/Forward)
@@ -66,6 +81,11 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
+    next();
+  });
+
+  app.use(['/admin','/customer','/vendor','/observer','/auction','/live-auction','/help/:realm','/api'],(_req,res,next)=>{
+    res.set('X-Robots-Tag','noindex, nofollow');
     next();
   });
 
@@ -124,8 +144,8 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
     requireVendorAuth(db)(req, res, next);
   });
 
-  // Serve Vite React build output without directory index hijacking
-  app.use(express.static('dist/client', { index: false }));
+  // HTML entry points must go through their own route handlers and session checks.
+  app.use('/assets',express.static('dist/client/assets', { index: false,redirect:false }));
 
   const httpServer = http.createServer(app);
   const io = new SocketIOServer(httpServer, {
@@ -133,6 +153,7 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
     allowRequest: (req, callback) => callback(null, allowedOrigin(req.headers.origin)),
   });
 
+  const adminServer=attachAdmin?.(httpServer,io);
   const repo = new AuctionRepository(db);
 
   app.get('/api/availability',(req,res)=>{
@@ -141,6 +162,10 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
     res.setHeader('X-NexTrade-Check',check);
     res.status(204).end();
   });
+  app.get('/api/auction-types', (_req,res) => {
+    res.set('Cache-Control','no-store').json({sale:enabledType(db,'forward')});
+  });
+  app.use('/api',loginChallenge());
   app.use('/api', createAuthRouter(db, io));
   app.use('/api', createPublicRegistrationRouter(db));
   app.use('/api', createNotificationsRouter(db, io));
@@ -161,7 +186,7 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
       return res.status(400).json({error:'Invalid JSON request body.'});
     if (err?.type === 'entity.too.large')
       return res.status(413).json({error:'Request exceeds the allowed size.'});
-    console.error('Unhandled request error:', err instanceof Error ? err.message : 'Unknown error');
+    if(process.env.NODE_ENV!=='production')console.error('Unhandled request error:', err instanceof Error ? err.message : 'Unknown error');
     return res.status(500).json({error:'Internal server error.'});
   });
 
@@ -178,5 +203,5 @@ export function createAuctionServer(db: Database.Database, vendorSecurityMail?:t
   httpServer.on('close', startNotificationEmails(db));
   httpServer.on('close',startReports(db,io));
 
-  return { app, httpServer, io };
+  return { app, httpServer, io,adminServer };
 }

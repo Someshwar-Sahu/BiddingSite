@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import {useLoginChallenge} from '../components/LoginChallenge';
 
 export const CustomerLogin: React.FC = () => {
+  const challenge=useLoginChallenge('customer_login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -8,13 +10,14 @@ export const CustomerLogin: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(!challenge.ready||isLoading)return;
     setError(null);
     setIsLoading(true);
 
     try {
       const res = await fetch('/api/customer/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...challenge.headers },
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
 
@@ -24,6 +27,7 @@ export const CustomerLogin: React.FC = () => {
       const ref=new URLSearchParams(window.location.search).get('auction');
       window.location.href = ref && /^[a-zA-Z0-9_-]+$/.test(ref) ? '/customer/auctions/'+ref : data.redirect || '/customer/dashboard';
     } catch (err: any) {
+      challenge.retry();
       setError(err.message || 'Authentication failed');
     } finally {
       setIsLoading(false);
@@ -38,7 +42,7 @@ export const CustomerLogin: React.FC = () => {
           <a href="/" className="inline-flex items-center gap-2 bg-[#1e2238] text-white font-black px-3.5 py-1.5 rounded-lg text-sm tracking-wider shadow">
             <span className="text-blue-400">NTA</span>
           </a>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Corporate Buyer Workspace</h1>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Corporate Customer Workspace</h1>
           <p className="text-xs text-slate-500">
             Sign in to your enterprise procurement account to configure tenders, manage delivery plants, and review live outcomes.
           </p>
@@ -77,9 +81,10 @@ export const CustomerLogin: React.FC = () => {
             />
           </div>
 
+          {challenge.widget}
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading||!challenge.ready}
             className="w-full bg-[#1e2238] hover:bg-slate-800 text-white font-bold py-3 rounded-lg text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <span>🏢</span> {isLoading ? 'Authenticating...' : 'Sign In to Corporate Procurement Desk'}
@@ -88,13 +93,13 @@ export const CustomerLogin: React.FC = () => {
 
         {/* TENANT ISOLATION GUARANTEE */}
         <div className="text-center text-[11px] text-slate-400 bg-slate-50 p-3 rounded-lg border border-slate-100">
-          🔒 <strong>Enterprise Multi-Tenant Security:</strong> All plant facilities, specifications, and vendor allocations remain strictly confidential to your corporate organization.
+          🔒 <strong>Enterprise Multi-Tenant Security:</strong> All plant facilities, specifications, and bidder allocations remain strictly confidential to your corporate organization.
         </div>
 
         {/* RETURN TO PORTAL */}
         <div className="text-center pt-1">
           <a href="/customer/register" className="block text-sm font-semibold text-blue-700 underline mb-2">
-            Request a corporate buyer account
+            Request a corporate customer account
           </a>
           <a href="/" className="text-xs text-slate-500 hover:text-slate-800 underline">
             &larr; Return to NexTrade Home Gateway

@@ -1,6 +1,6 @@
-# NexTrade Auctions - B2B Reverse E-Auction Platform
+# NexTrade Auctions
 
-A specialized, high-performance, low-latency B2B reverse e-auction platform for industrial procurement. It enables corporate buyers to host scheduled reverse auctions for bulk commodities, industrial materials, and equipment, allowing vetted vendors to compete in real-time down to the lowest bid.
+NexTrade supports Purchase auctions with descending bids and Sale auctions with ascending bids. The corporate website has a separate build from the auction portals.
 
 ---
 
@@ -16,18 +16,9 @@ A specialized, high-performance, low-latency B2B reverse e-auction platform for 
 
 ---
 
-## Documentation Index
+## Local files
 
-Comprehensive engineering and operational specifications are available in the [`docs/`](./docs) directory:
-
-1. [**System Architecture & Tech Stack**](./docs/ARCHITECTURE.md) - High-level system design, infrastructure choices, component diagrams, and Railway deployment topology.
-2. [**Database Schema Specification**](./docs/DATABASE_SCHEMA.md) - Complete data models, entity relationships, indexes, and field definitions.
-3. [**Auction Engine Rules & Mathematics**](./docs/AUCTION_RULES_AND_LOGIC.md) - Decrement logic, anti-sniping algorithms, hard-stop calculations, and procurement savings formulas.
-4. [**User Workflows & Role Specifications**](./docs/WORKFLOWS_AND_ROLES.md) - Detailed step-by-step journeys for Super Admin, Corporate Buyer (Customer), and Vendor (Bidder).
-5. [**API & WebSocket Event Specifications**](./docs/API_AND_WEBSOCKET_SPEC.md) - Complete REST endpoints and real-time WebSocket protocol contracts.
-6. [**Deployment & Configuration Guide**](./docs/DEPLOYMENT_GUIDE.md) - Environment variables, Railway setup, Gmail SMTP configuration, and security guidelines.
-
----
+The QA suite, internal guides and planning documents stay in the owner’s workspace. A fresh clone does not include these files.
 
 ## Quick Tech Stack Overview
 
@@ -44,17 +35,10 @@ Comprehensive engineering and operational specifications are available in the [`
 
 ```
 BiddingSite/
-├── docs/                             # Engineering and architecture specifications
-│   ├── ARCHITECTURE.md
-│   ├── DATABASE_SCHEMA.md
-│   ├── AUCTION_RULES_AND_LOGIC.md
-│   ├── WORKFLOWS_AND_ROLES.md
-│   ├── API_AND_WEBSOCKET_SPEC.md
-│   └── DEPLOYMENT_GUIDE.md
-├── src/                              # Application source code
-├── tests/                            # Unit and integration test suites
-│   ├── unit/                         # Core calculation & validation tests
-│   └── integration/                  # WebSocket & API lifecycle tests
+├── client/                           # Corporate website and portal interfaces
+├── src/                              # Backend and auction rules
+├── scripts/                          # Build and operations scripts
+├── package-lock.json
 ├── package.json
 ├── tsconfig.json
 └── README.md
@@ -80,8 +64,8 @@ To ensure deep understanding and hands-on mastery of the codebase:
 
 ## Windows installation
 
-The portable candidate includes compiled assets, source and a lockfile. On the verified Windows x64 configuration use Node 24.12.0 with npm 11.21.3. Install development and optional dependencies for QA, or production dependencies to run the packaged build. [Windows installation and verification](docs/WINDOWS_INSTALL.md)
+The portable candidate includes compiled assets, source and a lockfile. On the verified Windows x64 configuration use Node 24.12.0 with npm 11.21.3. Install development and optional dependencies for QA, or production dependencies to run the packaged build.
 
 ## Optional tunnel
 
-Set APP_BASE_URL to the origin you own before issuing invitations. The portable candidate supplies an environment template. The original Windows package's fixed-domain ngrok instructions remain in RUN_ON_WINDOWS_AND_NGROK.md. No public tunnel is used by the verification suite.
+Set APP_BASE_URL to the origin you own before issuing invitations. The portable candidate supplies an environment template.

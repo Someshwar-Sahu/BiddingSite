@@ -81,7 +81,7 @@ export const InvitesModal: React.FC<Props> = ({ auctionId, auctionTitle, invites
     return currentInvites.filter((inv) => {
       return (
         (inv.company_name && inv.company_name.toLowerCase().includes(q)) ||
-        (inv.role && inv.role.toLowerCase().includes(q)) ||
+        (inv.role==='vendor' && 'bidder'.includes(q)) || (inv.role && inv.role.toLowerCase().includes(q)) ||
         (inv.phone && inv.phone.includes(q)) ||
         (inv.accessUrl && inv.accessUrl.toLowerCase().includes(q))
       );
@@ -127,7 +127,7 @@ export const InvitesModal: React.FC<Props> = ({ auctionId, auctionTitle, invites
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder="Search link by company, role (vendor/observer)..."
+            placeholder="Search link by company, role (bidder/observer)..."
             className="flex-1"
           />
           <span className="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200 whitespace-nowrap">
@@ -153,7 +153,7 @@ export const InvitesModal: React.FC<Props> = ({ auctionId, auctionTitle, invites
               return (
                 <div key={idx} className="p-3 bg-slate-50 hover:bg-slate-100/70 border border-slate-200 rounded-xl space-y-2 transition-colors">
                   <div className="flex items-center justify-between">
-                    <strong className="text-slate-800 font-bold text-xs">{observer ? 'External Observer Link' : inv.company_name || 'Invited Supplier'}</strong>
+                    <strong className="text-slate-800 font-bold text-xs">{observer ? 'External Observer Link' : inv.company_name || 'Invited Bidder'}</strong>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full font-mono uppercase ${
                         inv.role === 'customer_observer'
@@ -169,7 +169,7 @@ export const InvitesModal: React.FC<Props> = ({ auctionId, auctionTitle, invites
                     <input
                       type="text"
                       readOnly
-                      aria-label={observer ? 'External observer URL' : 'Supplier invitation URL'}
+                      aria-label={observer ? 'External observer URL' : 'Bidder invitation URL'}
                       value={inactive ? 'Expired or revoked — issue a fresh invitation' : inv.accessUrl}
                       className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-600 select-all"
                     />

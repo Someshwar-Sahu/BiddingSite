@@ -51,13 +51,15 @@ function values(row:any,status?:string){
 }
 const summary=`WITH lot_stats AS (
   SELECT l.auction_id,count(*) lots,sum(coalesce(b.total,0)) bids,
-    sum(b.low<=l.reserve_price) met,sum(b.low>l.reserve_price) missed
-  FROM lots l LEFT JOIN (SELECT lot_id,min(amount) low,count(*) total FROM bids GROUP BY lot_id) b ON b.lot_id=l.id
+    sum(CASE WHEN event.auction_type='forward' THEN b.high>=l.reserve_price ELSE b.low<=l.reserve_price END) met,
+    sum(CASE WHEN event.auction_type='forward' THEN b.high<l.reserve_price ELSE b.low>l.reserve_price END) missed
+  FROM lots l JOIN auctions event ON event.id=l.auction_id
+  LEFT JOIN (SELECT lot_id,min(amount) low,max(amount) high,count(*) total FROM bids GROUP BY lot_id) b ON b.lot_id=l.id
   GROUP BY l.auction_id
 ), presence AS (
   SELECT auction,vendor FROM room_visits UNION SELECT l.auction_id,b.vendor_id FROM bids b JOIN lots l ON l.id=b.lot_id
 ), visits AS (SELECT auction,count(*) present FROM presence GROUP BY auction)
-SELECT a.id,a.title,a.customer_org_id org,o.name company,a.responsible_user_id employee,u.full_name responsible,
+SELECT a.id,a.auction_type,a.title,a.customer_org_id org,o.name company,a.responsible_user_id employee,u.full_name responsible,
  a.category,a.status,a.scheduled_start scheduled,a.scheduled_end plannedEnd,a.actual_start started,a.current_end deadline,
  a.attendance_complete complete,coalesce(v.present,0) present,coalesce(s.lots,0) lots,coalesce(s.bids,0) bids,
  (SELECT count(distinct vendor_id) FROM auction_invites WHERE auction_id=a.id AND role='vendor' AND is_revoked=0) invited,
@@ -73,13 +75,13 @@ SELECT a.id,a.title,a.customer_org_id org,o.name company,a.responsible_user_id e
  ORDER BY julianday(a.scheduled_start) DESC,a.id`;
 const stamp=(s:string)=>s?formatIst(parseUtcTimestamp(s),''):'';
 function details(db:DB,id:string){
-  const auction=db.prepare('SELECT id,status,attendance_complete FROM auctions WHERE id=?').get(id) as {status:string}|undefined;
+  const auction=db.prepare('SELECT id,status,auction_type,attendance_complete FROM auctions WHERE id=?').get(id) as {status:string}|undefined;
   if(!auction) return null;
   const all=(sql:string)=>db.prepare(sql).all(id);
   const versions=all('SELECT * FROM register_revisions WHERE auction=? ORDER BY version') as any[];
   const history=versions.map((v,i)=>({actor:v.actor,recorded:stamp(v.recorded),reason:v.override_reason,before:values(versions[i-1],i===0?v.auction_status:undefined),after:values(v)})).reverse();
   return {status:auction.status,current:values(versions.at(-1),auction.status),history,attendance:attendance(db,auction,true),
-    lots:all(`SELECT lot_number,product_name,category,quantity,uom,start_price,reserve_price,bid_decrement,specifications
+    lots:all(`SELECT lot_number,product_name,category,quantity,uom,start_price,reserve_price,bid_step AS bid_decrement,specifications
       FROM lots WHERE auction_id=? ORDER BY lot_number`),
     bids:all(`SELECT l.lot_number,v.company_name,b.amount,b.created_at FROM bids b JOIN lots l ON l.id=b.lot_id
       JOIN vendors v ON v.id=b.vendor_id WHERE l.auction_id=? ORDER BY b.id DESC`),
@@ -97,6 +99,8 @@ export function registerRouter(db:DB){
   router.use((_req,res,next)=>{res.set('Cache-Control','private, no-store');next();});
   router.get('/',(req,res)=>{
     const q=req.query;
+    if (q.auction_type!==undefined && !['','reverse','forward'].includes(String(q.auction_type)))
+      return res.status(400).json({error:'Invalid auction type filter.'});
     if(Object.values(q).some(v=>typeof v!=='string')||['from','to'].some(k=>q[k]&&!/^\d{4}-\d\d-\d\d$/.test(String(q[k])))||
       (q.from&&q.to&&String(q.from)>String(q.to))) return res.status(400).json({error:'Check your filters and date range.'});
     const all=db.prepare(summary).all() as any[];
@@ -113,19 +117,19 @@ export function registerRouter(db:DB){
         original:stamp(a.original||a.scheduled),scheduled:stamp(a.scheduled),started:stamp(a.started),
         plannedEnd:stamp(a.plannedEnd),deadline:stamp(a.deadline)};
       if(((q.from||q.to)&&!day)||(q.from&&day<String(q.from))||(q.to&&day>String(q.to))||
-        ['org','employee','status','attendance','result','assessment','payment'].some(k=>q[k]&&q[k]!==row[k])||
+        ['auction_type','org','employee','status','attendance','result','assessment','payment'].some(k=>q[k]&&q[k]!==row[k])||
         ![a.title,a.id,a.org,a.company,a.responsible,a.employee,a.tender,a.category].join(' ').toLowerCase().includes(search)) continue;
       rows.push(row);
       totals.fee+=BigInt(a.fee??0);totals.received+=BigInt(a.received??0);
     }
     totals.outstanding=totals.fee-totals.received;
     if(q.export==='xlsx'){
-      const columns=['Reference','Title','Company ID','Company','Responsible','Tender','Category','Original start','Scheduled start','Actual start','Close or deadline','Status','Invited','Present','Lots','Bids','Result','Assessment','Payment','Fee INR','Received INR','Outstanding INR','Private remarks'];
+      const columns=['Reference','Title','Company ID','Company','Responsible','Tender','Category','Original start','Scheduled start','Actual start','Close or deadline','Status','Invited','Present','Lots','Bids','Result','Assessment','Payment','Fee INR','Received INR','Outstanding INR','Private remarks','Auction type'];
       const money=(s:string)=>s?BigInt(s.replace('.','')):null;
       const sheet=rows.map(r=>[r.id,r.title,r.org,r.company,r.responsible,r.tender,r.category,r.original,r.scheduled,r.started,r.deadline,r.status,
         String(r.invited),r.complete?String(r.present):r.present+' (incomplete)',String(r.lots),String(r.bids),r.result,r.assessment,r.payment,
-        money(r.fee),money(r.received),money(r.outstanding),r.remarks]);
-      sheet.push(['Filtered totals',...Array(18).fill(''),totals.fee,totals.received,totals.outstanding,'']);
+        money(r.fee),money(r.received),money(r.outstanding),r.remarks,r.auction_type==='forward'?'Sale':'Purchase']);
+      sheet.push(['Filtered totals',...Array(18).fill(''),totals.fee,totals.received,totals.outstanding,'','']);
       return res.attachment('auction-register.xlsx').send(registerWorkbook(columns,sheet));
     }
     const pages=Math.max(1,Math.ceil(rows.length/15)),page=Math.min(pages,Math.max(1,Math.floor(Number(q.page)||1)));

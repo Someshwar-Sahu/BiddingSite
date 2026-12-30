@@ -295,7 +295,7 @@ export async function dispatchVendorOnboardingEmails(invites: PendingOnboardingI
     try {
       await sendSupplierOnboardingInviteEmail(inv.email, inv.companyName, url, inv.onboardingType);
     } catch (err) {
-      console.error(`Failed to send supplier onboarding invite to ${inv.email}:`, err);
+      console.error('Supplier onboarding mail failed.');
     }
   }
 }

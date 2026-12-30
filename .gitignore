@@ -7,6 +7,13 @@ node_modules/
 .env
 .env.*
 !.env.example
+*.local.env
+.dev.vars
+.dev.vars.*
+*.key
+*.pfx
+*.p12
+*.pem
 
 # Database & SQLite files
 *.db
@@ -15,6 +22,9 @@ node_modules/
 *.db-wal
 *.sqlite
 *.sqlite3
+*.sqlite3-journal
+*.sqlite3-shm
+*.sqlite3-wal
 *.sqlite-journal
 
 # Build outputs
@@ -23,11 +33,13 @@ build/
 .next/
 out/
 
-# Persistent storage & generated PDF reports
-storage/reports/*.pdf
-!storage/reports/.gitkeep
-data/reports/*.pdf
+# Local runtime files. Keep the empty reports directory in fresh checkouts.
 reports/
+/storage/*
+!/storage/reports/
+/storage/reports/*
+!/storage/reports/.gitkeep
+/.user_uploaded/
 
 # Logs
 npm-debug.log*
@@ -46,22 +58,29 @@ NexTrade-QA/
 qa-results/
 browser-failures/
 browsers/
-AUDIT_REPORT.md
-CODEX_*.md
-CONTINUATION_HARDENING_QA.md
-EXTENDED_HARDENING_QA.md
-FINAL_QA_REPORT.md
-QA_PROGRESS.md
-NexTrade_Codex_Master_Prompt*.md
-ONBOARDING_FIXES_AND_INSTALL.md
-RELEASE_HARDENING_AND_TESTING.md
-REPORT_FIXES_INSTALL.md
-REPORT_REGRESSION_RESULTS.md
-SECURITY_FIXES_AND_INSTALL.md
 
-# Tests & test outputs
+# Local QA suite, working documents and archived website
+/qa/
+/scripts/check-resend.mjs
+/scripts/resend-check-flow.mjs
+/docs/
+*.md
+!/README.md
+
+# Generated test, development and hosting artifacts
 test/
 tests/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+.wrangler/
+.vite/
+.cache/
+*.tmp
+*.bak
+*.tsbuildinfo
 
 # OS files
 .DS_Store

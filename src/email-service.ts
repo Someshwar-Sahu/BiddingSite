@@ -1,10 +1,11 @@
 import tls from 'tls';
+import {logOperation} from './operations-log.js';
 import { isIP } from 'node:net';
 
 /**
  * Enterprise Transactional Email Dispatcher for NexTrade Auctions
  * Supports:
- * 1. Official Gmail / Standard SMTP (Direct TLS, 0% Spam)
+ * 1. Gmail / Standard SMTP (Direct TLS)
  * 2. Resend API (HTTP REST Fallback)
  * 3. Offline Dev Logger (when no credentials are configured)
  */
@@ -18,6 +19,7 @@ export interface EmailOptions {
 
 export interface EmailResult {
   success: boolean;
+  httpStatus?: number;
   messageId?: string;
   error?: string;
 }
@@ -48,7 +50,6 @@ function sendViaNativeSmtp(
     const rawFrom = fromMatch ? fromMatch[1].trim() : config.from.trim();
     const rawTo = to.trim();
 
-    console.log(`📤 Dispatching email via Gmail SMTP (TLS ${config.port}) to [${rawTo}] from [${config.from}]...`);
 
     const socket = tls.connect(
       {
@@ -96,7 +97,6 @@ function sendViaNativeSmtp(
       buffer = ''; // Reset buffer for next stage
 
       if (code >= 400) {
-        console.error(confidential ? 'Confidential SMTP delivery failed.' : `❌ SMTP Error at stage ${stage}: ${lastLine}`);
         return cleanupAndResolve({ success: false, error: `SMTP server error: ${lastLine}` });
       }
 
@@ -181,18 +181,15 @@ function sendViaNativeSmtp(
       } else if (stage === 8 && code === 250) {
         stage = 9;
         sendCmd('QUIT');
-        console.log(`✉️ Live Email successfully dispatched via Gmail SMTP to ${rawTo}`);
         cleanupAndResolve({ success: true, messageId: `gmail_smtp_${Date.now()}` });
       }
     });
 
     socket.on('error', (err) => {
-      console.error('❌ SMTP Socket Error:', confidential ? 'Confidential delivery failed.' : err.message);
       cleanupAndResolve({ success: false, error: err.message });
     });
 
     socket.on('timeout', () => {
-      console.error('❌ SMTP Socket Timeout');
       cleanupAndResolve({ success: false, error: 'SMTP connection timed out' });
     });
   });
@@ -236,7 +233,6 @@ async function trySendWithNodemailer(
         text: plainText,
         html,
       });
-      console.log(`✉️ Live Email successfully dispatched via Nodemailer SMTP to ${to} (MessageId: ${info.messageId})`);
       return { success: true, messageId: info.messageId };
     }
   } catch (_) {
@@ -245,13 +241,25 @@ async function trySendWithNodemailer(
   return null;
 }
 
-export async function sendEmail({ to, subject, html, confidential = false }: EmailOptions): Promise<EmailResult> {
+export async function sendEmail(message:EmailOptions):Promise<EmailResult>{
+  const provider=process.env.SMTP_USER && process.env.SMTP_PASS?'smtp':process.env.RESEND_API_KEY?'resend':'unconfigured';
+  let accepted=false;
+  try{
+    const result=await dispatchEmail(message);
+    accepted=result.success;
+    return result;
+  }finally{
+    logOperation({event:'mail',provider,status:accepted?'accepted':'failed'});
+  }
+}
+
+async function dispatchEmail({ to, subject, html, confidential = false }: EmailOptions): Promise<EmailResult> {
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
   const rawFrom = process.env.EMAIL_FROM || (smtpUser ? `NexTrade Auctions <${smtpUser.trim()}>` : 'NexTrade Auctions <no-reply@localhost>');
   const fromEmail = rawFrom.replace(/^["']|["']$/g, '').trim();
 
-  // 1. Primary: Official Gmail SMTP (Direct from Google, 0% Spam)
+  // SMTP takes precedence when both credentials are present.
   if (smtpUser && smtpPass) {
     const smtpConfig: SmtpConfig = {
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
@@ -270,8 +278,11 @@ export async function sendEmail({ to, subject, html, confidential = false }: Ema
   // 2. Secondary: Resend REST API (Fallback)
   const resendApiKey = process.env.RESEND_API_KEY;
   if (resendApiKey) {
+    const replyTo = process.env.RESEND_REPLY_TO?.trim();
+    if (replyTo && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(replyTo)) {
+      return {success:false,error:'Invalid Resend reply address.'};
+    }
     try {
-      console.log(`📤 Dispatching email via Resend to [${to}] from [${fromEmail}]...`);
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -280,6 +291,7 @@ export async function sendEmail({ to, subject, html, confidential = false }: Ema
         },
         body: JSON.stringify({
           from: fromEmail,
+          reply_to: replyTo || undefined,
           to: [to.trim()],
           subject,
           html,
@@ -289,14 +301,14 @@ export async function sendEmail({ to, subject, html, confidential = false }: Ema
       const data = await res.json();
       if (!res.ok) {
         const errorMsg = data.message || (data.name ? `${data.name}: ${data.message}` : JSON.stringify(data));
-        console.error('❌ Resend API Error:', confidential ? 'Confidential delivery failed.' : errorMsg);
-        return { success: false, error: errorMsg };
+        return { success: false, error: errorMsg, httpStatus: res.status };
       }
 
-      console.log(`✉️ Live Email successfully dispatched to ${to} (Resend ID: ${data.id})`);
+      if (typeof data?.id !== 'string' || !data.id.trim()) {
+        return {success:false,error:'Resend returned no message ID.'};
+      }
       return { success: true, messageId: data.id };
     } catch (err: any) {
-      console.error('❌ Failed to dispatch email via Resend:', confidential ? 'Confidential delivery failed.' : err.message || err);
       return { success: false, error: err.message || 'Network fetch failure' };
     }
   }
@@ -330,8 +342,8 @@ export async function sendSupplierOnboardingInviteEmail(
 ): Promise<EmailResult> {
   const isPinOnly = onboardingType === 'pin_only';
   const subject = isPinOnly
-    ? `Action Required: Activate Your NexTrade Supplier Account — ${companyName}`
-    : `Invitation to Register & Bid — NexTrade Reverse E-Procurement Network`;
+    ? `Action Required: Activate Your NexTrade Bidder Account — ${companyName}`
+    : `Invitation to Register & Bid — NexTrade Auction Network`;
 
   const html = `
     <!DOCTYPE html>
@@ -342,10 +354,10 @@ export async function sendSupplierOnboardingInviteEmail(
         
         <div style="margin-bottom: 24px; text-align: center;">
           <span style="background-color: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); color: #38bdf8; font-size: 11px; font-weight: 700; padding: 4px 12px; rounded-full: 9999px; text-transform: uppercase; letter-spacing: 1px;">
-            NexTrade Supplier Network
+            NexTrade Bidder Network
           </span>
           <h1 style="color: #ffffff; font-size: 22px; font-weight: 800; margin-top: 12px; margin-bottom: 4px;">
-            ${isPinOnly ? 'Activate Your Supplier Account' : 'Supplier Onboarding Invitation'}
+            ${isPinOnly ? 'Activate Your Bidder Account' : 'Bidder Onboarding Invitation'}
           </h1>
           <p style="color: #94a3b8; font-size: 13px; margin: 0;">
             ${companyName}
@@ -355,14 +367,14 @@ export async function sendSupplierOnboardingInviteEmail(
         <div style="color: #cbd5e1; font-size: 14px; line-height: 1.6; margin-bottom: 28px;">
           ${
             isPinOnly
-              ? `Your organization's profile and tax compliance master data have been pre-verified by NexTrade Operations. To access the live reverse e-auctions, please set your confidential 6-digit access PIN.`
-              : `You have been officially invited to join the NexTrade Reverse E-Procurement platform. Please complete your legal business details and tax verification (GSTIN & PAN) to participate in corporate reverse tenders.`
+              ? `Your organization's profile and tax compliance master data have been pre-verified by NexTrade Operations. To access the live auctions, please set your confidential 6-digit access PIN.`
+              : `You have been officially invited to join the NexTrade Auction platform. Please complete your legal business details and tax verification (GSTIN & PAN) to participate in Purchase and Sale auctions.`
           }
         </div>
 
         <div style="text-align: center; margin-bottom: 28px;">
           <a href="${inviteUrl}" style="background-color: #2563eb; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 14px 28px; border-radius: 10px; display: inline-block; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);">
-            ${isPinOnly ? '🔐 Set Access PIN & Enter Hub' : '📋 Complete Supplier Registration'}
+            ${isPinOnly ? '🔐 Set Access PIN & Enter Hub' : '📋 Complete Bidder Registration'}
           </a>
         </div>
 
@@ -372,7 +384,7 @@ export async function sendSupplierOnboardingInviteEmail(
         </div>
 
         <div style="margin-top: 28px; border-top: 1px solid #334155; padding-top: 16px; font-size: 11px; color: #64748b; text-align: center;">
-          NexTrade Auctions • Digital Reverse E-Procurement Engine<br/>
+          NexTrade Auctions • Digital Auction Engine<br/>
           This is an automated invitation. Do not share this unique access link.
         </div>
       </div>
@@ -391,7 +403,7 @@ export async function sendKycApprovalEmail(
   companyName: string,
   loginUrl: string
 ): Promise<EmailResult> {
-  const subject = `KYC Approved: Your NexTrade Supplier Account is Now Active — ${companyName}`;
+  const subject = `KYC Approved: Your NexTrade Bidder Account is Now Active — ${companyName}`;
 
   const html = `
     <!DOCTYPE html>
@@ -405,7 +417,7 @@ export async function sendKycApprovalEmail(
             ✓ KYC Verified & Approved
           </span>
           <h1 style="color: #ffffff; font-size: 22px; font-weight: 800; margin-top: 12px; margin-bottom: 4px;">
-            Supplier Account Authorized
+            Bidder Account Authorized
           </h1>
           <p style="color: #94a3b8; font-size: 13px; margin: 0;">
             ${companyName}
@@ -415,17 +427,17 @@ export async function sendKycApprovalEmail(
         <div style="color: #cbd5e1; font-size: 14px; line-height: 1.6; margin-bottom: 28px;">
           Congratulations! Your tax compliance credentials (GSTIN & PAN) have been successfully reviewed and approved by the <strong>NexTrade Operations Desk</strong>.
           <br/><br/>
-          You can now log in to the <strong>Supplier Procurement Hub</strong> to access scheduled tenders, enter live reverse bidding rooms, and review your bidding history.
+          You can now log in to the <strong>Bidder Hub</strong> to access scheduled tenders, enter live bidding rooms, and review your bidding history.
         </div>
 
         <div style="text-align: center; margin-bottom: 28px;">
           <a href="${loginUrl}" style="background-color: #10b981; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 14px 28px; border-radius: 10px; display: inline-block;">
-            🏢 Access Supplier Hub
+            🏢 Access Bidder Hub
           </a>
         </div>
 
         <div style="margin-top: 28px; border-top: 1px solid #334155; padding-top: 16px; font-size: 11px; color: #64748b; text-align: center;">
-          NexTrade Auctions • Digital Reverse E-Procurement Engine
+          NexTrade Auctions • Digital Auction Engine
         </div>
       </div>
     </body>
@@ -438,15 +450,20 @@ export async function sendKycApprovalEmail(
 /**
  * 3. Tender / Live Auction Invitation Email
  */
+import {auctionLabel,type AuctionType} from './auction-rules.js';
+
 export async function sendAuctionInvitationEmail(
   to: string,
   companyName: string,
   auctionId: string,
   auctionTitle: string,
   scheduledStart: string,
-  roomUrl: string
+  roomUrl: string,
+  type: AuctionType,
+  send=sendEmail
 ): Promise<EmailResult> {
-  const subject = `Tender Invitation: ${auctionId} — ${auctionTitle}`;
+  const label=auctionLabel(type);
+  const subject = `${label} Tender Invitation: ${auctionId} — ${auctionTitle}`;
 
   const html = `
     <!DOCTYPE html>
@@ -457,7 +474,7 @@ export async function sendAuctionInvitationEmail(
         
         <div style="margin-bottom: 24px; text-align: center;">
           <span style="background-color: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); color: #38bdf8; font-size: 11px; font-weight: 700; padding: 4px 12px; rounded-full: 9999px;">
-            Live Reverse Auction Invitation
+            Live ${label} Auction Invitation
           </span>
           <h1 style="color: #ffffff; font-size: 20px; font-weight: 800; margin-top: 12px; margin-bottom: 4px;">
             ${auctionTitle}
@@ -468,9 +485,9 @@ export async function sendAuctionInvitationEmail(
         </div>
 
         <div style="background-color: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-bottom: 24px; font-size: 13px; line-height: 1.8;">
-          <div style="color: #94a3b8;">Invited Supplier: <strong style="color: #ffffff;">${companyName}</strong></div>
+          <div style="color: #94a3b8;">Invited Bidder: <strong style="color: #ffffff;">${companyName}</strong></div>
           <div style="color: #94a3b8;">Scheduled Start: <strong style="color: #f59e0b;">${new Date(scheduledStart).toLocaleString('en-IN')}</strong></div>
-          <div style="color: #94a3b8;">Format: <strong style="color: #10b981;">Reverse E-Auction (Decremental Bidding)</strong></div>
+          <div style="color: #94a3b8;">Format: <strong style="color: #10b981;">${type==='forward'?'Forward auction (increasing bids)':'Reverse auction (decreasing bids)'}</strong></div>
         </div>
 
         <div style="text-align: center; margin-bottom: 28px;">
@@ -480,14 +497,14 @@ export async function sendAuctionInvitationEmail(
         </div>
 
         <div style="margin-top: 28px; border-top: 1px solid #334155; padding-top: 16px; font-size: 11px; color: #64748b; text-align: center;">
-          NexTrade Auctions • Official Procurement Gateway
+          NexTrade Auctions • Official Auction Portal
         </div>
       </div>
     </body>
     </html>
   `;
 
-  return await sendEmail({ to, subject, html });
+  return await send({ to, subject, html });
 }
 
 /**
@@ -541,7 +558,7 @@ export async function sendAuctionUpdateNotificationEmail(
         </div>
 
         <div style="margin-top: 28px; border-top: 1px solid #334155; padding-top: 16px; font-size: 11px; color: #64748b; text-align: center;">
-          NexTrade Auctions • Official Procurement Gateway
+          NexTrade Auctions • Official Auction Portal
         </div>
       </div>
     </body>
@@ -552,7 +569,7 @@ export async function sendAuctionUpdateNotificationEmail(
 }
 
 /**
- * 5. Corporate Buyer Account / Team Activation Email
+ * 5. Corporate Customer Account / Team Activation Email
  */
 export async function sendCustomerActivationEmail(
   to: string,
@@ -562,8 +579,8 @@ export async function sendCustomerActivationEmail(
   isTeamMember: boolean = false
 ): Promise<EmailResult> {
   const subject = isTeamMember
-    ? `Action Required: Activate Your Corporate Buyer Team Account — ${companyName}`
-    : `Action Required: Activate Your Corporate Buyer Workspace — ${companyName}`;
+    ? `Action Required: Activate Your Corporate Customer Team Account — ${companyName}`
+    : `Action Required: Activate Your Corporate Customer Workspace — ${companyName}`;
 
   const html = `
     <!DOCTYPE html>
@@ -574,10 +591,10 @@ export async function sendCustomerActivationEmail(
         
         <div style="margin-bottom: 24px; text-align: center;">
           <span style="background-color: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); color: #38bdf8; font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 9999px; text-transform: uppercase; letter-spacing: 1px;">
-            NexTrade Corporate Buyer Portal
+            NexTrade Corporate Customer Portal
           </span>
           <h1 style="color: #ffffff; font-size: 22px; font-weight: 800; margin-top: 12px; margin-bottom: 4px;">
-            ${isTeamMember ? 'Activate Your Buyer Team Access' : 'Activate Your Corporate Workspace'}
+            ${isTeamMember ? 'Activate Your Customer Team Access' : 'Activate Your Corporate Workspace'}
           </h1>
           <p style="color: #94a3b8; font-size: 13px; margin: 0;">
             ${companyName}
@@ -589,7 +606,7 @@ export async function sendCustomerActivationEmail(
           ${
             isTeamMember
               ? `Your procurement team has added your corporate email to <strong>${companyName}</strong> on NexTrade Auctions. Please set your private workspace password to activate your account.`
-              : `Your corporate buyer organization (<strong>${companyName}</strong>) has been provisioned on the NexTrade Reverse E-Procurement platform. Please set your confidential password using the secure link below to access your dashboard, launch tender intakes, and monitor live auctions.`
+              : `Your organization (<strong>${companyName}</strong>) has been provisioned on the NexTrade Auction platform. Please set your confidential password using the secure link below to access your dashboard, launch tender intakes, and monitor live auctions.`
           }
         </div>
 
@@ -605,7 +622,7 @@ export async function sendCustomerActivationEmail(
         </div>
 
         <div style="margin-top: 28px; border-top: 1px solid #334155; padding-top: 16px; font-size: 11px; color: #64748b; text-align: center;">
-          NexTrade Auctions • Enterprise Reverse E-Procurement<br/>
+          NexTrade Auctions • Enterprise Auction<br/>
           This is an automated single-use invitation. Do not share this link.
         </div>
       </div>

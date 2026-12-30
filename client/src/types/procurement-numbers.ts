@@ -21,17 +21,23 @@ export function normalizeNumberOnBlur(value: string): string {
   return value.replace(/^(-?)0+(?=\d)/, '$1');
 }
 
-export function lotInputError(lot: LotDraft, index: number, requireCeiling = false): string | undefined {
+export function lotInputError(lot: LotDraft, index: number, requireCeiling = false, sale = false): string | undefined {
   const field = (label: string) => `Lot ${index + 1}: enter a positive ${label}.`;
   if (!(procurementNumber(lot.quantity) > 0)) return field('quantity');
   if (!(procurementNumber(lot.reserve_price) > 0)) return field('reserve price');
   if (lot.start_price !== undefined && lot.start_price !== '' || requireCeiling) {
     const ceiling = procurementNumber(lot.start_price);
-    if (!(ceiling > 0)) return field('starting ceiling');
-    if (ceiling < procurementNumber(lot.reserve_price)) return `Lot ${index + 1}: starting ceiling cannot be lower than reserve price.`;
+    if (!(ceiling > 0)) return field('starting price');
+    if (sale ? ceiling > procurementNumber(lot.reserve_price) : ceiling < procurementNumber(lot.reserve_price))
+      return `Lot ${index + 1}: starting price cannot be ${sale?'higher':'lower'} than reserve price.`;
   }
-  if (!(procurementNumber(lot.bid_decrement) > 0)) return field('bid decrement');
+  if (!(procurementNumber(lot.bid_decrement) > 0)) return field(sale?'bid increment':'bid decrement');
   return undefined;
+}
+
+export function submissionLot(lot: LotDraft) {
+  const {bid_decrement,...fields}=lotPayload(lot);
+  return {...fields,bid_step:bid_decrement};
 }
 
 export function lotPayload(lot: LotDraft): Lot {

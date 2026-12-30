@@ -83,7 +83,7 @@ const AdminLayout: React.FC = () => {
                   : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
               }`}
             >
-              <span>👥</span> Vendor KYC
+              <span>👥</span> Bidder KYC
             </Link>
             <Link to="/admin/register" aria-current={isNavActive('/admin/register')?'page':undefined}
               className={`px-3.5 py-1.5 rounded-lg font-bold ${isNavActive('/admin/register')?'bg-blue-600 text-white':'text-slate-300 hover:bg-slate-700/60'}`}>Auction Register</Link>

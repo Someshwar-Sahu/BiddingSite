@@ -1,4 +1,14 @@
-import { auctionNumber, validSubmittedTenderLots } from './auction-validation.js';
+import {compatibleLots, neutralLots} from './auction-lifecycle.js';
+import type {AuctionType} from './auction-rules.js';
+import { auctionNumber, validLotsFor } from './auction-validation.js';
+
+export function tenderLots(request: {auction_type:AuctionType;lots_json:string}) {
+  return compatibleLots(request.auction_type,readJson(request.lots_json));
+}
+
+export function validStoredLots(request: {auction_type:AuctionType;lots_json:string}) {
+  return validLotsFor(request.auction_type,neutralLots(tenderLots(request)),'historical_tender');
+}
 
 const textFields={
   title:'Tender title',category:'Procurement category',delivery_location:'Delivery site',special_terms:'Commercial terms',
@@ -42,6 +52,25 @@ function canonicalVendors(value:unknown) {
   }));
 }
 
+// New snapshots use bid_step. Convert copies only, never rewrite old revisions.
+export function serializePurchaseLots(lots: any[]) {
+  return JSON.stringify(lots.map(({bid_decrement, ...fields}) => {
+    if ('bid_step' in fields) throw new TenderWorkflowError('Unexpected bid step field.');
+    return {...fields, bid_step:bid_decrement};
+  }));
+}
+
+export function purchaseLotsFromJson(json:string): any[] {
+  const lots=readJson(json);
+  if (!Array.isArray(lots)) return [];
+  return lots.map(lot => {
+    if (!lot || typeof lot !== 'object' || !('bid_step' in lot)) return lot;
+    if ('bid_decrement' in lot) throw new TenderWorkflowError('Ambiguous stored bid step.');
+    const {bid_step,...fields}=lot;
+    return {...fields,bid_decrement:bid_step};
+  });
+}
+
 function canonicalLots(value:unknown,category:string) {
   if (!Array.isArray(value)) return value;
   return value.map(lot=>lot && typeof lot==='object'?{
@@ -80,10 +109,21 @@ export function specificationPatch(existing:any,body:any) {
     }
     if (schedule.minutes!==Number(existing.duration_minutes)) change('duration_minutes','Auction duration',schedule.minutes);
   }
-  if (body.lots!==undefined) {
-    if (!validSubmittedTenderLots(body.lots)) throw new TenderWorkflowError('Invalid lot specifications.');
-    if (JSON.stringify(canonicalLots(readJson(existing.lots_json),existing.category))!==JSON.stringify(canonicalLots(body.lots,existing.category)))
-      change('lots_json','Lot specifications',JSON.stringify(body.lots));
+  const type = body.auction_type === undefined ? existing.auction_type : body.auction_type;
+  if (type !== 'reverse' && type !== 'forward') throw new TenderWorkflowError('Invalid auction type.');
+  const switching = type !== existing.auction_type;
+  if (switching) {
+    if (existing.status !== 'pending_review' || existing.converted_auction_id)
+      throw new TenderWorkflowError('Published auction type is locked.',409);
+    change('auction_type','Auction type',type);
+  }
+  if (body.lots!==undefined || switching) {
+    const prior = tenderLots(existing);
+    const next = body.lots === undefined ? prior : compatibleLots(type,body.lots);
+    if (!validLotsFor(type,neutralLots(next),'submitted_tender'))
+      throw new TenderWorkflowError('Check lot quantities, bid steps and starting prices for this auction type.');
+    if (switching || JSON.stringify(canonicalLots(prior,existing.category))!==JSON.stringify(canonicalLots(next,existing.category)))
+      change('lots_json','Lot specifications',JSON.stringify(neutralLots(next)));
   }
   if (body.suggested_vendors!==undefined) {
     if (!Array.isArray(body.suggested_vendors)) throw new TenderWorkflowError('Invalid suggested vendor list.');

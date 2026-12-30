@@ -3,7 +3,10 @@ import React, { useEffect, useState } from 'react';
 import { customerAuctionsUpdated } from '../../hooks/useNotifications';
 import { Link, useParams } from 'react-router-dom';
 
+import {AuctionBadge} from '../../components/AuctionType';
+
 interface AuctionDetailInfo {
+  auction_type: 'reverse'|'forward';
   id: string;
   title: string;
   status: string;
@@ -16,6 +19,7 @@ interface AuctionDetailInfo {
   duration_minutes?: number;
   totalReserve: number;
   totalCommittedSpend: number;
+  highestOfferTotal: number;
   totalSavings: number;
   savingsPercent: string;
   observerUrl?: string;
@@ -157,6 +161,8 @@ export const CustomerAuctionDetail: React.FC = () => {
     : 'bg-slate-100 text-slate-600 border-slate-200';
 
   const cancelled=auction.status==='cancelled';
+  const sale=auction.auction_type==='forward';
+  const offers=auction.highestOfferTotal;
   const lotById=new Map(lots.map(lot=>[lot.id,lot] as const));
 
   const matchedLeadLots = new Set<string>();
@@ -191,9 +197,9 @@ export const CustomerAuctionDetail: React.FC = () => {
                 {auction.category || 'General Procurement'}
               </span>
             </div>
-            <h1 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight">{auction.title}</h1>
+            <h1 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight"><AuctionBadge type={auction.auction_type}/>{auction.title}</h1>
             <p className="text-xs text-slate-500 font-medium mt-1">
-              Corporate Buyer: {auction.customer_name || 'Enterprise Client'}
+              Corporate {sale?'Seller':'Buyer'}: {auction.customer_name || 'Enterprise Client'}
             </p>
           </div>
 
@@ -238,25 +244,25 @@ export const CustomerAuctionDetail: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
           <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-              Lowest bid total
+              {sale?'Highest offer total':'Lowest bid total'}
           </span>
           <span className="text-xl font-black text-slate-900 mt-1 block font-mono">
-            ₹{formatINR(auction.totalCommittedSpend)}
+            ₹{formatINR(sale?offers:auction.totalCommittedSpend)}
           </span>
-          <span className="text-[10px] font-semibold text-slate-400 mt-1 block">Subject to buyer approval</span>
+          <span className="text-[10px] font-semibold text-slate-400 mt-1 block">{cancelled?'No award':sale?'Subject to seller approval':'Subject to buyer approval'}</span>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
           <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-            Baseline Reserve Ceiling
+            {sale?'Reserve floor total':'Baseline Reserve Ceiling'}
           </span>
           <span className="text-xl font-black text-slate-900 mt-1 block font-mono">
             ₹{formatINR(auction.totalReserve)}
           </span>
-          <span className="text-[10px] font-semibold text-slate-400 mt-1 block">Approved Budget Cap</span>
+          <span className="text-[10px] font-semibold text-slate-400 mt-1 block">{sale?'Minimum sale target':'Approved Budget Cap'}</span>
         </div>
 
-        <div className="bg-emerald-50 rounded-2xl border border-emerald-200 p-5 shadow-2xs">
+        {!sale && <div className="bg-emerald-50 rounded-2xl border border-emerald-200 p-5 shadow-2xs">
           <span className="text-[10px] font-bold uppercase text-emerald-700 tracking-wider block">
             Total Direct Savings
           </span>
@@ -264,9 +270,9 @@ export const CustomerAuctionDetail: React.FC = () => {
             +₹{formatINR(auction.totalSavings)}
           </span>
           <span className="text-[11px] font-bold text-emerald-800 mt-1 block">
-            {auction.savingsPercent}% vs ceiling
+            {auction.savingsPercent}% on reserve-met lots
           </span>
-        </div>
+        </div>}
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
           <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
@@ -300,23 +306,23 @@ export const CustomerAuctionDetail: React.FC = () => {
                   <tr className="border-b border-slate-200 text-slate-500 uppercase text-[10px] bg-slate-50/50">
                     <th className="py-3 px-4 font-bold">Product Lot</th>
                     <th className="py-3 px-4 font-bold">Quantity &amp; UOM</th>
-                    <th className="py-3 px-4 font-bold text-right">Reserve Ceiling</th>
-                    <th className="py-3 px-4 font-bold text-right">Lowest bid</th>
-                    <th className="py-3 px-4 font-bold">Lowest bidder</th>
-                    <th className="py-3 px-4 font-bold text-right">Lot Savings</th>
+                    <th className="py-3 px-4 font-bold text-right">{sale?'Reserve floor':'Reserve Ceiling'}</th>
+                    <th className="py-3 px-4 font-bold text-right">{sale?'Highest':'Lowest'} bid</th>
+                    <th className="py-3 px-4 font-bold">{sale?'Highest':'Lowest'} bidder</th>
+                    {!sale && <th className="py-3 px-4 font-bold text-right">Lot Savings</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {lots.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-6 text-center text-slate-400 font-medium">
+                      <td colSpan={sale?5:6} className="py-6 text-center text-slate-400 font-medium">
                         No procurement lots configured.
                       </td>
                     </tr>
                   ) : (
                     lots.map((l) => {
                       const hasBid = l.current_lowest_bid !== null && l.current_lowest_bid > 0;
-                      const lotSavings = !cancelled && hasBid
+                      const lotSavings = !sale && !cancelled && hasBid
                         ? Math.max(0, (l.reserve_price - (l.current_lowest_bid as number)) * l.quantity)
                         : 0;
                       return (
@@ -333,7 +339,7 @@ export const CustomerAuctionDetail: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
                             {hasBid ? `₹${formatINR(l.current_lowest_bid)}` : '—'}
-                        <p className="mt-1 text-xs font-medium text-slate-600">{cancelled?'Cancelled · No award':!hasBid?'No bids':l.current_lowest_bid! <= l.reserve_price?'Reserve met':'Reserve not met'}</p>
+                        <p className="mt-1 text-xs font-medium text-slate-600">{cancelled?'Cancelled · No award':!hasBid?'No bids':(sale?l.current_lowest_bid! >= l.reserve_price:l.current_lowest_bid! <= l.reserve_price)?'Reserve met':'Reserve not met'}</p>
                           </td>
                           <td className="py-3.5 px-4">
                             {cancelled ? 'No award' : l.l1_vendor_name ? (
@@ -347,9 +353,9 @@ export const CustomerAuctionDetail: React.FC = () => {
                               <span className="text-slate-400 text-xs">No Bids</span>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-600">
+                          {!sale && <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-600">
                             {lotSavings > 0 ? `+₹${formatINR(lotSavings)}` : '—'}
-                          </td>
+                          </td>}
                         </tr>
                       );
                     })
@@ -375,7 +381,7 @@ export const CustomerAuctionDetail: React.FC = () => {
                   <tr>
                     <th className="py-3 px-4 font-bold">Timestamp</th>
                     <th className="py-3 px-4 font-bold">Product Lot</th>
-                    <th className="py-3 px-4 font-bold">Supplier Name</th>
+                    <th className="py-3 px-4 font-bold">Bidder Name</th>
                     <th className="py-3 px-4 font-bold text-right">Unit Bid</th>
                     <th className="py-3 px-4 font-bold text-right">Status</th>
                   </tr>
@@ -416,7 +422,7 @@ export const CustomerAuctionDetail: React.FC = () => {
                                 isLead ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
                               }`}
                             >
-                              {cancelled ? 'RECORDED' : isLead ? 'LEAD L1' : 'OUTBID'}
+                              {cancelled ? 'RECORDED' : isLead ? (sale?'LEAD H1':'LEAD L1') : 'OUTBID'}
                             </span>
                           </td>
                         </tr>
@@ -436,7 +442,7 @@ export const CustomerAuctionDetail: React.FC = () => {
               Auction results
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed font-medium">
-              {cancelled?'Cancelled auction. Bids remain in the audit history. No award was made.':'The report records bids and reserve results. The buyer decides whether to purchase.'}
+              {cancelled?'Cancelled auction. Bids remain in the audit history. No award was made.':sale?'The seller decides whether to accept the highest offer.':'The report records bids and reserve results. The buyer decides whether to purchase.'}
             </p>
             <p className="text-xs text-slate-700">For an official copy, contact NexTrade Operations with the auction reference.</p>
           </div>
@@ -444,15 +450,15 @@ export const CustomerAuctionDetail: React.FC = () => {
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
             <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/70 flex justify-between items-center">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                <span>🏢</span> Invited Supplier Pool
+                <span>🏢</span> Invited Bidder Pool
               </h3>
               <span className="text-[11px] font-bold text-slate-500">
-                {invitedVendors.length} {invitedVendors.length === 1 ? 'Supplier' : 'Suppliers'}
+                {invitedVendors.length} {invitedVendors.length === 1 ? 'Bidder' : 'Bidders'}
               </span>
             </div>
             <div className="p-4 space-y-3 max-h-96 overflow-y-auto">
               {invitedVendors.length === 0 ? (
-                <div className="py-4 text-center text-xs text-slate-400">No suppliers invited.</div>
+                <div className="py-4 text-center text-xs text-slate-400">No bidders invited.</div>
               ) : (
                 invitedVendors.map((v) => (
                   <div
